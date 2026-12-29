@@ -9,7 +9,7 @@ export function classify(path: string) {
   const [root, area, ...parts] = segments
   if (root !== 'openspec') return
   const file = parts.pop()
-  if (area === 'specs' && file === 'spec.md') return { kind: 'canonical' } as const
+  if (area === 'specs' && file === 'spec.md') return { kind: 'canonical', capability: parts.join('/') || file } as const
   if (area !== 'changes') return
   const change = parts.shift()
   if (!change || change === 'archive') return
@@ -18,7 +18,7 @@ export function classify(path: string) {
       if (file === kind + '.md') return { kind, change }
     }
   }
-  if (parts[0] === 'specs' && file === 'spec.md') return { kind: 'delta', change } as const
+  if (parts[0] === 'specs' && file === 'spec.md') return { kind: 'delta', change, capability: parts.slice(1).join('/') || file } as const
 }
 
 export type CatalogDocument = DocumentMetadata & NonNullable<ReturnType<typeof classify>>
@@ -53,8 +53,11 @@ export function groupCatalog(documents: readonly DocumentMetadata[]) {
     if (file.kind === 'delta') group.specs.push(file)
     else group.artifacts.push(file)
   }
+  const byPath = (a: CatalogDocument, b: CatalogDocument) => a.path.localeCompare(b.path, 'en')
+  specifications.sort(byPath)
   const changes = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'en'))
   for (const group of changes) {
+    group.specs.sort(byPath)
     group.artifacts.sort((a, b) => order[a.kind] - order[b.kind])
   }
   return { changes, specifications }

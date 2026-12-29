@@ -10,7 +10,7 @@
 ## 2. Grouping
 
 - [x] 2.1 Verify artifact order, delta ownership and latest modification time in domain tests.
-- [ ] 2.2 Verify nested names remain distinct across origins and document grouping.
+- [x] 2.2 Verify nested names remain distinct across origins and document grouping.
 
 ## 3. Panel
 

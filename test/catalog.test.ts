@@ -27,3 +27,15 @@ test('group by change with stable artifact order and latest supported timestamp'
     assert.deepEqual(change.specs.map(file => file.path), [`openspec/changes/${change.name}/specs/menu/spec.md`])
   }
 })
+
+test('canonical and delta names retain the full capability path in each group', () => {
+  const names = ['web/menu', 'api/menu']
+  const { changes, specifications } = groupCatalog(
+    ['openspec', 'openspec/changes/edit'].flatMap(base =>
+      names.map(name => ({ path: `${base}/specs/${name}/spec.md`, mtimeMs: 1 }))),
+  )
+  for (const group of [specifications, changes[0].specs]) {
+    assert.deepEqual(group.map(file => file.capability), ['api/menu', 'web/menu'])
+  }
+  assert.equal(classify('openspec/specs/spec.md')?.capability, 'spec.md')
+})

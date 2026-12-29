@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. Activation is read-only. Catalog and review actions are outside the current implementation.
+bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. Activation and the catalog are read-only. Review actions are outside the current implementation.
 
 | Term | Intended meaning |
 | --- | --- |
@@ -42,7 +42,6 @@ The [app](../src/app.ts) shares a query keyed by thread and environment between 
 ## Questions for exploration
 
 - Which BB signals distinguish a session edit from a pre-existing working tree change? How should renames, deletions and reverted edits appear?
-- Do the views include active deltas or archived specs? How are missing dates and ties handled?
 - How should an annotation survive a changed document, and who receives it through which BB surface?
 
 Check the installed BB SDK before committing to APIs. Resolve questions in the relevant [change](../openspec/README.md) before implementation.
@@ -52,3 +51,5 @@ Check the installed BB SDK before committing to APIs. Resolve questions in the r
 The server checks the thread and primary workspace before and after each catalog call just as it does for activation. The [host walk](../src/discovery.ts) inspects metadata under that root and skips links. The [classifier](../src/catalog.ts) accepts slash-separated relative paths. A document identity combines the resolved workspace scope with this exact path. Keep the scope private. The app receives relative paths, modification times and a completeness flag.
 
 For a watcher, classify event paths and recheck filesystem metadata in that scope. For a viewer, resolve the thread again, validate the supported identity and enforce confinement when opening the file. Neither a watcher event nor a previous listing grants permission to read content.
+
+Group by active change name and keep canonical specifications separate. Preserve full capability paths, order artifacts as Proposal, Design, Tasks, Specs and derive each change timestamp from the maximum modification time across those documents. Archives and unrelated files have no effect.
