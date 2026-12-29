@@ -145,3 +145,16 @@ test('hitting the entry budget stops the scan without reporting a complete resul
   assert.ok(result !== 'unavailable' && result.partial)
   assert.equal(result.documents.length, 1)
 })
+
+test('inspect known marker directories even when their parent is only searchable', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, async t => {
+  const { root, path, catalog } = await workspace(t)
+  const keep = await document(root, 'openspec/specs/keep/spec.md')
+  await chmod(path, 0o100)
+  try {
+    assert.deepEqual(await catalog(), { documents: [keep], partial: false })
+  } finally {
+    await chmod(path, 0o700)
+  }
+})

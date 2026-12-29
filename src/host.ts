@@ -1,23 +1,9 @@
 import { discover } from './discovery.ts'
 import { experimental_defineHostEntry } from '@get-bb/plugin-sdk'
-import type { Stats } from 'node:fs'
+import { metadata, sameDirectory } from './host-metadata.ts'
 import { lstat, opendir } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { hostContract } from './host-contract.ts'
-
-async function metadata(path: string) {
-  try {
-    return await lstat(path)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
-    throw error
-  }
-}
-
-async function sameDirectory(path: string, before: Stats) {
-  const after = await metadata(path)
-  return after?.isDirectory() && before.dev === after.dev && before.ino === after.ino
-}
 
 async function isEmpty(path: string) {
   try {
