@@ -23,6 +23,17 @@ The root [manifest](../package.json) pins the stable SDK 0.6.343 and the matchin
 - `npm test` runs the Node test runner on [plugin tests](../test/) and the CI selector. The SDK fake host exercises server load, install, reload and disposal. The host harness probes temporary directories. The app harness validates frontend registrations and exercises the tab with React and jsdom. No harness exercises a live BB window.
 - `npm run build` invokes `bb plugin build`. The first run downloads the build toolchain. Set `BB_DATA_DIR` to an isolated cache directory if needed. Inspect `dist/server.meta.json`, `dist/host.meta.json` and `dist/app.meta.json` for the plugin ID, version and SDK. Generated files stay out of Git.
 
+### Failure and privacy regressions
+
+| Boundary | Evidence |
+| --- | --- |
+| Activation and monitoring | [Server tests](../test/activation.test.ts) cover failed startup, project, host and worktree changes during registration, worker loss, obsolete hints and cancellation of reads. [Host tests](../test/host.test.ts) suspend native startup until unwatch and exercise cleanup errors. [Panel tests](../test/tab.test.ts) verify manual refresh even without notifications and no polling in unsupported projects. |
+| Discovery and reading | [Host tests](../test/host.test.ts) change directory entries at specific metadata checks in temporary workspaces. They verify partial results, file closure, missing and denied reads, invalid UTF-8, recovery and read-only task counts. [Catalog tests](../test/catalog.test.ts) cover absent dates. [Panel tests](../test/tab.test.ts) distinguish a visibly stale snapshot from lost access. |
+| Links and content | [Markdown tests](../test/markdown.test.ts) check inert markup, resource attributes, fetch calls, parser fallback and rejected destinations. [Server tests](../test/activation.test.ts) replace a relative destination with a symlink after discovery and check read and attachment refusal, logs and stored metadata. |
+| Feedback and isolation | [State keys](../test/state-key.test.ts) separate threads and workspaces. [Panel tests](../test/tab.test.ts) verify the exact RPC inputs for a commented review. [Provider tests](../test/server.test.ts) cover copied markers. [Review tests](../test/review.test.ts) cover failed submission, draft restoration and stale callbacks. |
+
+These are controlled adapter and DOM checks. They do not measure daemon resource use or guarantee an atomic snapshot during concurrent filesystem changes.
+
 ### Bounded test runs
 
 The default test runner allows two concurrent files, a 20 second test timeout and a 768 MiB V8 old space limit per process. Compare DOM nodes with boolean assertions such as `assert.ok(actual === expected)`. Formatting two React trees for a failed equality assertion can exhaust memory.

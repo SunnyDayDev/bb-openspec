@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { createFakePluginHost, makeThreadResponse } from '@get-bb/plugin-sdk/testing'
-import { chmod, copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
 import entry from '../src/host.ts'
 import plugin from '../src/server.ts'
+import { destination } from '../src/document-link.ts'
 
 const scope = { threadId: 'thread', environmentId: 'worktree' }
 
-function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocument?: (signal: AbortSignal) => Promise<unknown>) {
+function setup(t: TestContext, onProbe = () => {}, realWorkspace = false, onDocument?: (signal: AbortSignal) => Promise<unknown>) {
   const host = experimental_createHostEntryHarness(entry)
   t.after(() => host.experimental_dispose())
   const thread = makeThreadResponse({ id: scope.threadId, environmentId: scope.environmentId })
@@ -37,13 +38,16 @@ function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocume
     experimental_callHostRpc({ hostId, method, input, signal }) {
       calls.push({ hostId, method, input })
       onProbe()
-      if (method === 'probe' && realCatalog) return host.experimental_call('probe', input as { root: string })
-      if (method === 'catalog' && realCatalog) {
+      if (method === 'probe' && realWorkspace) return host.experimental_call('probe', input as { root: string })
+      if (method === 'catalog' && realWorkspace) {
         return host.experimental_call('catalog', input as { root: string, paths?: string[] })
       }
       if (method === 'watch') return watcher.start()
       if (method === 'unwatch') return null
       if (method === 'document' && onDocument) return onDocument(signal!)
+      if (method === 'document' && realWorkspace) {
+        return host.experimental_call('document', input as { root: string, path: string })
+      }
       if (method === 'document') return { source: 'body', revision: 'a'.repeat(64) }
       return method === 'catalog' ? { documents: [], partial: false } : 'empty'
     },
@@ -216,6 +220,38 @@ test('read only the catalog scope and discard results on workspace changes', asy
   assert.equal(calls.length, 3)
 })
 
+test('a relative link grants no access through a symlink and leaves no private diagnostics', async t => {
+  const { environment, catalog, harness, bb } = setup(t, undefined, true)
+  const base = await mkdtemp(join(tmpdir(), 'reference-'))
+  t.after(() => rm(base, { force: true, recursive: true }))
+  const root = join(base, 'workspace')
+  Object.assign(environment, { path: root })
+  const current = 'openspec/specs/one/spec.md'
+  const link = '../other/spec.md'
+  const target = destination(current, link)
+  assert.ok(target?.path)
+  await mkdir(join(root, 'openspec/specs/one'), { recursive: true })
+  await writeFile(join(root, current), '[Other](' + link + ')')
+  const other = join(root, 'openspec/specs/other')
+  await mkdir(other)
+  const source = 'private document contents'
+  await writeFile(join(root, target.path), source)
+  const inventory = await catalog() as { scopeId: string }
+  const input = { ...scope, scopeId: inventory.scopeId, path: target.path }
+  const read = () => harness.behavior.callRpc('document', input)
+  assert.equal((await read() as { source: string }).source, source)
+  await rename(other, join(base, 'external'))
+  await symlink(join(base, 'external'), other)
+  assert.equal(await read(), 'unavailable')
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, action: 'review' }), 'unavailable')
+  assert.equal(await readFile(join(base, 'external/spec.md'), 'utf8'), source)
+  assert.deepEqual(harness.inspection.logEntries, [])
+  const stored = []
+  for (const key of await bb.storage.kv.list('')) stored.push([key, await bb.storage.kv.get(key)])
+  const metadata = JSON.stringify([inventory, stored])
+  assert.ok(!metadata.includes(base) && !metadata.includes(source))
+})
+
 const settle = () => new Promise(resolve => setImmediate(resolve))
 
 test('only confirmed monitoring can interrupt a pending document read', async t => {
@@ -247,6 +283,34 @@ test('only confirmed monitoring can interrupt a pending document read', async t 
   complete()
   assert.equal(await read, 'unavailable')
   stop()
+})
+
+test('a late registration after unwatch cannot refresh a replacement observer', async t => {
+  const { calls, harness, watcher } = setup(t)
+  let finish!: () => void
+  watcher.start = () => new Promise(resolve => { finish = () => resolve(true) })
+  const { behavior, inspection } = harness
+  const watch = () => behavior.experimental_watchRpc('activation', { input: scope })
+  const stop = watch()
+  await settle()
+  const { input: { id } } = calls[0] as { input: { id: string } }
+  stop()
+  await settle()
+  assert.deepEqual(calls[1], { method: 'unwatch', input: { id }, hostId: 'remote' })
+  watcher.start = async () => true
+  const stopNext = watch()
+  await settle()
+  const { input: { id: next } } = calls[2] as { input: { id: string } }
+  finish()
+  await settle()
+  const notify = (id: string) => behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'rescan-required' })
+  await notify(id)
+  assert.equal(inspection.experimental_rpcInvalidations.length, 1)
+  await notify(next)
+  assert.equal(inspection.experimental_rpcInvalidations.length, 2)
+  stopNext()
+  await settle()
+  assert.deepEqual(calls.at(-1), { method: 'unwatch', input: { id: next }, hostId: 'remote' })
 })
 
 test('declined or failed monitoring stays silent and allows a fresh check', async t => {

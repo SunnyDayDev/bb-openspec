@@ -38,7 +38,8 @@ test('render selectable Markdown structures and inert task states', () => {
   assert.equal(view.container.querySelector('pre code')?.textContent, 'x < y\na + b')
 })
 
-test('HTML, image sources, script links and unfamiliar syntax stay inert', () => {
+test('HTML, image sources, script links and unfamiliar syntax stay inert', t => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected outbound request'))
   const view = show([
     '<script>danger()</script>', '', '<img src="https://invalid.test/">', '',
     '![alt](https://invalid.test/x) [**label**](javascript:danger())', '',
@@ -50,6 +51,7 @@ test('HTML, image sources, script links and unfamiliar syntax stay inert', () =>
   assert.equal(view.container.querySelector('strong')?.textContent, 'label')
   view.getByText(':::unusual')
   assert.doesNotMatch(view.container.textContent!, /javascript:/)
+  assert.equal(fetch.mock.callCount(), 0)
 })
 
 test('parser failure falls back to readable literal text', t => {
