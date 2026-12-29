@@ -3,7 +3,7 @@
 ## 1. Global catalog defaults
 
 - [x] 1.1 Register BB preferences and verify native descriptors, labels, defaults and per-field validation in server and preference tests.
-- [ ] 1.2 Use fresh preferences for navigation recovery, document precedence and test scoped saves and storage failures.
+- [x] 1.2 Use fresh preferences for navigation recovery, document precedence and test scoped saves and storage failures.
 
 ## 2. Automatic attachments
 

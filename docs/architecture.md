@@ -27,7 +27,7 @@ Prefer short methods and cohesive classes with few dependencies. Extract an abst
 ## Package boundaries
 
 - [Server](../src/server.ts) and [app](../src/app.ts) are the composition points for BB registrations. The package uses the stable SDK and leaves the BB runtime to the host.
-- [Preferences](../src/preferences.ts) resolves each stored value independently against global defaults. Keep any future project precedence here. The [BB settings adapter](../src/bb-settings.ts) reads fresh values through the SDK. It is exercised in the fake host only, because registering it would expose controls for actions that do not exist yet. There is no project configuration write.
+- [Preferences](../src/preferences.ts) resolves each stored value independently against global defaults. Keep any future project precedence here. The [BB settings adapter](../src/bb-settings.ts) reads fresh values through the SDK. BB renders and saves the global preferences. There is no project configuration write.
 - [State keys](../src/state-key.ts) encode the state kind, thread, environment, host and workspace root as a tuple. Pass the resolved workspace identity and skip storage when the key is null. Keep keys private because they contain paths. No persistence or workspace access is required to construct them.
 - [Messages](../src/messages.ts) owns runtime text and formatting. Register another language factory in the typed resource map. TypeScript checks missing keys against English. Keep document text and OpenSpec keywords intact when interpolating. Static plugin identity belongs in the BB manifest.
 
@@ -51,7 +51,7 @@ Group by active change name and keep canonical specifications separate. Preserve
 
 Pass a view's metadata to `groupCatalog` with the selected order, then apply `filterCatalog` to the grouped result. Filtering never changes dates or expands the view's membership. The tree keeps search disclosure separate from remembered collapsed IDs.
 
-The [navigation model](../src/navigation.ts) accepts effective defaults and recovers each field separately. Both views use one tree. If the session read fails, show All specs while retaining the preferred view (initially Current session). Global setting registration is still separate.
+The [navigation model](../src/navigation.ts) accepts effective defaults and recovers each field separately. Both views use one tree. If the session read fails, show All specs while retaining the preferred view (initially Current session). Each valid saved field overrides its global default. Mounted navigation stays local when global defaults change.
 
 The server returns navigation with the verified catalog. It derives an opaque key from the navigation tuple and checks it again against the resolved workspace on every save. The key alone grants no access. Writes run in arrival order per key. A returning panel waits for pending writes. BB plugin KV holds only view, sort and collapsed IDs. The 256 KB row limit can affect exceptionally large collapsed trees. If storage fails, the panel warns and keeps local choices. No search string or document contents are stored.
 

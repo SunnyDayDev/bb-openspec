@@ -28,7 +28,7 @@ function navigationKey(input: { threadId: string, environmentId: string }, root:
 }
 
 export default function plugin(bb: BbPluginApi): void {
-  definePreferences(bb.settings)
+  const preferences = definePreferences(bb.settings)
   bb.ui.registerMentionProvider(reviewProvider)
   const host = bb.hosts.experimental_client({ contract: hostContract, experimental_signals: hostSignals })
   const writes = new Map<string, Promise<'saved' | 'unavailable'>>()
@@ -90,11 +90,12 @@ export default function plugin(bb: BbPluginApi): void {
           const documents = result.documents.map(({ fileId, changeId, ...file }) => file)
           const inventory = { scopeId, documents, partial: result.partial, commit }
           await writes.get(scopeId)
+          const settings = await preferences()
           try {
-            const navigation = restoreNavigation(await bb.storage.kv.get(scopeId))
+            const navigation = restoreNavigation(await bb.storage.kv.get(scopeId), settings)
             return { ...inventory, navigation, storageError: false }
           } catch {
-            return { ...inventory, navigation: restoreNavigation(undefined), storageError: true }
+            return { ...inventory, navigation: restoreNavigation(undefined, settings), storageError: true }
           }
         })
         if (catalog === 'unavailable') return catalog

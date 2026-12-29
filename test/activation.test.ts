@@ -108,6 +108,24 @@ test('discard catalogs after a host switch or a failed call', async t => {
 
 const choices = { view: 'all', sort: 'oldest', collapsed: ['changes', 'specs/cart'] }
 
+test('global defaults apply on first use while scoped choices win independently', async t => {
+  const { harness, environment, bb, catalog } = setup(t)
+  const open = () => catalog() as Promise<{ scopeId: string, navigation: unknown, storageError: boolean }>
+  await harness.behavior.setSettings({ defaultView: 'all', defaultSort: 'name' })
+  const { scopeId, navigation } = await open()
+  assert.deepEqual(navigation, { view: 'all', sort: 'name', collapsed: [] })
+  await bb.storage.kv.set(scopeId, { ...choices, sort: 'invalid' })
+  await harness.behavior.setSettings({ defaultView: 'current', defaultSort: 'reverseName' })
+  assert.deepEqual((await open()).navigation, { ...choices, sort: 'reverseName' })
+  Object.assign(environment, { path: '/other' })
+  const fresh = { view: 'current', sort: 'reverseName', collapsed: [] }
+  assert.deepEqual((await open()).navigation, fresh)
+  t.mock.method(bb.storage.kv, 'get', async () => { throw new Error('private') })
+  const failed = await open()
+  assert.equal(failed.storageError, true)
+  assert.deepEqual(failed.navigation, fresh)
+})
+
 test('catalog restores saved navigation across plugin reloads without disclosing the root', async t => {
   const { harness, catalog } = setup(t)
   const first = await catalog() as { scopeId: string, navigation: unknown }
