@@ -13,20 +13,26 @@ type Scoped = <T>(input: Scope, signal: AbortSignal,
   operation: (root: string, hostId: string, createdAt: number) => Promise<T>) => Promise<T | 'unavailable'>
 
 const replayWindow = 256
+const tokenSchema = z.string().regex(/^[a-f0-9]{64}$/)
+const replayPage = z.array(tokenSchema).length(replayWindow)
 const stored = membership.extend({
-  identities: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
-  recent: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(replayWindow).optional(),
+  pages: z.int().nonnegative().optional(),
+  identities: z.record(z.string(), tokenSchema).optional(),
+  recent: z.array(tokenSchema).max(replayWindow).optional(),
 })
 
 type EventRow = Awaited<ReturnType<BbPluginApi['sdk']['threads']['events']['list']>>[number]
 
-function collectEdit(row: EventRow, root: string, paths: Set<string>, recent: Set<string>) {
+type Candidates = Map<string, string[]>
+
+function collectEdit(row: EventRow, root: string, candidates: Candidates) {
   if (row.type !== 'item/completed') return
   const { item } = row.data
   if (item.type !== 'fileChange' || item.status !== 'completed' || item.error || item.approvalStatus || !item.id) return
   const identity = JSON.stringify([row.data.providerThreadId, row.scope, item.id])
   const token = createHash('sha256').update(identity).digest('hex')
-  if (recent.has(token)) return
+  if (candidates.has(token)) return
+  const paths: string[] = []
 
   const windows = /^[a-z]:[\\/]/i.test(root)
   const slash = (path: string) => windows ? path.replaceAll('\\', '/') : path
@@ -35,23 +41,21 @@ function collectEdit(row: EventRow, root: string, paths: Set<string>, recent: Se
     if (change.kind !== 'add' && change.kind !== 'update') continue
     const destination = slash(change.movePath ?? change.path)
     const path = destination.startsWith(prefix) ? destination.slice(prefix.length) : destination
-    if (classify(path)) {
-      recent.add(token)
-      paths.add(path)
-    }
+    if (classify(path)) paths.push(path)
   }
+  if (paths.length) candidates.set(token, paths)
 }
 
 async function edits(
   bb: BbPluginApi, threadId: string, root: string, signal: AbortSignal,
-  createdAt: number, recent: Set<string>, afterSeq?: number,
+  createdAt: number, afterSeq?: number,
 ) {
   const request = { threadId, types: ['item/completed'] as const, signal }
   const events = bb.sdk.threads.events
-  const paths = new Set<string>()
+  const candidates: Candidates = new Map()
   if (afterSeq === undefined) {
     const [head] = await events.list({ ...request, order: 'desc', limit: 1 })
-    return { seq: head?.seq ?? 0, paths }
+    return { seq: head?.seq ?? 0, candidates }
   }
   let seq = afterSeq
   let head
@@ -61,13 +65,13 @@ async function edits(
       if (!Number.isSafeInteger(row.seq) || row.seq <= seq) throw new Error()
       if (head && row.seq > head.seq) break
       seq = row.seq
-      if (row.threadId === threadId && row.createdAt > createdAt) collectEdit(row, root, paths, recent)
+      if (row.threadId === threadId && row.createdAt > createdAt) collectEdit(row, root, candidates)
     }
     if (rows.length < 100) break
     // Freeze the upper bound before fetching more pages in a busy thread.
     if (!head) [head] = await events.list({ ...request, order: 'desc', limit: 1 })
   } while (head && seq < head.seq)
-  return { seq, paths }
+  return { seq, candidates }
 }
 
 export function trackSessions(
@@ -106,16 +110,27 @@ export function trackSessions(
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
       const saved = stored.optional().parse(await bb.storage.kv.get(key))
       const session = Membership.restore(saved)
-      const recent = new Set(saved?.recent)
+      const recent = saved?.recent ?? []
+      const pages = saved?.pages ?? 0
       const cursor = current?.scopeId === scopeId ? current.seq : undefined
       let batch
       try {
         observeHistory()
-        batch = await edits(bb, threadId, root, signal, createdAt, recent, cursor)
+        batch = await edits(bb, threadId, root, signal, createdAt, cursor)
       } catch {
         // History cannot establish continuity. Start at a fresh head next time.
       }
-      const paths = batch?.paths ?? new Set<string>()
+      const candidates = batch?.candidates ?? new Map<string, string[]>()
+      for (const token of recent) candidates.delete(token)
+      for (let page = pages - 1; page >= 0 && candidates.size; page--) {
+        const tokens = replayPage.parse(await bb.storage.kv.get(key + '/' + page))
+        for (const token of tokens) candidates.delete(token)
+      }
+      const paths = new Set<string>()
+      for (const [token, files] of candidates) {
+        recent.push(token)
+        for (const file of files) paths.add(file)
+      }
       if (update?.action === 'clear') {
         paths.clear()
         session.clear()
@@ -134,8 +149,8 @@ export function trackSessions(
       if (update && update.action !== 'clear') session[update.action](update.path)
       session.remember(documents)
       return {
-        snapshot: session.snapshot(), identities: session.persisted().identities, recent: [...recent].slice(-replayWindow),
-        seq: batch?.seq, changed: !!update || paths.size > 0,
+        snapshot: session.snapshot(), identities: session.persisted().identities, recent, pages,
+        seq: batch?.seq, changed: !!update || candidates.size > 0,
       }
     })
     if (active.get(threadId) !== current || lifecycle.signal.aborted) return 'unavailable' as const
@@ -144,7 +159,15 @@ export function trackSessions(
       return result
     }
     if (result.changed) {
-      await bb.storage.kv.set(key, { ...result.snapshot, identities: result.identities, recent: result.recent })
+      // Publish page count last. A failed write leaves new pages invisible until retry.
+      const { recent, identities } = result
+      let pages = result.pages
+      let offset = 0
+      while (recent.length - offset > replayWindow) {
+        await bb.storage.kv.set(key + '/' + pages++, recent.slice(offset, offset + replayWindow))
+        offset += replayWindow
+      }
+      await bb.storage.kv.set(key, { ...result.snapshot, identities, pages, recent: recent.slice(offset) })
     }
     const unavailable = result.seq === undefined
     if (result.changed || (current && unavailable !== (current.seq === undefined))) {

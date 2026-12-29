@@ -748,3 +748,26 @@ test('clear drains pending edits, rejects stale scopes and failed writes, and pe
   assert.deepEqual(await read(), { members: [spec, 'openspec/changes/edit'], touched: [design] })
   await assert.rejects(harness.behavior.callRpc('clearSession', { ...input, path: spec }), { code: 'invalid_input' })
 })
+
+test('dismissed completions cannot replay beyond the recent window across reload', async t => {
+  const { rows, read, input, harness } = await tracking(t)
+  await read()
+  const original = completion(1, { changes: [{ kind: 'update', path: spec }] })
+  rows.push(original)
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'detach' }), 'saved')
+  for (let seq = 2; seq <= 258; seq++) {
+    rows.push(completion(seq, { changes: [{ kind: 'update', path: design }] }))
+  }
+  assert.equal(await harness.behavior.callRpc('clearSession', input), 'saved')
+  const next = await harness.lifecycle.reload(plugin)
+  t.after(() => next.harness.lifecycle.dispose())
+  const resume = () => next.harness.behavior.callRpc('session', input)
+  let page = [rows.at(-1)!]
+  next.harness.inspection.sdk.stub('threads.events.list', () => page)
+  const empty = { members: [], touched: [] }
+  assert.deepEqual(await resume(), empty)
+  page = [{ ...original, seq: 259 }, { ...rows[1], seq: 260 }]
+  assert.deepEqual(await resume(), empty)
+  page = [completion(261, { changes: [{ kind: 'update', path: spec }] })]
+  assert.deepEqual(await resume(), { members: [spec], touched: [spec] })
+})
