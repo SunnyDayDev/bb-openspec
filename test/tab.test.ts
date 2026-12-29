@@ -1272,7 +1272,7 @@ test('append an icon and visible review to the native draft without replacing co
   for (const comment of ['', 'More "detail"\n@please']) {
     const slot = renderSlot(tab, chatTab, {
       pluginId: 'openspec', composer: { scope: chatScope, ...before }, experimental_rpcContract: queries,
-      rpc: { document: () => ({ ...snapshot, source: '# Topic\r\nHello 😀\n\nPrivate' }) },
+      rpc: { updateSession: () => 'saved', document: () => ({ ...snapshot, source: '# Topic\r\nHello 😀\n\nPrivate' }) },
     })
     try {
       selectPassage((await slot.findByText(snapshot.source)).firstChild!)
@@ -1340,7 +1340,7 @@ async function reviewDraft(comment = 'Draft note') {
   const tab = await documentTab()
   const slot = renderSlot(tab, chatTab, {
     pluginId: 'openspec', composer: { scope: chatScope }, experimental_rpcContract: queries,
-    rpc: { document: () => snapshot },
+    rpc: { document: () => snapshot, updateSession: () => 'saved' },
   })
   try {
     selectPassage((await slot.findByText(snapshot.source)).firstChild!)
@@ -1361,7 +1361,7 @@ test('restore only matching chat highlights and follow native draft removal', as
     const target = { ...chatTab, params: { ...chatTab.params, scopeId } }
     const slot = renderSlot(tab, target, {
       pluginId: 'openspec', composer: { scope: chatScope, ...draft },
-      experimental_rpcContract: queries, rpc: { document: () => snapshot },
+      experimental_rpcContract: queries, rpc: { document: () => snapshot, updateSession: () => 'saved' },
     })
     try {
       const article = await slot.findByRole('article')
@@ -1389,7 +1389,7 @@ test('edit and delete one repeated draft review and rebase later native mentions
   const attachments = [{ type: 'localImage' as const, path: 'image', name: 'image' }]
   const tab = await documentTab()
   const slot = renderSlot(tab, chatTab, {
-    pluginId: 'openspec', experimental_rpcContract: queries, rpc: { document: () => snapshot },
+    pluginId: 'openspec', experimental_rpcContract: queries, rpc: { document: () => snapshot, updateSession: () => 'saved' },
     composer: { scope: chatScope, attachments, text: first.text + second.text, mentions: [...first.mentions, ...rest] },
   })
   t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
@@ -1416,7 +1416,7 @@ test('refuse ambiguous or externally modified draft reviews without overwriting 
     const shift = draft.text.length
     const copy = draft.mentions.map(m => ({ ...m, from: m.from + shift, to: m.to + shift }))
     const slot = renderSlot(tab, chatTab, {
-      pluginId: 'openspec', experimental_rpcContract: queries, rpc: { document: () => snapshot },
+      pluginId: 'openspec', experimental_rpcContract: queries, rpc: { document: () => snapshot, updateSession: () => 'saved' },
       composer: { scope: chatScope, ...duplicate ? {
         text: draft.text.repeat(2), mentions: [...draft.mentions, ...copy],
       } : draft },
@@ -1437,4 +1437,35 @@ test('refuse ambiguous or externally modified draft reviews without overwriting 
       await tab.onClose!(chatTab)
     }
   }
+})
+
+test('attach only after review insertion and recover separately from session failure', async t => {
+  const tab = await documentTab()
+  const updates: unknown[] = []
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', composer: { scope: chatScope }, experimental_rpcContract: queries,
+    rpc: { document: () => snapshot, updateSession: input => {
+      updates.push(input)
+      return updates.length === 1 ? 'unavailable' : 'saved'
+    } },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  const article = await slot.findByRole('article')
+  const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
+  for (const confirm of ['Cancel', 'Add to Chat']) {
+    selectPassage(article.querySelector('span')!.firstChild!)
+    click('Add to Chat…')
+    assert.deepEqual(updates, [])
+    await act(async () => { click(confirm) })
+  }
+  const action = { threadId: 't1', environmentId: 'e1', ...chatTab.params, action: 'review' }
+  assert.deepEqual(updates, [action])
+  const before = slot.inspection.composer.draft
+  assert.equal(before.mentions.length, 1)
+  slot.getByText('Added to chat. Could not update the current session.')
+  await act(async () => { click('Retry attachment') })
+  assert.deepEqual(slot.inspection.composer.draft, before)
+  assert.ok(!slot.queryByText('Retry attachment'))
+  click('Delete')
+  assert.deepEqual(updates, [action, action])
 })

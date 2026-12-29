@@ -50,6 +50,8 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
     },
     review: {
       provider: 'OpenSpec review',
+      attachFailed: 'Added to chat. Could not update the current session.',
+      retry: 'Retry attachment',
       label: (preview: string) => 'OpenSpec · ' + preview,
       inline: 'Review text is visible in the draft. Delete the whole line to remove it.',
       invalidMarker: 'Invalid OpenSpec review marker.',

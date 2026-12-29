@@ -15,4 +15,4 @@
 ## 3. Session integration
 
 - [x] 3.1 Verify idempotent reviewed path attachment with server tests and document it.
-- [ ] 3.2 Test post-insertion attachment, cancellation and safe recovery, then run regressions and strict validation.
+- [x] 3.2 Test post-insertion attachment, cancellation and safe recovery, then run regressions and strict validation.

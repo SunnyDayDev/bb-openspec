@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { queries } from './activation.ts'
 import { useComposer, useRpc } from '@get-bb/plugin-sdk/app'
 import type { Annotation, ReviewScope } from './annotation.ts'
@@ -24,11 +24,25 @@ export function useChat(input: ReviewScope, revision?: string) {
     return lifetime.active && matches() && !composer.isSubmitting
   }
 
+  const [failed, setFailed] = useState(false)
+  const request = useRef(0)
+  async function attach() {
+    const attempt = ++request.current
+    setFailed(false)
+    try {
+      const result = await rpc.call('updateSession', { ...input, action: 'review' })
+      if (attempt === request.current) setFailed(result !== 'saved')
+    } catch {
+      if (attempt === request.current) setFailed(true)
+    }
+  }
+
   const draft = enabled ? composer.draft : undefined
   const pending = useMemo(() => draft && draftReviews(draft, input), [draft, input])
   if (!enabled) return {}
   return {
     pending,
+    retry: failed ? attach : undefined,
     update(original: Annotation, next?: Annotation) {
       if (!ready()) return false
       composer.replace(current => rewrite(current, original, next))
@@ -39,7 +53,8 @@ export function useChat(input: ReviewScope, revision?: string) {
           note.path !== input.path || note.threadId !== input.threadId || note.environmentId !== input.environmentId) return false
       const fresh = await rpc.call('document', input)
       if (typeof fresh !== 'object' || fresh.revision !== revision || !ready()) return false
-      composer.insert([composer.text ? '\n' : '', marker(note), inline(note), '\n'], { at: 'end' })
+      composer.insert([composer.text && !composer.text.endsWith('\n') ? '\n' : '', marker(note), inline(note), '\n'], { at: 'end' })
+      void attach()
       return true
     },
   }

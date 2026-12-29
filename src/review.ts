@@ -31,6 +31,7 @@ export type ReviewMemory = {
 export type Review = {
   memory?: ReviewMemory
   pending?: Annotation[]
+  retry?: () => void
   update?: (original: Annotation, next?: Annotation) => boolean
   scope: ReviewScope
   copy: Copy
@@ -131,10 +132,13 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }
 
   const target = editing ?? selection ?? current
-  const controls = target && h('div', {
+  const controls = (target || review?.retry) && h('div', {
     className: 'flex max-h-[50%] flex-wrap items-center gap-2 overflow-auto border-t bg-background py-1 text-xs',
   },
-  h('span', { role: 'status', className: 'select-none text-muted-foreground' },
+  review?.retry && h('div', { role: 'alert' },
+    h('span', null, labels.attachFailed),
+    h('button', { type: 'button', className: action, onClick: review.retry }, labels.retry)),
+  target && h('span', { role: 'status', className: 'select-none text-muted-foreground' },
     viewer.location(target.start, target.end)),
   (editing || current) && earlier && h('span', { role: 'status' }, labels.earlier),
   canStart && h('button', {
