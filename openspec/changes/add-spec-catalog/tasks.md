@@ -20,7 +20,7 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Check the workspace inventory, review the diff and run spec:check and ci:check.
+- [x] 4.1 Check the workspace inventory, review the diff and run spec:check and ci:check.
 
 ## Workflow follow-up
 
