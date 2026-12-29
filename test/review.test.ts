@@ -345,3 +345,31 @@ test('warn about a second originally repeated quote even when the first note sti
   click('Next annotation')
   view.getByText('Outdated · Original quote and location.')
 })
+
+test('keyboard preparation keeps the checked book and exact Unicode review through confirmation', async () => {
+  const quote = '東京 👩🏽‍💻'
+  const comment = '  Данные\ne\u0301?'
+  const notes: Annotation[] = []
+  const view = show(quote, async note => { notes.push(note); return true })
+  const start = view.article.querySelector('p span')!.firstChild!
+  view.article.focus()
+  document.getSelection()!.setBaseAndExtent(start, 0, start, quote.length)
+  fireEvent(document, new window.Event('selectionchange'))
+  const prepare = view.getByRole('button', { name: 'Add to Chat…' })
+  const path = prepare.querySelector('svg path')?.getAttribute('d')
+  assert.ok(path)
+  assert.ok(!fireEvent.keyDown(view.article, { key: 'Enter', altKey: true }))
+  const field = view.getByRole('textbox')
+  assert.ok(document.activeElement === field)
+  view.type(comment)
+  const confirm = view.getByRole('button', { name: 'Add to Chat' })
+  assert.equal(confirm.querySelector('svg path')?.getAttribute('d'), path)
+  assert.ok(confirm.parentElement?.classList.contains('flex-wrap'))
+  for (const element of [field, confirm, view.getByRole('button', { name: 'Cancel' })]) {
+    assert.match(element.className, /focus-visible:outline-2/)
+  }
+  await act(async () => confirm.click())
+  assert.equal(notes[0].quote, quote)
+  assert.equal(notes[0].comment, comment)
+  assert.ok(document.activeElement === view.article)
+})

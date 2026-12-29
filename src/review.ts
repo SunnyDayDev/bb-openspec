@@ -1,3 +1,4 @@
+import { action, field, focus, iconButton } from './controls.ts'
 import type { SubmissionMemory } from './submission.ts'
 import { passages } from './reconcile.ts'
 import type { Run } from './document-find.ts'
@@ -20,8 +21,8 @@ function CopyQuote({ quote, copy }: { quote: string, copy: Copy }) {
       setNotice(labels.copyFailed)
     }
   }
-  return h('div', { className: 'flex items-center gap-1' },
-    h('button', { type: 'button', onMouseDown: event => event.preventDefault(), onClick: write }, labels.copy),
+  return h('div', { className: 'flex min-w-0 flex-wrap items-center gap-1' },
+    h('button', { type: 'button', className: action, onMouseDown: event => event.preventDefault(), onClick: write }, labels.copy),
     notice && h('span', { role: 'status' }, notice))
 }
 
@@ -48,13 +49,12 @@ export type Review = {
 
 export function book({ className }: { className?: string } = {}) {
   return h('svg', {
-    className, width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+    className: className ?? 'shrink-0', width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
     strokeWidth: 1.8, strokeLinejoin: 'round', 'aria-hidden': true,
   }, h('path', { d: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 11l2 2 3-4' }))
 }
 
-const action = 'inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-accent'
-const primary = 'inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-primary-foreground'
+const primary = focus + ' inline-flex min-h-6 min-w-0 items-center gap-1 rounded bg-primary px-2 py-1 text-primary-foreground hover:opacity-90 disabled:opacity-50'
 
 export function useReview(article: RefObject<HTMLElement | null>, map: ReturnType<typeof sourceMap>,
   runs: Run[], review?: Review, selection?: Passage, stale?: boolean) {
@@ -169,17 +169,18 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
 
   const target = editing?.current ?? editing ?? selection ?? current?.current ?? current
   const controls = (target || review?.retry) && h('div', {
-    className: 'flex max-h-[50%] flex-wrap items-center gap-2 overflow-auto border-t bg-background py-1 text-xs',
+    role: 'group', 'aria-label': labels.provider,
+    className: 'flex max-h-[50%] min-w-0 flex-wrap items-center gap-1.5 overflow-auto border-t border-border pt-1.5 text-xs [overflow-wrap:anywhere]',
   },
   review?.retry && h('div', { role: 'alert' },
     h('span', null, labels.attachFailed),
     h('button', { type: 'button', className: action, onClick: review.retry }, labels.retry)),
-  target && h('span', { role: 'status', className: 'select-none text-muted-foreground' },
+  target && h('span', { role: 'status', className: 'me-auto select-none tabular-nums text-muted-foreground' },
     viewer.location(target.start, target.end)),
   earlier && h('span', { role: 'status' }, labels.earlier),
   !earlier && outdated > 0 && h('span', { role: 'status' }, labels.outdated(outdated)),
   canStart && h('button', {
-    type: 'button', className: action, 'aria-keyshortcuts': 'Alt+Enter', title: labels.shortcut,
+    type: 'button', className: action + ' bg-muted font-medium', 'aria-keyshortcuts': 'Alt+Enter', title: labels.shortcut,
     onMouseDown: event => event.preventDefault(), onClick: begin,
   }, book(), labels.add),
   !editing && review && selection?.quote.trim() && h(CopyQuote, {
@@ -192,15 +193,11 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }),
   !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
     h('span', { role: 'status' }, labels.unsent(notes.length)),
-    notes.length > 1 && h('button', {
-      type: 'button', className: action, 'aria-label': labels.previous, onClick: () => move(-1),
-    }, '‹'),
-    notes.length > 1 && h('button', {
-      type: 'button', className: action, 'aria-label': labels.next, onClick: () => move(1),
-    }, '›'),
-    h('div', { className: 'min-w-0 flex-1' },
-      h('blockquote', { className: 'truncate text-muted-foreground' }, current.quote),
-      current.comment && h('div', { className: 'truncate' }, current.comment)),
+    notes.length > 1 && iconButton(labels.previous, 'ChevronLeft', () => move(-1)),
+    notes.length > 1 && iconButton(labels.next, 'ChevronRight', () => move(1)),
+    h('div', { className: 'min-w-0 grow basis-28 border-s-2 border-border ps-2' },
+      h('blockquote', { className: 'truncate text-muted-foreground', title: current.quote }, current.quote),
+      current.comment && h('div', { className: 'truncate', title: current.comment }, current.comment)),
     locked && h('span', { role: 'status' }, labels.submitting),
     recovering && !locked && h('span', { role: 'status' }, labels.unconfirmed),
     !locked && h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, chat: inChat, text: current.comment ?? '' }) }, recovering ? labels.restore : labels.edit),
@@ -250,17 +247,17 @@ function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
       if (!busy) finish()
     },
   },
-    h('blockquote', { className: 'truncate border-s-2 ps-2' }, draft.note.quote),
+    h('blockquote', { className: 'truncate border-s-2 border-border ps-2', title: draft.note.quote }, draft.note.quote),
     h('textarea', {
       rows: 2, readOnly: busy, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
-      className: 'resize-y rounded border bg-background p-1 text-sm', value: draft.text,
+      className: field + ' resize-y py-1 text-sm', value: draft.text,
       onInput: (event: React.FormEvent<HTMLTextAreaElement>) => change(event.currentTarget.value),
     }),
     !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
     insert && h('span', { className: 'text-muted-foreground' }, labels.inline),
     failed && h('span', { role: 'alert' }, draft.chat ? labels.conflict : labels.failed),
-    h('div', null, h('button', {
+    h('div', { className: 'flex flex-wrap gap-1' }, h('button', {
       type: 'button', className: primary, disabled: busy || (!!insert && blocked), onClick: confirm,
-    }, draft.chat ? labels.update : !insert ? labels.keep : draft.note.outdated ? labels.insertOutdated : labels.insert),
+    }, insert && book(), draft.chat ? labels.update : !insert ? labels.keep : draft.note.outdated ? labels.insertOutdated : labels.insert),
     h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel)))
 }
