@@ -18,14 +18,18 @@ export default function plugin(bb: BbPluginApi): void {
   const host = bb.hosts.experimental_client({ contract: hostContract })
   bb.rpc.register(queries, {
     async activation({ threadId, environmentId }, { experimental_signal: signal }) {
-      const resolve = () => resolveWorkspace(bb, threadId, environmentId, signal)
-      const workspace = await resolve()
-      if (!workspace) return 'unavailable'
-      const { root, hostId, projectId } = workspace
-      const result = await host.call('probe', { root }, { hostId, signal })
-      const current = await resolve()
-      return current?.root === root && current.hostId === hostId && current.projectId === projectId
-        ? result : 'unavailable'
+      try {
+        const resolve = () => resolveWorkspace(bb, threadId, environmentId, signal)
+        const workspace = await resolve()
+        if (!workspace) return 'unavailable'
+        const { root, hostId, projectId } = workspace
+        const result = await host.call('probe', { root }, { hostId, signal })
+        const current = await resolve()
+        return current?.root === root && current.hostId === hostId && current.projectId === projectId
+          ? result : 'unavailable'
+      } catch {
+        return 'unavailable'
+      }
     },
   })
 }

@@ -26,14 +26,18 @@ export default experimental_defineHostEntry({
   contract: hostContract,
   handlers: {
     async probe({ root }) {
-      if (!isAbsolute(root) || !(await lstat(root)).isDirectory()) return 'unavailable'
-      const path = join(root, 'openspec')
-      const before = await metadata(path)
-      if (!before?.isDirectory()) return 'absent'
-      const result = await inspectMarkers(path)
-      const after = await metadata(path)
-      return after?.isDirectory() && before.dev === after.dev && before.ino === after.ino
-        ? result : 'unavailable'
+      try {
+        if (!isAbsolute(root) || !(await lstat(root)).isDirectory()) return 'unavailable'
+        const path = join(root, 'openspec')
+        const before = await metadata(path)
+        if (!before?.isDirectory()) return 'absent'
+        const result = await inspectMarkers(path)
+        const after = await metadata(path)
+        return after?.isDirectory() && before.dev === after.dev && before.ino === after.ino
+          ? result : 'unavailable'
+      } catch {
+        return 'unavailable'
+      }
     },
   },
 })

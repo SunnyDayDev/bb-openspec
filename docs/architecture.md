@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. The package has server and app entry points. Both deliberately register no product behavior yet.
+bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. The package has server and app entry points. The server resolves thread workspaces for read-only activation.
 
 | Term | Intended meaning |
 | --- | --- |
@@ -32,6 +32,8 @@ Prefer short methods and cohesive classes with few dependencies. Extract an abst
 - [Messages](../src/messages.ts) owns runtime text and formatting. Register another language factory in the typed resource map. TypeScript checks missing keys against English. Keep document text and OpenSpec keywords intact when interpolating. Static plugin identity belongs in the BB manifest.
 
 ## Activation
+
+The [server](../src/server.ts) accepts only thread and environment IDs. It verifies the association, project and active, ready environment before and after each probe. Only the primary path and explicit host from BB are used, including for Git worktrees. Access failures return a generic unavailable status. The app receives no paths or diagnostics.
 
 The [host probe](../src/host.ts) checks direct markers in the primary workspace's own `openspec/` folder. Regular `config.yaml` and `config.yml` files qualify regardless of contents. So do `specs/` and `changes/` directories. The probe skips symbolic links and nested projects. Directory identity checks reduce races during a snapshot. Later document reads must independently enforce confinement.
 

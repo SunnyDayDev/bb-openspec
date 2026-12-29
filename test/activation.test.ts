@@ -65,3 +65,8 @@ test('discard responses after the environment moves during a probe', async t => 
   const { query, environment } = setup(t, () => { Object.assign(environment, { path: '/other' }) })
   assert.equal(await query(), 'unavailable')
 })
+
+test('host failures are unavailable without private diagnostics', async t => {
+  const { query } = setup(t, () => { throw new Error('denied /private/path') })
+  assert.equal(await query(), 'unavailable')
+})

@@ -48,3 +48,9 @@ test('ignore nested roots, tooling, empty directories, wrong kinds and links', a
   await symlink(nested, other.path)
   assert.equal(await other.probe(), 'absent')
 })
+
+test('a missing workspace is unavailable, distinct from an absent marker', async t => {
+  const { root, probe } = await workspace(t)
+  await rm(root, { recursive: true })
+  assert.equal(await probe(), 'unavailable')
+})

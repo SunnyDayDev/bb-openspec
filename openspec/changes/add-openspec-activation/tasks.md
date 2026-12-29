@@ -9,7 +9,7 @@
 
 - [x] 2.1 Route the query to the primary worktree and explicit host in the BB harness.
 - [x] 2.2 Verify invalid input, unready environments and in-flight workspace changes cannot activate the tab.
-- [ ] 2.3 Verify failures produce a safe unavailable result and document resolution.
+- [x] 2.3 Verify failures produce a safe unavailable result and document resolution.
 
 ## 3. Native tab
 
