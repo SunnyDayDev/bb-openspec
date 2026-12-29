@@ -771,3 +771,72 @@ test('dismissed completions cannot replay beyond the recent window across reload
   page = [completion(261, { changes: [{ kind: 'update', path: spec }] })]
   assert.deepEqual(await resume(), { members: [spec], touched: [spec] })
 })
+
+test('deleting a thread after reload retires every workspace and replay page only for that thread', async t => {
+  const { thread, rows, read, catalog, environment, harness, input } = await tracking(t)
+  const attach = (context: typeof input) =>
+    harness.behavior.callRpc('updateSession', { ...context, path: spec, action: 'attach' })
+  await read()
+  for (let seq = 1; seq <= 257; seq++) rows.push(completion(seq, { changes: [{ kind: 'add', path: spec }] }))
+  await read()
+  Object.assign(environment, { hostId: 'other-host' })
+  const otherHost = await catalog() as { scopeId: string }
+  assert.equal(await attach({ ...scope, scopeId: otherHost.scopeId }), 'saved')
+  const other = { ...scope, threadId: 'other-thread' }
+  Object.assign(thread, { id: other.threadId })
+  const otherThread = await catalog(other) as { scopeId: string }
+  const context = { ...other, scopeId: otherThread.scopeId }
+  assert.equal(await attach(context), 'saved')
+  Object.assign(thread, { id: scope.threadId })
+  const next = await harness.lifecycle.reload(plugin)
+  t.after(() => next.harness.lifecycle.dispose())
+  const keys = () => next.bb.storage.kv.list('session/')
+  assert.equal((await keys()).length, 4)
+  const { errors } = await next.harness.behavior.emitThreadEvent('thread.deleted', { thread })
+  assert.deepEqual(errors, [])
+  assert.equal((await keys()).length, 1)
+  Object.assign(thread, { id: other.threadId })
+  assert.deepEqual(await next.harness.behavior.callRpc('session', context), { members: [spec], touched: [] })
+})
+
+test('adopt earlier saved attachments on verified access and preserve them through thread archive', async t => {
+  const { bb, input, harness, thread, read } = await tracking(t)
+  const previous = 'session/' + input.scopeId
+  const snapshot = { members: [spec], touched: [spec] }
+  await bb.storage.kv.set(previous, { ...snapshot, recent: [] })
+  assert.deepEqual(await read(), snapshot)
+  assert.equal(await bb.storage.kv.get(previous), undefined)
+  await harness.behavior.emitThreadEvent('thread.archived', { thread })
+  assert.deepEqual(await read(), snapshot)
+  await harness.behavior.emitThreadEvent('thread.deleted', { thread })
+  assert.deepEqual(await bb.storage.kv.list('session/'), [])
+})
+
+test('deletion waits out a pending save without retaining the resulting session', async t => {
+  const { bb, input, harness, thread } = await tracking(t)
+  const set = bb.storage.kv.set.bind(bb.storage.kv)
+  let start!: () => void
+  let resume!: () => void
+  const started = new Promise<void>(resolve => { start = resolve })
+  const gate = new Promise<void>(resolve => { resume = resolve })
+  t.mock.method(bb.storage.kv, 'set', async (key: string, value: unknown) => {
+    start()
+    await gate
+    await set(key, value)
+  })
+  const saving = harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' })
+  await started
+  const deletion = harness.behavior.emitThreadEvent('thread.deleted', { thread })
+  resume()
+  await saving
+  await deletion
+  assert.deepEqual(await bb.storage.kv.list('session/'), [])
+})
+
+test('retry cleanup on a transient KV failure during thread deletion', async t => {
+  const { bb, input, harness, thread } = await tracking(t)
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  t.mock.method(bb.storage.kv, 'delete', async () => { throw new Error('private') }, { times: 1 })
+  await harness.behavior.emitThreadEvent('thread.deleted', { thread })
+  assert.deepEqual(await bb.storage.kv.list('session/'), [])
+})

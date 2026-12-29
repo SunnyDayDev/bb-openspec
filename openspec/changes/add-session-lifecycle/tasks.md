@@ -14,7 +14,7 @@
 
 ## 3. Retirement
 
-- [ ] 3.1 Retire session storage by thread. Test in-flight writes, restart, other scopes and archive. Document migration and deletion boundaries.
+- [x] 3.1 Retire session storage by thread. Test in-flight writes, restart, other scopes and archive. Document migration and deletion boundaries.
 
 ## 4. Integration
 

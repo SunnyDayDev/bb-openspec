@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
+import { sessionStore } from './session-store.ts'
 import type { BbPluginApi, ExperimentalHostClient } from '@get-bb/plugin-sdk'
-import { membership, queries, type Scope } from './activation.ts'
+import { queries, type Scope } from './activation.ts'
 import { classify } from './catalog.ts'
 import type { hostContract, hostSignals } from './host-contract.ts'
 import type { HostDocument } from './catalog-cache.ts'
@@ -11,15 +11,6 @@ type Context = Scope & { scopeId: string }
 type Action = { path: string, action: 'attach' | 'detach' } | { action: 'clear' }
 type Scoped = <T>(input: Scope, signal: AbortSignal,
   operation: (root: string, hostId: string, createdAt: number) => Promise<T>) => Promise<T | 'unavailable'>
-
-const replayWindow = 256
-const tokenSchema = z.string().regex(/^[a-f0-9]{64}$/)
-const replayPage = z.array(tokenSchema).length(replayWindow)
-const stored = membership.extend({
-  pages: z.int().nonnegative().optional(),
-  identities: z.record(z.string(), tokenSchema).optional(),
-  recent: z.array(tokenSchema).max(replayWindow).optional(),
-})
 
 type EventRow = Awaited<ReturnType<BbPluginApi['sdk']['threads']['events']['list']>>[number]
 
@@ -78,6 +69,7 @@ export function trackSessions(
   bb: BbPluginApi, host: ExperimentalHostClient<typeof hostContract, typeof hostSignals>,
   scoped: Scoped, workspaceKey: (input: Scope, root: string, hostId: string) => string,
 ) {
+  const store = sessionStore(bb.storage.kv)
   const active = new Map<string, Context & { seq?: number }>()
   const pending = new Map<string, Promise<unknown>>()
   const lifecycle = new AbortController()
@@ -104,11 +96,11 @@ export function trackSessions(
 
   async function reconcile(input: Context, signal: AbortSignal, update?: Action) {
     const { scopeId, threadId } = input
-    const key = 'session/' + scopeId
+    const storage = store.workspace(input)
     const current = active.get(threadId)
     const result = await scoped(input, signal, async (root, hostId, createdAt) => {
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
-      const saved = stored.optional().parse(await bb.storage.kv.get(key))
+      const saved = await storage.read()
       const session = Membership.restore(saved)
       const recent = saved?.recent ?? []
       const pages = saved?.pages ?? 0
@@ -121,11 +113,7 @@ export function trackSessions(
         // History cannot establish continuity. Start at a fresh head next time.
       }
       const candidates = batch?.candidates ?? new Map<string, string[]>()
-      for (const token of recent) candidates.delete(token)
-      for (let page = pages - 1; page >= 0 && candidates.size; page--) {
-        const tokens = replayPage.parse(await bb.storage.kv.get(key + '/' + page))
-        for (const token of tokens) candidates.delete(token)
-      }
+      await storage.filterReplay(candidates, recent, pages)
       const paths = new Set<string>()
       for (const [token, files] of candidates) {
         recent.push(token)
@@ -149,7 +137,7 @@ export function trackSessions(
       if (update && update.action !== 'clear') session[update.action](update.path)
       session.remember(documents)
       return {
-        snapshot: session.snapshot(), identities: session.persisted().identities, recent, pages,
+        session, recent, pages,
         seq: batch?.seq, changed: !!update || candidates.size > 0,
       }
     })
@@ -158,17 +146,8 @@ export function trackSessions(
       if (!signal.aborted && current?.scopeId === scopeId) active.set(threadId, { ...current, seq: undefined })
       return result
     }
-    if (result.changed) {
-      // Publish page count last. A failed write leaves new pages invisible until retry.
-      const { recent, identities } = result
-      let pages = result.pages
-      let offset = 0
-      while (recent.length - offset > replayWindow) {
-        await bb.storage.kv.set(key + '/' + pages++, recent.slice(offset, offset + replayWindow))
-        offset += replayWindow
-      }
-      await bb.storage.kv.set(key, { ...result.snapshot, identities, pages, recent: recent.slice(offset) })
-    }
+    if (result.changed) await storage.save(result.session, result.recent, result.pages)
+    const snapshot = result.session.snapshot()
     const unavailable = result.seq === undefined
     if (result.changed || (current && unavailable !== (current.seq === undefined))) {
       bb.rpc.experimental_invalidate(queries.session.tags(input))
@@ -176,7 +155,7 @@ export function trackSessions(
     if (active.get(threadId) === current) {
       active.set(threadId, { threadId, environmentId: input.environmentId, scopeId, seq: result.seq })
     }
-    return unavailable ? { ...result.snapshot, historyUnavailable: true as const } : result.snapshot
+    return unavailable ? { ...snapshot, historyUnavailable: true as const } : snapshot
   }
 
   function serial<T>(threadId: string, operation: () => Promise<T>) {
@@ -194,13 +173,13 @@ export function trackSessions(
 
   // Called in the same queue as the scan, after the workspace has been rechecked.
   async function refresh(input: Context, documents: HostDocument[]) {
-    const key = 'session/' + input.scopeId
+    const storage = store.workspace(input)
     try {
-      const saved = stored.optional().parse(await bb.storage.kv.get(key))
+      const saved = await storage.read()
       if (!saved) return true
       const session = Membership.restore(saved)
       if (session.reconcile(documents)) {
-        await bb.storage.kv.set(key, { ...saved, ...session.persisted() })
+        await storage.save(session, saved.recent, saved.pages)
         bb.rpc.experimental_invalidate(queries.session.tags(input))
       }
       return true
@@ -209,7 +188,18 @@ export function trackSessions(
     }
   }
 
-  bb.events.on('thread.deleted', ({ thread }) => { active.delete(thread.id) })
+  bb.events.on('thread.deleted', async ({ thread }) => {
+    active.delete(thread.id)
+    await serial(thread.id, async () => {
+      active.delete(thread.id)
+      try {
+        await store.retire(thread.id)
+      } catch {
+        // Deleting by prefix is idempotent even after partial cleanup.
+        await store.retire(thread.id)
+      }
+    })
+  })
   bb.events.on('thread.archived', ({ thread }) => { active.delete(thread.id) })
   bb.events.on('experimental_thread.events', async ({ thread }) => {
     const context = active.get(thread.id)
