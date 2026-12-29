@@ -164,7 +164,7 @@ export default definePluginApp(app => {
   app.experimental_icons.register({ name: reviewIcon, component: book })
   app.slots.experimental_tab({
     ...catalogTab,
-    icon: 'BookOpen',
+    icon: reviewIcon,
     title: labels.title,
     layout: 'padded',
     useVisible(props: ExperimentalThreadTabProps) {

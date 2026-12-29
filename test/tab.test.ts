@@ -1731,3 +1731,14 @@ test('a renamed file with a changed quote permits handoff of the outdated origin
   assert.equal(body.outdated, true)
   assert.equal(body.current, undefined)
 })
+
+test('fixed tab draws the registered review book at host size', async () => {
+  const { tabs, icons } = await loadPluginApp(() => import('../src/app.ts'))
+  const tab = tabs.find(item => item.availability === 'fixed')!
+  assert.equal(tab.icon, 'openspec-review')
+  const icon = icons.find(item => item.name === tab.icon)!
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const markup = renderToStaticMarkup(createElement(icon.component, { className: 'size-4' }))
+  assert.match(markup, /<svg [^>]*class="size-4"/)
+  assert.match(markup, /stroke="currentColor"/)
+})

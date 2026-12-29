@@ -46,9 +46,9 @@ export type Review = {
   insert?: (annotation: Annotation) => Promise<boolean>
 }
 
-export function book() {
+export function book({ className }: { className?: string } = {}) {
   return h('svg', {
-    width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+    className, width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
     strokeWidth: 1.8, strokeLinejoin: 'round', 'aria-hidden': true,
   }, h('path', { d: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 11l2 2 3-4' }))
 }
