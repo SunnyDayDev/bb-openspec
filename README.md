@@ -17,9 +17,17 @@ Use **Sort by** to order changes, canonical specs and each change's deltas by da
 
 BB remembers sorting and collapsed groups separately for each thread and worktree across tab changes and restarts. Search text and temporary expansion stay in the panel. If storage is unavailable, you can still navigate. The next sort or group change retries saving.
 
-The catalog includes regular files matching `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and `changes/*/specs/**/spec.md` under `openspec/`. It skips the change archive, symbolic links and unrelated files. Rows are informational. The plugin does not open documents, read their contents or edit files.
+The catalog includes regular files matching `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and `changes/*/specs/**/spec.md` under `openspec/`. It skips the change archive, symbolic links and unrelated files. Catalog discovery reads metadata only.
 
 The inventory is a snapshot taken when the panel loads. The panel warns if part of the tree is inaccessible or discovery reaches its 20,000-entry budget before finishing. While BB evaluates tab visibility, checks repeat about five seconds after each response, including after initialization, removal or a connection failure. The tab stays hidden if eligibility cannot be confirmed.
+
+## Read documents
+
+Click a document or focus its row and press Enter or Space. BB opens a separate read-only tab. Choose the same document again to focus it, or reopen it after closing. The OpenSpec catalog remains available.
+
+The viewer displays UTF-8 Markdown including lists, task states, tables and code. HTML stays inert. Links and images do not load resources. Select text to see its original line and column range. Columns count UTF-16 code units starting at one. The end points just past the selection. Changing the document clears the selection. No workspace files are modified.
+
+Visible tabs recheck access about every five seconds. A deleted or inaccessible file shows **Document unavailable.** The tab retries while visible. After switching workspaces, open documents from the new catalog.
 
 ## Quick start
 
