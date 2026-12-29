@@ -1,0 +1,136 @@
+import { locateSelection, sourceMap } from '../src/selection.ts'
+import { MarkdownParser } from '@lezer/markdown'
+import assert from 'node:assert/strict'
+import test, { after, afterEach } from 'node:test'
+import { JSDOM } from 'jsdom'
+import { createElement } from 'react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import { Markdown } from '../src/markdown.ts'
+
+const dom = new JSDOM()
+Object.assign(globalThis, { window: dom.window, document: dom.window.document })
+afterEach(cleanup)
+after(() => dom.window.close())
+
+function show(source: string) {
+  return render(createElement(Markdown, { source, revision: 'v1' }))
+}
+
+test('render selectable Markdown structures and inert task states', () => {
+  const view = show([
+    '# 世界 😀', '', '## Details', '', '3. *one* **two** ~~old~~', '4. `inline`', '',
+    '- [X] complete', '- [ ] pending', '', '| Key | Value |', '| --- | --- |', '| abc | **def** |',
+    '', '```ts', 'x < y', 'a + b', '```',
+  ].join('\r\n'))
+  view.getByRole('heading', { name: '世界 😀', level: 1 })
+  view.getByRole('heading', { name: 'Details', level: 2 })
+  assert.equal(view.getAllByRole('listitem').length, 4)
+  assert.equal(view.container.querySelector('ol')?.start, 3)
+  assert.equal(view.container.querySelector('em')?.textContent, 'one')
+  assert.equal(view.container.querySelector('del')?.textContent, 'old')
+  assert.equal(view.container.querySelector('code')?.textContent, 'inline')
+  const boxes = view.getAllByRole('checkbox') as HTMLInputElement[]
+  assert.deepEqual(boxes.map(box => [box.checked, box.disabled]), [[true, true], [false, true]])
+  view.getByRole('columnheader', { name: 'Key' })
+  assert.equal(view.container.querySelector('td strong')?.textContent, 'def')
+  assert.equal(view.container.querySelector('pre code')?.textContent, 'x < y\na + b')
+})
+
+test('HTML, image sources, script links and unfamiliar syntax stay inert', () => {
+  const view = show([
+    '<script>danger()</script>', '', '<img src="https://invalid.test/">', '',
+    '![alt](https://invalid.test/x) [**label**](javascript:danger())', '',
+    '<https://invalid.test> and \\*plain*', '', ':::unusual',
+  ].join('\n'))
+  assert.equal(view.container.querySelector('script,img,a,iframe,style,[src],[href],[contenteditable]'), null)
+  view.getByText('<script>danger()</script>')
+  view.getByText('alt')
+  assert.equal(view.container.querySelector('strong')?.textContent, 'label')
+  view.getByText(':::unusual')
+  assert.doesNotMatch(view.container.textContent!, /javascript:/)
+})
+
+test('parser failure falls back to readable literal text', t => {
+  t.mock.method(MarkdownParser.prototype, 'parse', () => { throw new Error('private') })
+  const raw = '# still readable\n<img src="x">'
+  const view = show(raw)
+  assert.equal(view.container.querySelector('pre')?.textContent, raw)
+  assert.equal(view.container.querySelector('img'), null)
+})
+
+function select(article: HTMLElement, source: string, start: Node, from: number, end = start, to = from + 4) {
+  const range = document.createRange()
+  range.setStart(start, from)
+  range.setEnd(end, to)
+  return locateSelection(article, range, sourceMap(source, 'v1'))
+}
+
+test('repeated text maps to the selected occurrence in each structure', () => {
+  const lines = [
+    '# First', 'word', '', '## Second *part*', '', '- word **word**', '',
+    '| Title |', '| --- |', '| word |', '', '```', 'word word', '```',
+  ]
+  const source = lines.join('\n')
+  const article = show(source).getByRole('article')
+  for (const [selector, offset, line, column] of [
+    ['li strong span', 0, 6, 10], ['td span', 0, 10, 3], ['pre span', 5, 13, 6],
+  ] as const) {
+    const start = article.querySelector(selector)!.firstChild!
+    const index = lines.slice(0, line - 1).join('\n').length + column
+    assert.deepEqual(select(article, source, start, offset), {
+      quote: 'word', section: 'Second part', revision: 'v1',
+      start: { line, column, offset: index }, end: { line, column: column + 4, offset: index + 4 },
+    })
+  }
+})
+
+test('partial Unicode selections cross formatting, lines and blocks with original CRLF offsets', () => {
+  const source = '😀 **北極** end\r\nnext\r\n\r\n- `café` 😀 ok'
+  const article = show(source).getByRole('article')
+  const start = article.querySelector('strong span')!.firstChild!
+  const last = article.querySelector('li p')!.lastChild!.firstChild!
+  const selected = select(article, source, start, 1, last, 3)
+  assert.deepEqual(selected, {
+    quote: '極 end\nnext\ncafé 😀', section: null, revision: 'v1',
+    start: { line: 1, column: 7, offset: 6 },
+    end: { line: 4, column: 12, offset: source.indexOf(' ok') },
+  })
+  assert.equal(source.slice(selected!.start.offset, selected!.end.offset), '極** end\r\nnext\r\n\r\n- `café` 😀')
+})
+
+test('reject cross-document, collapsed and altered DOM ranges without substituting a match', () => {
+  const source = 'same **same**'
+  const first = show(source).container.querySelector('article')!
+  const other = show(source).container.querySelector('article')!
+  const start = first.querySelector('span')!.firstChild!
+  const end = other.querySelector('span')!.firstChild!
+  assert.equal(select(first, source, start, 0, end, 2), undefined)
+  assert.equal(select(first, source, start, 1, start, 1), undefined)
+  const bold = first.querySelector('strong span')!
+  bold.removeAttribute('data-from')
+  assert.equal(select(first, source, bold.firstChild!, 0), undefined)
+  start.textContent = 'tame '
+  assert.equal(select(first, source, start, 0), undefined)
+})
+
+test('show live coordinates for a backward selection and clear on revision change', () => {
+  const view = show('intro\r\n\r\n**😀 hi**')
+  const bold = view.getByText('😀 hi').firstChild!
+  const selection = document.getSelection()!
+  selection.setBaseAndExtent(bold, 5, bold, 0)
+  fireEvent(document, new window.Event('selectionchange'))
+  assert.equal(view.getByRole('status').textContent, 'Line 3, column 3 – line 3, column 8')
+  view.rerender(createElement(Markdown, { source: 'other', revision: 'v2' }))
+  assert.equal(view.queryByRole('status'), null)
+})
+
+test('empty table cells keep each value under its original heading', () => {
+  const source = '| A | B | C |\n|---|---|---|\n| | **two** | |\n| one || three |'
+  const article = show(source).getByRole('article')
+  const rows = Array.from(article.querySelectorAll('tbody tr'))
+  assert.deepEqual(rows.map(row => Array.from(row.children, cell => cell.textContent)),
+    [['', 'two', ''], ['one', '', 'three']])
+  const selected = select(article, source, rows[1], 0, rows[1], 3)
+  assert.equal(selected?.quote, 'one\t\tthree')
+  assert.equal(selected?.end.column, 15)
+})

@@ -1,3 +1,5 @@
+type Point = { line: number, column: number }
+
 function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
   return {
     activation: {
@@ -21,6 +23,17 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       tasks: 'Tasks',
       loading: 'Loading specs…',
       empty: 'No supported documents. Add an active change or a specification under the openspec directory.',
+    },
+    viewer: {
+      location: (start: Point, end: Point) =>
+        `Line ${number.format(start.line)}, column ${number.format(start.column)} – ` +
+        `line ${number.format(end.line)}, column ${number.format(end.column)}`,
+      loading: 'Loading document…',
+      unavailable: 'Document unavailable.',
+      launcher: 'Open OpenSpec document',
+      declined: 'Could not open this document.',
+      title: (title: string, context: string, group?: string) =>
+        group ? `${title} · ${context} / ${group}` : `${title} · ${context}`,
     },
     settings: {
       defaultView: 'Default view',

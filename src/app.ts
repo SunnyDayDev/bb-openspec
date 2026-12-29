@@ -1,6 +1,7 @@
+import { DocumentTab } from './document-tab.ts'
 import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  definePluginApp, experimental_useRpcQuery, useRpc, type ExperimentalThreadTabProps,
+  definePluginApp, experimental_useAppPanel, experimental_useRpcQuery, useRpc, type ExperimentalThreadTabProps,
 } from '@get-bb/plugin-sdk/app'
 import type { Navigation } from './navigation.ts'
 import type { DocumentMetadata } from './catalog.ts'
@@ -10,6 +11,8 @@ import { messages } from './messages.ts'
 
 const text = messages()
 const labels = text.activation
+const catalogTab = { id: 'openspec', context: { kind: 'thread' }, availability: 'fixed' } as const
+const documentTab = { id: 'document', context: { kind: 'thread' }, availability: 'action' } as const
 
 interface Scope {
   threadId: string
@@ -58,6 +61,8 @@ interface BrowserProps {
 
 function CatalogBrowser({ input, scopeId, documents, navigation, storageError }: BrowserProps) {
   const rpc = useRpc<typeof queries>()
+  const panel = experimental_useAppPanel()
+  const [declined, setDeclined] = useState(false)
   const [choices, setChoices] = useState(navigation)
   const [warning, setWarning] = useState(storageError)
   const latest = useRef(0)
@@ -74,8 +79,19 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError }:
   }
 
   return createElement(Fragment, null,
+    declined && notice(text.viewer.declined),
     warning && notice(text.catalog.storageError),
-    createElement(CatalogTree, { documents, choices, update }),
+    createElement(CatalogTree, {
+      documents, choices, update,
+      open(file, title) {
+        const params = { scopeId, path: file.path }
+        setDeclined(!panel.openTab({
+          tab: documentTab, key: JSON.stringify(params), params,
+          title: text.viewer.title(title, file.change ?? text.catalog.specifications,
+            file.kind === 'delta' ? text.catalog.specs : undefined),
+        }))
+      },
+    }),
   )
 }
 
@@ -95,9 +111,7 @@ function Inventory({ input }: { input: Scope }) {
 
 export default definePluginApp(app => {
   app.slots.experimental_tab({
-    id: 'openspec',
-    context: { kind: 'thread' },
-    availability: 'fixed',
+    ...catalogTab,
     icon: 'BookOpen',
     title: labels.title,
     layout: 'padded',
@@ -119,5 +133,19 @@ export default definePluginApp(app => {
           createElement(Inventory, { key: JSON.stringify(input), input }),
       )
     },
+  })
+  app.slots.experimental_tab({
+    ...documentTab,
+    title: text.viewer.launcher,
+    layout: 'padded',
+    icon: 'FileText',
+    useVisible(props: ExperimentalThreadTabProps) {
+      const { status } = useActivation(props)
+      return status === 'detected' || status === 'empty'
+    },
+    run({ panel }) {
+      panel.openTab({ tab: catalogTab })
+    },
+    component: DocumentTab,
   })
 })

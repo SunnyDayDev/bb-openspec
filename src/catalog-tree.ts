@@ -14,20 +14,22 @@ function icon(name: string) {
   return h(Icon, { name, 'aria-hidden': true, className: 'size-3.5 shrink-0 text-muted-foreground' })
 }
 
-function documentRow(file: CatalogDocument) {
+function documentRow(file: CatalogDocument, open: TreeProps['open']) {
   const title = file.capability ?? labels[file.kind]
-  return h('li', {
-    key: file.path, title, className: 'flex min-h-6 items-center gap-1.5 px-1',
-  }, icon(icons[file.kind]), h('bdi', { className: 'truncate' }, title))
+  return h('li', { key: file.path }, h('button', {
+    type: 'button', title, className: control + ' w-full', onClick: () => open(file, title),
+  }, icon(icons[file.kind]), h('bdi', { className: 'truncate' }, title)))
 }
 
 interface TreeProps {
   documents: DocumentMetadata[]
+  open: (file: CatalogDocument, title: string) => void
   choices: Navigation
   update: (next: Navigation) => void
 }
 
-export function CatalogTree({ documents, choices, update }: TreeProps) {
+export function CatalogTree({ documents, choices, update, open }: TreeProps) {
+  const row = (file: CatalogDocument) => documentRow(file, open)
   const { sort } = choices
   const view = useMemo(() => groupCatalog(documents, sort), [documents, sort])
   const [query, setQuery] = useState('')
@@ -97,10 +99,10 @@ export function CatalogTree({ documents, choices, update }: TreeProps) {
       : h('ul', { className: 'col-span-full min-w-0 text-xs' },
           changes.length > 0 && group('changes', labels.changes, () => changes.map(change =>
             group('change/' + change.name, change.name, () => [
-              ...change.artifacts.map(documentRow),
-              change.specs.length > 0 && group('specs/' + change.name, labels.specs, () => change.specs.map(documentRow)),
+              ...change.artifacts.map(row),
+              change.specs.length > 0 && group('specs/' + change.name, labels.specs, () => change.specs.map(row)),
             ]))),
-          specifications.length > 0 && group('specifications', labels.specifications, () => specifications.map(documentRow)),
+          specifications.length > 0 && group('specifications', labels.specifications, () => specifications.map(row)),
         ),
   )
 }

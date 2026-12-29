@@ -17,6 +17,7 @@ async function workspace(t: TestContext) {
     path: join(root, 'openspec'),
     probe: () => host.experimental_call('probe', { root }),
     catalog: () => host.experimental_call('catalog', { root }),
+    read: (path: string) => host.experimental_call('document', { root, path }),
   }
 }
 
@@ -156,5 +157,47 @@ test('inspect known marker directories even when their parent is only searchable
     assert.deepEqual(await catalog(), { documents: [keep], partial: false })
   } finally {
     await chmod(path, 0o700)
+  }
+})
+
+test('read complete UTF-8 bytes with stable content revisions', async t => {
+  const { root, read } = await workspace(t)
+  const path = 'openspec/specs/世界/spec.md'
+  const file = join(root, path)
+  await mkdir(dirname(file), { recursive: true })
+  const source = '\uFEFF# 😀\r\n' + 'large'.repeat(250000)
+  await writeFile(file, source)
+  const snapshot = await read(path)
+  assert.ok(snapshot !== 'unavailable')
+  assert.equal(snapshot.source, source)
+  assert.match(snapshot.revision, /^[a-f0-9]{64}$/)
+  assert.deepEqual(await read(path), snapshot)
+  await writeFile(file, '')
+  const empty = await read(path)
+  assert.ok(empty !== 'unavailable')
+  assert.equal(empty.source, '')
+  assert.notEqual(empty.revision, snapshot.revision)
+})
+
+test('refuse missing, linked, unsupported and invalid UTF-8 documents', async t => {
+  const { root, path, read } = await workspace(t)
+  const other = await workspace(t)
+  const file = 'openspec/specs/spec.md'
+  const outside = join(other.root, file)
+  await mkdir(dirname(outside), { recursive: true })
+  await writeFile(outside, 'private')
+  await mkdir(path)
+  await symlink(dirname(outside), join(path, 'specs'))
+  assert.equal(await read(file), 'unavailable')
+  await rm(join(path, 'specs'))
+  await mkdir(join(path, 'specs'))
+  await symlink(outside, join(root, file))
+  assert.equal(await read(file), 'unavailable')
+  await rm(join(root, file))
+  assert.equal(await read(file), 'unavailable')
+  await writeFile(join(root, file), Buffer.from([255]))
+  assert.equal(await read(file), 'unavailable')
+  for (const invalid of ['openspec/changes/archive/tasks.md', '../spec.md', outside]) {
+    await assert.rejects(read(invalid))
   }
 })

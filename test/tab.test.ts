@@ -25,8 +25,8 @@ const props = { threadId: 't1', environment: { id: 'e1' } }
 
 async function registration() {
   const { tabs } = await loadPluginApp(() => import('../src/app.ts'))
-  assert.equal(tabs.length, 1)
-  const tab = tabs[0]
+  assert.equal(tabs.filter(tab => tab.availability === 'fixed').length, 1)
+  const tab = tabs.find(tab => tab.availability === 'fixed')!
   assert.deepEqual(tab.context, { kind: 'thread' })
   assert.equal(tab.availability, 'fixed')
   assert.equal(tab.title, 'OpenSpec')
@@ -176,7 +176,7 @@ test('All specs announces a pending inventory and explains an archive-only works
   slot.getByRole('heading', { name: 'All specs' })
 })
 
-test('browse the native hierarchy and collapse every level without document actions', async t => {
+test('browse the native hierarchy and collapse every level with focusable document actions', async t => {
   const { tab } = await registration()
   const name = 'update-checkout-process'
   const documents = [
@@ -200,7 +200,7 @@ test('browse the native hierarchy and collapse every level without document acti
   const icons = new Set<string>()
   for (const label of ['Proposal', 'Design', 'Tasks', 'cart/menu', 'store/menu']) {
     const row = slot.getByTitle(label)
-    assert.equal(row.closest('a,button'), null)
+    assert.equal(row, button(label))
     const icon = row.querySelector('[data-icon]')?.getAttribute('data-icon')
     assert.ok(icon)
     icons.add(icon)
@@ -425,4 +425,158 @@ test('collapse all saves only group IDs present in the catalog', async t => {
   fireEvent.click(slot.getByRole('button', { name: 'Collapse all' }))
   await waitFor(() => assert.ok(collapsed))
   assert.deepEqual(collapsed, ['changes', 'change/one'])
+})
+
+test('catalog opens native instances with stable keys and distinct titles', async t => {
+  const { tab } = await registration()
+  const documents = ['changes/cart/specs/shop', 'specs/shop'].map(dir =>
+    ({ path: 'openspec/' + dir + '/spec.md', mtimeMs: 1 }))
+  const opened: { key?: string, params?: unknown, title?: string }[] = []
+  const slot = renderSlot(tab, props, {
+    experimental_panel: { openTab(options) {
+      assert.deepEqual(options.tab, { id: 'document', context: { kind: 'thread' }, availability: 'action' })
+      opened.push(options)
+      return true
+    } },
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: false }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const [delta, canonical] = await slot.findAllByRole('button', { name: 'shop' })
+  for (const row of [delta, canonical, delta]) fireEvent.click(row)
+  assert.equal(opened.length, 3)
+  assert.deepEqual(opened[0], opened[2])
+  assert.notEqual(opened[0].key, opened[1].key)
+  assert.match(opened[0].key!, new RegExp(initial.scopeId))
+  assert.match(opened[0].title!, /cart/)
+  assert.match(opened[1].title!, /Specifications/)
+  assert.deepEqual(opened[0].params, { path: documents[0].path, scopeId: initial.scopeId })
+})
+
+async function documentTab() {
+  const { tabs } = await loadPluginApp(() => import('../src/app.ts'))
+  const tab = tabs.find(tab => tab.id === 'document')
+  assert.equal(tab?.availability, 'action')
+  assert.equal(tab.context.kind, 'thread')
+  return tab as Extract<ExperimentalTabRegistration, { availability: 'action', context: { kind: 'thread' } }>
+}
+
+test('document launcher follows eligibility and opens the fixed catalog', async () => {
+  const tab = await documentTab()
+  for (const status of ['absent', 'detected'] as const) {
+    function Launcher() {
+      return createElement('span', null, String(tab.useVisible!(props)))
+    }
+    const slot = renderSlot({ component: Launcher }, props, {
+      experimental_rpcContract: queries, rpc: { activation: () => status },
+    })
+    try {
+      await waitFor(() => assert.ok(slot.inspection.rpcCalls.length))
+      await slot.findByText(String(status === 'detected'))
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+  let opened
+  await tab.run!({ ...props, panel: { openTab(options: unknown) { opened = options } } } as Parameters<NonNullable<typeof tab.run>>[0])
+  assert.deepEqual(opened, { tab: { id: 'openspec', context: { kind: 'thread' }, availability: 'fixed' } })
+})
+
+test('declining a tab leaves the catalog usable and announces failure', async t => {
+  const { tab } = await registration()
+  const documents = [{ path: 'openspec/changes/cart/tasks.md', mtimeMs: 1 }]
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: false }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  fireEvent.click(await slot.findByRole('button', { name: 'Tasks' }))
+  assert.equal(slot.getByRole('status').textContent, 'Could not open this document.')
+  slot.getByRole('searchbox')
+})
+
+const params = { scopeId: initial.scopeId, path: 'openspec/specs/shop/spec.md' }
+const snapshot = { source: 'Hello 😀', revision: 'b'.repeat(64) }
+
+test('a visible document reads only its scoped snapshot and announces loading', async t => {
+  const tab = await documentTab()
+  const slot = renderSlot(tab, { ...props, params }, {
+    experimental_rpcContract: queries, rpc: { document: () => snapshot },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  assert.equal(slot.getByRole('status').textContent, 'Loading document…')
+  await slot.findByText(snapshot.source)
+  assert.deepEqual(slot.inspection.rpcCalls, [
+    { method: 'document', input: { ...params, threadId: 't1', environmentId: 'e1' } },
+  ])
+})
+
+test('ignore malformed parameters, hidden tabs and late results after a thread switch', async t => {
+  const tab = await documentTab()
+  const hidden = renderSlot(tab, { ...props, params }, {
+    tabVisible: false, experimental_rpcContract: queries, rpc: { document: () => snapshot },
+  })
+  t.after(() => hidden.lifecycle.unmount())
+  assert.deepEqual(hidden.inspection.rpcCalls, [])
+  let finish!: (value: typeof snapshot) => void
+  const late = new Promise<typeof snapshot>(resolve => { finish = resolve })
+  const slot = renderSlot(tab, { ...props, params: { ...params, root: '/elsewhere' } }, {
+    experimental_rpcContract: queries, rpc: { document: input =>
+      queries.document.input.parse(input).threadId === 't1' ? late : 'unavailable' },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  slot.getByText('Document unavailable.')
+  assert.deepEqual(slot.inspection.rpcCalls, [])
+  for (const threadId of ['t1', 't2']) {
+    slot.lifecycle.rerender(createElement(tab.component, { ...props, params, threadId }))
+  }
+  await slot.findByText('Document unavailable.')
+  await act(async () => finish(snapshot))
+  assert.equal(slot.queryByText(snapshot.source), null)
+  assert.equal(slot.inspection.rpcCalls.length, 2)
+})
+
+test('recheck visible documents independently after deletion and recovery', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const tab = await documentTab()
+  let failed = false
+  function mount(path: string) {
+    const slot = renderSlot(tab, { ...props, params: { ...params, path } }, {
+      experimental_rpcContract: queries,
+      rpc: { document() {
+        if (failed && path === params.path) throw new Error('private')
+        return snapshot
+      } },
+    })
+    t.after(() => slot.lifecycle.unmount())
+    return slot
+  }
+  const main = mount(params.path)
+  const sibling = mount('openspec/specs/other/spec.md')
+  await act(async () => {})
+  failed = true
+  await act(async () => t.mock.timers.tick(5000))
+  assert.equal(main.container.textContent, 'Document unavailable.')
+  assert.equal(sibling.container.textContent, snapshot.source)
+  failed = false
+  await act(async () => t.mock.timers.tick(5000))
+  assert.equal(main.container.textContent, snapshot.source)
+  main.lifecycle.unmount()
+  await act(async () => t.mock.timers.tick(5000))
+  assert.equal(main.inspection.rpcCalls.length, 3)
+})
+
+test('distinguish a delta named Tasks from its change checklist', async t => {
+  const { tab } = await registration()
+  const documents = ['tasks.md', 'specs/Tasks/spec.md'].map(file =>
+    ({ path: 'openspec/changes/cart/' + file, mtimeMs: 1 }))
+  const titles: (string | undefined)[] = []
+  const slot = renderSlot(tab, props, {
+    experimental_panel: { openTab(options) { titles.push(options.title); return true } },
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: false }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  for (const row of await slot.findAllByRole('button', { name: 'Tasks' })) fireEvent.click(row)
+  assert.deepEqual(titles, ['Tasks · cart', 'Tasks · cart / Specs'])
 })

@@ -54,7 +54,7 @@ The native panel SHALL provide a compact accessible All specs hierarchy with col
 
 - **WHEN** reviewers browse available documents
 - **THEN** they can toggle individual groups with the keyboard and collapse all levels at once
-- **AND** document rows offer no action to open or edit files
+- **AND** document rows open their read-only viewer by keyboard or pointer without offering edits
 
 #### Scenario: Loading and empty workspaces
 
