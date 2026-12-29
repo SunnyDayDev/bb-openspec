@@ -63,6 +63,8 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       previous: 'Previous annotation',
       next: 'Next annotation',
       edit: 'Edit',
+      update: 'Update draft',
+      conflict: 'Could not change this review. Check the current draft.',
       cancel: 'Cancel',
       earlier: 'From an earlier version.',
       remove: 'Delete',

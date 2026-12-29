@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. Activation, catalog discovery and document viewing are read-only. Review annotations stay local to open document tabs.
+bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. Activation, catalog discovery and document viewing are read-only. Review annotations stay in open tabs or the current BB draft.
 
 | Term | Intended meaning |
 | --- | --- |
@@ -115,8 +115,16 @@ Complete inventories and confirmed empty activations reconcile saved membership 
 
 ## Local review annotations
 
-Select a passage and choose Copy to put the rendered text on the BB clipboard. Add to Chat… or Alt+Enter opens [review controls](../src/review.ts). Chat insertion is unavailable in this build. Keep locally marks the passage with or without a comment. Use the arrows to navigate unsent annotations. Edit and confirm a change, cancel with Escape or delete a single annotation. The viewer never submits messages or modifies the document.
+Select a passage and choose Copy to put the rendered text on the BB clipboard. Add to Chat… or Alt+Enter opens [review controls](../src/review.ts). Confirm Add to Chat to append one review. Without a matching thread composer, Keep locally marks the passage with or without a comment. Use the arrows to navigate unsent annotations. Edit and confirm a change, cancel with Escape or delete a single annotation. The viewer never submits messages or modifies the document.
 
 Each [annotation](../src/annotation.ts) has its own UUID and retains the complete selection plus the verified thread, environment, opaque scope and relative path. The viewer projects endpoints back to LF-normalized offsets and splits rendered runs at find and annotation boundaries. A sweep counts overlapping ranges. A solid underline distinguishes the current note from the dotted marks on other passages.
 
-Local notes and the open editor share the reading position's lifetime and scope. On a new revision the old quote and input remain available with a warning and no highlight. Closing the tab or reloading BB discards the notes. Memory use grows with the retained text. The optional insertion callback receives one annotation on explicit confirmation and must check the live context itself. Failure keeps the editor open. Only the test harness supplies a callback.
+Local notes and the open editor share the reading position's lifetime and scope. On a new revision the old quote and input remain available with a warning and no highlight. Closing the tab or reloading BB discards the notes. Memory use grows with the retained text.
+
+## BB review handoff
+
+The [composer adapter](../src/chat.ts) checks the active thread composer, environment, stable key, mounted lifetime and submission state around a fresh scoped document read. A changed revision prevents insertion. End insertion preserves selected text. BB owns draft persistence, submission, queuing and retries.
+
+SDK 0.6.343 supplies only the item ID to [mention resolution](../src/review-marker.ts). A copied ID cannot prove where a message will go. The native book marker has a short quote label, opaque scope and revision digests and an annotation UUID. It resolves only to a fixed explanation. Search is empty. No server record, tool invocation or private lookup is involved.
+
+The full [review entry](../src/draft-review.ts) is plain JSON on the same line. Read it before sending. BB draft and message limits apply. Use Delete in the viewer or remove the whole line in the composer. Removing just the marker leaves plain text that will still be sent. Changing the format can also turn a review into ordinary text. The viewer projects complete matching entries onto the verified document. It updates a unique unchanged entry through a synchronous draft replacement and shifts later UTF-16 mention ranges. A conflict leaves the draft alone.

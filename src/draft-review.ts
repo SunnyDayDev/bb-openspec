@@ -52,3 +52,27 @@ export function draftReviews(draft: ComposerDraftSnapshot, input: ReviewScope): 
   }
   return notes
 }
+
+export function rewrite(draft: ComposerDraftSnapshot, original: Annotation, next?: Annotation) {
+  const { text, mentions } = draft
+  const expected = marker(original)
+  const matches = mentions.filter(m => m.kind === 'plugin' && m.pluginId === expected.pluginId &&
+    m.provider === expected.provider && m.id === expected.id)
+  const [pill] = matches
+  if (matches.length !== 1 || pill.label !== expected.label) throw Error()
+  const from = next ? pill.to : pill.from
+  const body = inline(original)
+  const end = pill.to + body.length
+  if (!text.startsWith(body, pill.to) || (end !== text.length && text[end] !== '\n')) throw Error()
+  const to = !next && text[end] === '\n' ? end + 1 : end
+  const replacement = next ? inline(next) : ''
+  const delta = replacement.length - (to - from)
+  return {
+    text: text.slice(0, from) + replacement + text.slice(to),
+    mentions: mentions.filter(m => next || m !== pill).map(m => {
+      if (m.to <= from) return m
+      if (m.from < to) throw Error()
+      return { ...m, from: m.from + delta, to: m.to + delta }
+    }),
+  }
+}

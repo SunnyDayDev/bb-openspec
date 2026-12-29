@@ -9,8 +9,8 @@
 ## 2. Draft membership
 
 - [x] 2.1 Restore matching highlights from a draft and exercise removals and scope isolation.
-- [ ] 2.2 Verify viewer edits and deletion preserve independent entries and UTF-16 ranges.
-- [ ] 2.3 Reject stale or ambiguous updates with tests and document the transport.
+- [x] 2.2 Verify viewer edits and deletion preserve independent entries and UTF-16 ranges.
+- [x] 2.3 Reject stale or ambiguous updates with tests and document the transport.
 
 ## 3. Session integration
 

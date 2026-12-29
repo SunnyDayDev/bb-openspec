@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo } from 'react'
 import { queries } from './activation.ts'
 import { useComposer, useRpc } from '@get-bb/plugin-sdk/app'
 import type { Annotation, ReviewScope } from './annotation.ts'
-import { draftReviews, marker, inline } from './draft-review.ts'
+import { draftReviews, marker, inline, rewrite } from './draft-review.ts'
 
 export function useChat(input: ReviewScope, revision?: string) {
   const composer = useComposer()
@@ -29,6 +29,11 @@ export function useChat(input: ReviewScope, revision?: string) {
   if (!enabled) return {}
   return {
     pending,
+    update(original: Annotation, next?: Annotation) {
+      if (!ready()) return false
+      composer.replace(current => rewrite(current, original, next))
+      return true
+    },
     async insert(note: Annotation) {
       if (!ready() || note.revision !== revision || note.scopeId !== input.scopeId ||
           note.path !== input.path || note.threadId !== input.threadId || note.environmentId !== input.environmentId) return false

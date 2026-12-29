@@ -25,12 +25,13 @@ function CopyQuote({ quote, copy }: { quote: string, copy: Copy }) {
 export type ReviewMemory = {
   notes?: Annotation[]
   index?: number
-  draft?: { note: Annotation, text: string }
+  draft?: { note: Annotation, text: string, chat?: boolean }
 }
 
 export type Review = {
   memory?: ReviewMemory
   pending?: Annotation[]
+  update?: (original: Annotation, next?: Annotation) => boolean
   scope: ReviewScope
   copy: Copy
   insert?: (annotation: Annotation) => Promise<boolean>
@@ -59,7 +60,9 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     if (memory) Object.assign(memory, { notes: local, index, draft })
   }, [memory, local, index, draft])
 
+  const [conflict, setConflict] = useState(false)
   const current = notes[index]
+  const inChat = index >= local.length
   const marks = useMemo(() => {
     const active = editing ?? current
     const passages = editing && editing.id !== current?.id ? [...notes, editing] : notes
@@ -99,7 +102,16 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }
 
   function remove() {
-    setLocal(local.filter(note => note !== current))
+    if (inChat) {
+      try {
+        if (!review?.update?.(current)) return setConflict(true)
+      } catch {
+        return setConflict(true)
+      }
+    } else {
+      setLocal(local.filter(note => note !== current))
+    }
+    setConflict(false)
     setIndex(Math.max(0, index - 1))
     article.current?.focus({ preventScroll: true })
   }
@@ -132,8 +144,9 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   !editing && review && selection?.quote.trim() && h(CopyQuote, {
     key: selection.start.offset + '-' + selection.end.offset, quote: selection.quote, copy: review.copy,
   }),
+  conflict && h('span', { role: 'alert' }, labels.conflict),
   draft && h(Editor, {
-    draft, insert: review?.insert, blocked: !!stale || earlier,
+    draft, insert: draft.chat ? async note => !!review?.update?.(draft.note, note) : review?.insert, blocked: !!stale || earlier,
     change: text => setDraft({ ...draft, text }), keep, finish,
   }),
   !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
@@ -147,7 +160,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     h('div', { className: 'min-w-0 flex-1' },
       h('blockquote', { className: 'truncate text-muted-foreground' }, current.quote),
       current.comment && h('div', { className: 'truncate' }, current.comment)),
-    h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, text: current.comment ?? '' }) }, labels.edit),
+    h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, chat: inChat, text: current.comment ?? '' }) }, labels.edit),
     h('button', { type: 'button', className: action, onClick: remove }, labels.remove)))
   return { controls, onKeyDown, marks }
 }
@@ -202,9 +215,9 @@ function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
     }),
     !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
     insert && h('span', { className: 'text-muted-foreground' }, labels.inline),
-    failed && h('span', { role: 'alert' }, labels.failed),
+    failed && h('span', { role: 'alert' }, draft.chat ? labels.conflict : labels.failed),
     h('div', null, h('button', {
       type: 'button', className: primary, disabled: busy || (!!insert && blocked), onClick: confirm,
-    }, insert ? labels.insert : labels.keep),
+    }, draft.chat ? labels.update : insert ? labels.insert : labels.keep),
     h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel)))
 }

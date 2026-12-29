@@ -1380,3 +1380,61 @@ test('restore only matching chat highlights and follow native draft removal', as
     }
   }
 })
+
+test('edit and delete one repeated draft review and rebase later native mentions', async t => {
+  const first = await reviewDraft('One')
+  const second = await reviewDraft('Two')
+  const shift = first.text.length
+  const rest = second.mentions.map(m => ({ ...m, from: m.from + shift, to: m.to + shift }))
+  const attachments = [{ type: 'localImage' as const, path: 'image', name: 'image' }]
+  const tab = await documentTab()
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', experimental_rpcContract: queries, rpc: { document: () => snapshot },
+    composer: { scope: chatScope, attachments, text: first.text + second.text, mentions: [...first.mentions, ...rest] },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  await slot.findByText('Unsent · 2')
+  const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
+  click('Edit')
+  fireEvent.input(slot.getByRole('textbox'), { target: { value: 'One 🐝' } })
+  await act(async () => { click('Update draft') })
+  const { composer } = slot.inspection
+  assert.equal(composer.text, first.text.replace('One', 'One 🐝') + second.text)
+  assert.deepEqual(composer.draft.mentions[1], { ...rest[0], from: rest[0].from + 3, to: rest[0].to + 3 })
+  click('Delete')
+  assert.deepEqual(composer.draft, { ...second, attachments })
+  slot.getByText('Two')
+  click('Delete')
+  assert.deepEqual(composer.draft, { text: '', mentions: [], attachments })
+  assert.ok(!slot.getByRole('article').querySelector('[data-review]'))
+})
+
+test('refuse ambiguous or externally modified draft reviews without overwriting user text', async () => {
+  const draft = await reviewDraft('Old')
+  const tab = await documentTab()
+  for (const duplicate of [true, false]) {
+    const shift = draft.text.length
+    const copy = draft.mentions.map(m => ({ ...m, from: m.from + shift, to: m.to + shift }))
+    const slot = renderSlot(tab, chatTab, {
+      pluginId: 'openspec', experimental_rpcContract: queries, rpc: { document: () => snapshot },
+      composer: { scope: chatScope, ...duplicate ? {
+        text: draft.text.repeat(2), mentions: [...draft.mentions, ...copy],
+      } : draft },
+    })
+    try {
+      await slot.findByRole('article')
+      const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
+      click('Edit')
+      if (!duplicate) await slot.behavior.setComposerText(draft.text.replace('Old', 'New'))
+      const before = slot.inspection.composer.draft
+      fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Overwrite' } })
+      await act(async () => { click('Update draft') })
+      assert.deepEqual(slot.inspection.composer.draft, before)
+      slot.getByText('Could not change this review. Check the current draft.')
+      slot.getByDisplayValue('Overwrite')
+    } finally {
+      slot.lifecycle.unmount()
+      await tab.onClose!(chatTab)
+    }
+  }
+})
