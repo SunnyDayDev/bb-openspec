@@ -66,14 +66,14 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   const inChat = index >= local.length
   const marks = useMemo(() => {
     const active = editing ?? current
-    const passages = editing && editing.id !== current?.id ? [...notes, editing] : notes
+    const passages = editing && !draft?.chat && editing.id !== current?.id ? [...notes, editing] : notes
     return reviewMarks(passages.flatMap(note => {
       if (note.revision !== map.revision) return []
       const ranges = note.visible ?? [{ start: map.normalized(note.start), end: map.normalized(note.end) }]
       if (!ranges.every(({ start, end }) => start >= 0 && start < end && end <= map.text.length)) return []
       return ranges.map(range => ({ ...range, selected: note.id === active.id }))
     }))
-  }, [notes, current, editing, map])
+  }, [notes, current, editing, draft?.chat, map])
   const earlier = (editing ?? current)?.revision !== map.revision
   const canStart = review && !editing && !stale && selection?.quote.trim()
 

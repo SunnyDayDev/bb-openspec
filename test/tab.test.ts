@@ -1520,3 +1520,20 @@ test('a copied marker claiming unrelated draft text cannot grant viewer deletion
   assert.ok(!article.querySelector('[data-review]'))
   assert.ok(!slot.queryByRole('button', { name: 'Delete' }))
 })
+
+test('removing a draft entry during editing clears the mark and cannot recreate the entry', async t => {
+  const draft = await reviewDraft()
+  const tab = await documentTab()
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', experimental_rpcContract: queries, rpc: { document: () => snapshot },
+    composer: { scope: chatScope, ...draft },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  const article = await slot.findByRole('article')
+  fireEvent.click(slot.getByRole('button', { name: 'Edit' }))
+  await slot.behavior.setComposerText('')
+  assert.ok(!article.querySelector('[data-review]'))
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Update draft' })) })
+  slot.getByText('Could not change this review. Check the current draft.')
+  assert.equal(slot.inspection.composer.text, '')
+})
