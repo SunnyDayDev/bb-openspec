@@ -1,4 +1,6 @@
 import { readDocument } from './read-document.ts'
+import { classify } from './catalog.ts'
+import { taskProgress } from './task-progress.ts'
 import { discover } from './discovery.ts'
 import { experimental_defineHostEntry } from '@get-bb/plugin-sdk'
 import { metadata, sameDirectory } from './host-metadata.ts'
@@ -51,7 +53,17 @@ export default experimental_defineHostEntry({
     },
     async catalog({ root }, { signal }) {
       try {
-        return await discover(root, signal)
+        const result = await discover(root, signal)
+        if (result === 'unavailable') return result
+        for (const file of result.documents) {
+          if (classify(file.path)?.kind !== 'tasks') continue
+          const snapshot = await readDocument(root, file.path, signal).catch(() => undefined)
+          signal.throwIfAborted()
+          if (!snapshot || snapshot === 'unavailable') continue
+          const counts = taskProgress(snapshot.source.replace(/\r\n?/g, '\n'))?.overall
+          if (counts) file.progress = counts
+        }
+        return result
       } catch {
         return 'unavailable'
       }

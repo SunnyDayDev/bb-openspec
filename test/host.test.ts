@@ -201,3 +201,18 @@ test('refuse missing, linked, unsupported and invalid UTF-8 documents', async t 
     await assert.rejects(read(invalid))
   }
 })
+
+test('catalog returns counts alone for a verified checklist without modifying it', async t => {
+  const { root, catalog, read } = await workspace(t)
+  const path = 'openspec/changes/cart/tasks.md'
+  const source = '## Private\r\n- [X] secret\r\n  - [ ] private\r\n\r\n~~~\r\n- [ ] example\r\n~~~'
+  await mkdir(dirname(join(root, path)), { recursive: true })
+  await writeFile(join(root, path), source)
+  const { mtimeMs } = await stat(join(root, path))
+  const before = await read(path)
+  assert.deepEqual(await catalog(), {
+    documents: [{ path, mtimeMs, progress: { done: 1, total: 2 } }], partial: false,
+  })
+  assert.deepEqual(await read(path), before)
+  assert.equal((await stat(join(root, path))).mtimeMs, mtimeMs)
+})

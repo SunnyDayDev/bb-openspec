@@ -1,6 +1,9 @@
+import type { TaskCounts } from './task-progress.ts'
+
 export interface DocumentMetadata {
   path: string
   mtimeMs: number | null
+  progress?: TaskCounts
 }
 
 export function classify(path: string) {

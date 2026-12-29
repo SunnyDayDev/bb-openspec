@@ -5,11 +5,14 @@ import { z } from 'zod'
 export const activation = z.enum(['absent', 'empty', 'detected', 'unavailable'])
 
 export const documentPath = z.string().refine(path => !!classify(path))
+const progress = z.strictObject({
+  done: z.int().nonnegative(), total: z.int().positive(),
+}).refine(value => value.done <= value.total)
 const inventory = z.strictObject({
   partial: z.boolean(),
   documents: z.array(z.strictObject({
-    path: documentPath, mtimeMs: z.number().nullable(),
-  })),
+    path: documentPath, mtimeMs: z.number().nullable(), progress: progress.optional(),
+  }).refine(file => !file.progress || classify(file.path)?.kind === 'tasks')),
 })
 const unavailable = z.literal('unavailable')
 export const catalog = z.union([unavailable, inventory])
