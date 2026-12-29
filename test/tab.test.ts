@@ -1505,3 +1505,18 @@ test('a submitting composer retains the quote for retry without changing draft o
   assert.equal(slot.inspection.composer.text, 'Original')
   assert.deepEqual(slot.inspection.rpcCalls.map(call => call.method), ['document'])
 })
+
+test('a copied marker claiming unrelated draft text cannot grant viewer deletion', async t => {
+  const draft = await reviewDraft()
+  const tab = await documentTab()
+  const prefix = 'Preserve this '
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', experimental_rpcContract: queries, rpc: { document: () => snapshot },
+    composer: { scope: chatScope, text: prefix + draft.text,
+      mentions: draft.mentions.map(m => ({ ...m, to: m.to + prefix.length })) },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  const article = await slot.findByRole('article')
+  assert.ok(!article.querySelector('[data-review]'))
+  assert.ok(!slot.queryByRole('button', { name: 'Delete' }))
+})
