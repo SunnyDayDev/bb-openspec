@@ -8,7 +8,7 @@
 ## 2. Emphasis
 
 - [x] 2.1 Style delta headings and test all four theme accents and original labels.
-- [ ] 2.2 Restrict accents to document delta headings and test misleading examples.
+- [x] 2.2 Restrict accents to document delta headings and test misleading examples.
 - [ ] 2.3 Highlight keywords and test selections across formatted steps.
 - [ ] 2.4 Exclude code and partial words, test Unicode boundaries and document token usage.
 

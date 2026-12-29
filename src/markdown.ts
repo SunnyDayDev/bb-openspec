@@ -59,7 +59,7 @@ function render(source: string, prefix: string) {
     const end = node.lastChild?.name === 'HeaderMark' && node.lastChild.from >= start ? node.lastChild.from : node.to
     const raw = source.slice(start, end)
     const label = raw.trim()
-    const accent = level === 2 && deltaAccents.get(label)
+    const accent = level === 2 && node.parent?.name === 'Document' && deltaAccents.get(label)
     const size = level === 1 ? 'text-lg' : 'text-base'
     const id = prefix + '-' + node.from
     const title = h('h' + level, {

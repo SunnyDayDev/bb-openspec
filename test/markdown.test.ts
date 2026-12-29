@@ -196,3 +196,13 @@ test('delta headings pair theme accents with selectable labels', () => {
     assert.equal(selection?.start.offset, source.indexOf(name))
   }
 })
+
+test('delta accents skip prose and example headings', () => {
+  const article = show([
+    'ADDED Requirements', '', '### MODIFIED Requirements',
+    '## REMOVED Requirements in another project', '> ## RENAMED Requirements',
+    '', '- ## ADDED Requirements',
+  ].join('\n')).getByRole('article')
+  assert.equal(article.querySelectorAll('h2,h3').length, 4)
+  assert.equal(article.querySelectorAll('.border-s-4').length, 0)
+})
