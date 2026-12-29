@@ -7,7 +7,11 @@ A BB plugin for OpenSpec review. The native **OpenSpec** thread tab appears when
 
 BB checks the current worktree on its own host. Nested projects, symlinks in place of markers and installed tooling alone do not qualify. No OpenSpec CLI is required.
 
-## All specs
+## Current session and All specs
+
+The catalog starts in **Current session**. Use **Browse All specs** or switch to **All specs** to add documents. Press the plus beside a canonical specification or change. A check mark means it is attached. Press the check mark to detach. Opening a document leaves membership unchanged.
+
+A change includes all its documents, including new ones discovered later. **Touched** identifies individual confirmed touches. Attaching a change manually leaves its documents unmarked. This version supports manual selection only. It keeps membership for each thread and worktree in memory until the plugin restarts. If the session is unavailable, browse All specs and use **Retry session**.
 
 Expand **Changes** to see each active change's Proposal, Design, Tasks and Specs, including incomplete changes. **Specifications** lists canonical specs. Both sections preserve nested capability paths. Use Tab and Enter or Space on a group to toggle it. Hover for full names or use **Collapse all** to close every group.
 
@@ -15,7 +19,7 @@ Use **Sort by** to order changes, canonical specs and each change's deltas by da
 
 **Search specs** matches part of a change name, capability path or document filename regardless of case. A matching change shows all its documents. Search opens matching branches. Clear the field to restore your previous expansion.
 
-BB remembers sorting and collapsed groups separately for each thread and worktree across tab changes and restarts. Search text and temporary expansion stay in the panel. If storage is unavailable, you can still navigate. The next sort or group change retries saving.
+Both views share search and sorting. BB remembers the chosen view, sorting and collapsed groups separately for each thread and worktree across tab changes and restarts. Search text and temporary expansion stay in the panel. If storage is unavailable, you can still navigate. The next sort or group change retries saving.
 
 The catalog includes regular files matching `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and `changes/*/specs/**/spec.md` under `openspec/`. It skips the change archive, symbolic links and unrelated files. Catalog discovery reads metadata only.
 

@@ -58,7 +58,7 @@ The plugin SHALL offer a fixed OpenSpec tab only for a qualifying thread and pre
 
 - **WHEN** the panel renders
 - **THEN** it distinguishes loading and unavailable states from an initialized workspace with no supported documents
-- **AND** when entries exist it loads All specs for that context
+- **AND** when entries exist it loads the selected catalog view for that context, initially Current session
 
 #### Scenario: Live initialization and removal
 

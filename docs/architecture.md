@@ -7,7 +7,7 @@ bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and
 | Term | Intended meaning |
 | --- | --- |
 | Project | The BB project being reviewed. Its files are separate from this plugin's own development specs. |
-| Current session | A view that automatically lists specs touched during the active session. |
+| Current session | A view of attached specifications and changes for a thread and workspace. |
 | All specs | A project-wide view ordered by name or by modification time, newest first. |
 | Annotation | Feedback tied to spec content for handoff to the recipient. |
 | Capability | A unit of product behavior described in a canonical OpenSpec document. |
@@ -51,7 +51,7 @@ Group by active change name and keep canonical specifications separate. Preserve
 
 Pass a view's metadata to `groupCatalog` with the selected order, then apply `filterCatalog` to the grouped result. Filtering never changes dates or expands the view's membership. The tree keeps search disclosure separate from remembered collapsed IDs.
 
-The [navigation model](../src/navigation.ts) accepts effective defaults and recovers each field separately. All specs is the only available screen. Keep the preferred view (initially Current session) intact during fallback. Global setting registration is still separate.
+The [navigation model](../src/navigation.ts) accepts effective defaults and recovers each field separately. Both views use one tree. If the session read fails, show All specs while retaining the preferred view (initially Current session). Global setting registration is still separate.
 
 The server returns navigation with the verified catalog. It derives an opaque key from the navigation tuple and checks it again against the resolved workspace on every save. The key alone grants no access. Writes run in arrival order per key. A returning panel waits for pending writes. BB plugin KV holds only view, sort and collapsed IDs. The 256 KB row limit can affect exceptionally large collapsed trees. If storage fails, the panel warns and keeps local choices. No search string or document contents are stored.
 
@@ -97,3 +97,9 @@ Use Cmd+F or Ctrl+F inside the viewer, Enter or Shift+Enter to cycle, and Escape
 [Internal links](../src/document-link.ts) support inline Markdown destinations, including same-document fragments. Resolve literal parent segments only within openspec/. Decode each segment once and reject embedded separators, encoded dot segments, protocols, absolute paths and queries. The catalog classifier restricts destinations to supported documents. Heading slugs lowercase rendered labels, strip punctuation except hyphens and underscores, join words with hyphens and suffix duplicates starting at -1. Images, autolinks and reference-style destinations stay inactive.
 
 [Reading position](../src/reading-position.ts) stays in app memory per thread, environment, verified scope and relative path. Before replacing the article, capture its scroll offset, folds and up to three nearby block prefixes of at most 100 UTF-16 units each. On revision changes restore against surviving blocks with a preference for nearby occurrences, then clamp. Repeated text or changes within long blocks can shift the result. Unchanged revisions also restore folds. A pending link fragment takes precedence after verification and never enters persisted tab parameters. Explicit close clears the state via BB's close hook. BB excludes tabs with that hook from Reopen closed tab. App reload clears memory, including any entries BB dropped without calling the hook.
+
+## Session membership
+
+The [membership model](../src/session.ts) keeps one entry per canonical path or active change directory. Each entry has a set of confirmed touched paths. Manual attachment leaves this set unchanged. Detach discards the entire entry. The catalog projects members onto verified groups before search, so later siblings appear automatically.
+
+The server holds this state in memory under the same opaque thread, environment, host and root identity as the catalog. It accepts a supported representative path, checks a targeted host listing on attach and verifies the scope again before mutation. Detach needs no file access. Only the session query is invalidated. Neither opening a viewer nor watching filesystem changes records a touch. Confirmed event collection and durable recovery are separate work. The server forgets the map on plugin restart and reused paths can match existing membership.

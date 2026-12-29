@@ -11,15 +11,17 @@ import { createElement } from 'react'
 import { JSDOM } from 'jsdom'
 import { act, fireEvent, waitFor } from '@testing-library/react'
 import { queries } from '../src/activation.ts'
+import { restoreNavigation } from '../src/navigation.ts'
 
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
 after(() => dom.window.close())
 
 const empty = 'No supported documents. Add an active change or a specification under the openspec directory.'
+const emptySession = () => ({ members: [], touched: [] })
 const initial = {
   scopeId: 'a'.repeat(64), storageError: false,
-  navigation: { view: 'current', sort: 'newest', collapsed: [] },
+  navigation: { view: 'all', sort: 'newest', collapsed: [] },
 }
 const props = { threadId: 't1', environment: { id: 'e1' } }
 
@@ -166,7 +168,7 @@ test('All specs announces a pending inventory and explains an archive-only works
   const listing = new Promise<void>(resolve => { finish = resolve })
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: async () => {
+    rpc: { activation: () => 'detected', session: emptySession, catalog: async () => {
       await listing
       return { ...initial, documents: [], partial: false }
     } },
@@ -176,7 +178,7 @@ test('All specs announces a pending inventory and explains an archive-only works
   assert.equal(slot.getByRole('status').textContent, 'Loading specs…')
   await act(async () => finish())
   await slot.findByText(empty)
-  slot.getByRole('heading', { name: 'All specs' })
+  slot.getByRole('heading', { name: 'OpenSpec' })
 })
 
 test('browse the native hierarchy and collapse every level with focusable document actions', async t => {
@@ -188,7 +190,7 @@ test('browse the native hierarchy and collapse every level with focusable docume
   documents.push({ path: 'openspec/specs/store/menu/spec.md', mtimeMs: 2 })
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: false }),
+    rpc: { activation: () => 'detected', session: emptySession, catalog: () => ({ ...initial, documents, partial: false }),
       saveNavigation: () => 'saved' },
   })
   t.after(() => slot.lifecycle.unmount())
@@ -230,7 +232,7 @@ test('partial listings warn even without rows and keep verified documents visibl
   for (const documents of [[], [{ path: 'openspec/specs/kept/spec.md', mtimeMs: 1 }]]) {
     const slot = renderSlot(tab, props, {
       experimental_rpcContract: queries,
-      rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: true }) },
+      rpc: { activation: () => 'detected', session: emptySession, catalog: () => ({ ...initial, documents, partial: true }) },
     })
     try {
       await slot.findByText('Some entries could not be checked. The list may be incomplete.')
@@ -249,7 +251,7 @@ test('discard cached and late catalogs on thread switches and hide private diagn
   const late = new Promise<void>(resolve => { finish = resolve })
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: async input => {
+    rpc: { activation: () => 'detected', session: emptySession, catalog: async input => {
       const { threadId } = queries.catalog.input.parse(input)
       if (threadId === 'other') await late
       else if (failed) throw new Error('private data')
@@ -286,7 +288,7 @@ test('sort control defaults to newest and keeps the disclosure state', async t =
   const { tab } = await registration()
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: () => inventory, saveNavigation: () => 'saved' },
+    rpc: { activation: () => 'detected', session: emptySession, catalog: () => inventory, saveNavigation: () => 'saved' },
   })
   t.after(() => slot.lifecycle.unmount())
   await slot.findByText('alpha')
@@ -306,7 +308,7 @@ test('search expands matches temporarily and clearing restores nested disclosure
   const { tab } = await registration()
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: () => inventory, saveNavigation: () => 'saved' },
+    rpc: { activation: () => 'detected', session: emptySession, catalog: () => inventory, saveNavigation: () => 'saved' },
   })
   t.after(() => slot.lifecycle.unmount())
   await slot.findByText('cart')
@@ -339,7 +341,7 @@ test('returning to the tab restores choices without saving search or replacing t
   const open = () => renderSlot(tab, props, {
     experimental_rpcContract: queries,
     rpc: {
-      activation: () => 'detected',
+      activation: () => 'detected', session: () => 'unavailable',
       catalog: () => ({ ...inventory, navigation }),
       saveNavigation: input => {
         writes.push(input)
@@ -351,7 +353,7 @@ test('returning to the tab restores choices without saving search or replacing t
   const first = open()
   try {
     await first.findByText('edit')
-    first.getByRole('heading', { name: 'All specs' })
+    first.getByRole('button', { name: 'All specs', pressed: true })
     assert.ok(!first.queryByText('cart'))
     const sort = first.getByRole('combobox') as HTMLSelectElement
     assert.equal(sort.value, 'oldest')
@@ -383,7 +385,7 @@ test('storage warnings preserve local navigation and clear after a successful re
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
     rpc: {
-      activation: () => 'detected',
+      activation: () => 'detected', session: emptySession,
       catalog: () => ({ ...inventory, storageError: true }),
       saveNavigation: () => {
         if (failed) throw new Error('private storage detail')
@@ -415,7 +417,7 @@ test('collapse all saves only group IDs present in the catalog', async t => {
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
     rpc: {
-      activation: () => 'detected',
+      activation: () => 'detected', session: emptySession,
       catalog: () => ({ ...inventory, documents }),
       saveNavigation: input => {
         collapsed = queries.saveNavigation.input.parse(input).navigation.collapsed
@@ -442,7 +444,7 @@ test('catalog opens native instances with stable keys and distinct titles', asyn
       return true
     } },
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: false }) },
+    rpc: { activation: () => 'detected', session: emptySession, catalog: () => ({ ...initial, documents, partial: false }) },
   })
   t.after(() => slot.lifecycle.unmount())
   const [delta, canonical] = await slot.findAllByRole('button', { name: 'shop' })
@@ -490,7 +492,7 @@ test('declining a tab leaves the catalog usable and announces failure', async t 
   const documents = [{ path: 'openspec/changes/cart/tasks.md', mtimeMs: 1 }]
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: false }) },
+    rpc: { activation: () => 'detected', session: emptySession, catalog: () => ({ ...initial, documents, partial: false }) },
   })
   t.after(() => slot.lifecycle.unmount())
   fireEvent.click(await slot.findByRole('button', { name: 'Tasks' }))
@@ -582,7 +584,7 @@ test('distinguish a delta named Tasks from its change checklist', async t => {
   const slot = renderSlot(tab, props, {
     experimental_panel: { openTab(options) { titles.push(options.title); return true } },
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: false }) },
+    rpc: { activation: () => 'detected', session: emptySession, catalog: () => ({ ...initial, documents, partial: false }) },
   })
   t.after(() => slot.lifecycle.unmount())
   for (const row of await slot.findAllByRole('button', { name: 'Tasks' })) fireEvent.click(row)
@@ -626,12 +628,13 @@ test('show progress in full and scoped trees through disclosure and sibling sear
   for (const view of ['all', 'current']) {
     const documents = [
       { path: 'openspec/changes/edit/tasks.md', mtimeMs: 3, progress: { done: 2, total: 3 } },
-      ...inventory.documents.slice(0, view === 'all' ? 4 : 2),
+      ...inventory.documents,
     ]
     const slot = renderSlot(tab, props, {
       experimental_rpcContract: queries,
       rpc: {
         activation: () => 'detected', saveNavigation: () => 'saved',
+        session: () => ({ members: ['openspec/changes/edit'], touched: [] }),
         catalog: () => ({ ...inventory, documents, navigation: { ...initial.navigation, view } }),
       },
     })
@@ -669,7 +672,7 @@ test('refresh catalog counts after saves without losing search or leaking timers
   await writeFile(path, '- [ ] open')
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: async input => {
+    rpc: { activation: () => 'detected', session: emptySession, catalog: async input => {
       if (queries.catalog.input.parse(input).threadId !== props.threadId) return inventory
       const result = await host.experimental_call('catalog', { root })
       return result === 'unavailable' ? result : { ...initial, ...result }
@@ -714,7 +717,7 @@ test('skip hidden catalog scans and avoid overlapping progress reads', async t =
     const pending = new Promise<void>(resolve => { finish = resolve })
     const slot = renderSlot(tab, props, {
       tabVisible, experimental_rpcContract: queries,
-      rpc: { activation: () => 'detected', catalog: async () => {
+      rpc: { activation: () => 'detected', session: emptySession, catalog: async () => {
         await pending
         return inventory
       } },
@@ -887,4 +890,200 @@ test('verify once per entry even if the SDK supplies a new refetch callback on r
   await act(async () => {})
   assert.equal(hook.result.current, true)
   assert.equal(reads, 2)
+})
+
+test('manage a filtered change as one member and a canonical row independently', async t => {
+  const { tab } = await registration()
+  const members = new Set(['openspec/specs/alpha/spec.md'])
+  const actions: string[] = []
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected', catalog: () => inventory,
+      session: () => ({ members: [...members], touched: [] }),
+      updateSession(raw) {
+        const { path, action, scopeId } = queries.updateSession.input.parse(raw)
+        assert.equal(scopeId, initial.scopeId)
+        actions.push(action + ' ' + path)
+        const key = path.includes('/changes/') ? 'openspec/changes/edit' : path
+        if (action === 'attach') members.add(key)
+        else members.delete(key)
+        return 'saved'
+      },
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const alpha = await slot.findByRole('button', { name: 'Include specification alpha in current session', pressed: true })
+  fireEvent.click(alpha)
+  await waitFor(() => assert.equal(alpha.getAttribute('aria-pressed'), 'false'))
+  const search = slot.getByRole('searchbox')
+  fireEvent.input(search, { target: { value: 'cart' } })
+  const toggle = slot.getByRole('button', { name: 'Include change edit in current session', pressed: false })
+  toggle.focus()
+  assert.ok(document.activeElement === toggle)
+  fireEvent.click(toggle)
+  await waitFor(() => assert.equal(toggle.getAttribute('aria-pressed'), 'true'))
+  fireEvent.click(slot.getByText('edit'))
+  assert.ok(!slot.queryByText('cart'))
+  fireEvent.click(toggle)
+  await waitFor(() => assert.equal(toggle.getAttribute('aria-pressed'), 'false'))
+  fireEvent.input(search, { target: { value: '' } })
+  slot.getByText('Design')
+  assert.equal(slot.getAllByRole('button', { name: /^Include / }).length, 3)
+  assert.deepEqual(actions, [
+    'detach openspec/specs/alpha/spec.md',
+    'attach openspec/changes/edit/specs/cart/spec.md',
+    'detach openspec/changes/edit/specs/cart/spec.md',
+  ])
+})
+
+test('failed session reads leave All specs usable and failed writes can be retried', async t => {
+  const { tab } = await registration()
+  let offline = true
+  let attached = false
+  let refuse = true
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected', catalog: () => inventory,
+      session() {
+        if (offline) throw new Error('private data')
+        return { members: attached ? ['openspec/specs/alpha/spec.md'] : [], touched: [] }
+      },
+      updateSession() {
+        if (refuse) return 'unavailable'
+        attached = true
+        return 'saved'
+      },
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('Current session is unavailable.')
+  slot.getByText('alpha')
+  assert.ok(!slot.queryByText(/private data/))
+  assert.ok(!slot.queryByRole('button', { name: /^Include / }))
+  offline = false
+  fireEvent.click(slot.getByRole('button', { name: 'Retry session' }))
+  const toggle = await slot.findByRole('button', { name: /Include specification alpha/ })
+  fireEvent.click(toggle)
+  const warning = 'Could not update the current session. Try again.'
+  await slot.findByText(warning)
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false')
+  refuse = false
+  fireEvent.click(toggle)
+  await waitFor(() => assert.equal(toggle.getAttribute('aria-pressed'), 'true'))
+  assert.ok(!slot.queryByText(warning))
+})
+
+test('default session links to All specs and opening alone never attaches', async t => {
+  const { tab } = await registration()
+  const views: string[] = []
+  let opens = 0
+  const slot = renderSlot(tab, props, {
+    experimental_panel: { openTab() { opens++; return true } },
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected', session: emptySession,
+      catalog: () => ({ ...inventory, navigation: restoreNavigation(undefined) }),
+      saveNavigation(input) {
+        views.push(queries.saveNavigation.input.parse(input).navigation.view)
+        return 'saved'
+      },
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const empty = 'No specs in this session yet.'
+  await slot.findByText(empty)
+  assert.ok(!slot.queryByText('alpha'))
+  const current = slot.getByRole('button', { name: 'Current session', pressed: true })
+  fireEvent.click(slot.getByRole('button', { name: 'Browse All specs' }))
+  slot.getByRole('button', { name: 'All specs', pressed: true })
+  fireEvent.click(slot.getByText('alpha'))
+  assert.equal(opens, 1)
+  fireEvent.click(current)
+  slot.getByText(empty)
+  await waitFor(() => assert.deepEqual(views, ['all', 'current']))
+  assert.ok(!slot.inspection.rpcCalls.some(call => call.method === 'updateSession'))
+})
+
+test('share search and ordering while switching between the inventory and its members', async t => {
+  const { tab } = await registration()
+  const members = ['openspec/changes/edit', 'openspec/specs/alpha/spec.md']
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected', catalog: () => inventory, saveNavigation: () => 'saved',
+      session: () => ({ members, touched: [] }),
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByRole('button', { name: /Include change edit/, pressed: true })
+  const input = slot.getByRole('searchbox') as HTMLInputElement
+  const sort = slot.getByRole('combobox') as HTMLSelectElement
+  fireEvent.change(sort, { target: { value: 'name' } })
+  fireEvent.input(input, { target: { value: 'omega' } })
+  slot.getByText('omega')
+  fireEvent.click(slot.getByText('Current session'))
+  slot.getByText('No matching specs.')
+  assert.ok(!slot.queryByText('omega'))
+  assert.equal(input.value, 'omega')
+  assert.equal(sort.value, 'name')
+  fireEvent.input(input, { target: { value: '' } })
+  slot.getByText('alpha')
+  slot.getByText('cart')
+  slot.getByText('Design')
+  assert.ok(!slot.queryByText('omega'))
+  assert.ok(!slot.queryByRole('button', { name: /^Include / }))
+  fireEvent.click(slot.getByText('All specs'))
+  assert.equal(slot.getByText('alpha').closest('ul')?.textContent, 'alphaomega')
+})
+
+test('show exact session touches and include new siblings without marking them', async t => {
+  const { tab } = await registration()
+  const documents = [...inventory.documents]
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected',
+      catalog: () => ({ ...inventory, documents: [...documents], navigation: restoreNavigation(undefined) }),
+      session: () => ({
+        members: ['openspec/changes/edit', documents[2].path, documents[3].path],
+        touched: [documents[1].path, documents[2].path],
+      }),
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('cart')
+  slot.getByRole('button', { name: 'cart Touched' })
+  slot.getByRole('button', { name: 'alpha Touched' })
+  slot.getByRole('button', { name: 'Design' })
+  slot.getByRole('button', { name: 'omega' })
+  documents.push({ path: 'openspec/changes/edit/proposal.md', mtimeMs: 2 })
+  await slot.behavior.experimental_invalidateRpc(queries.catalog.tags({ threadId: 't1', environmentId: 'e1' }))
+  await slot.findByRole('button', { name: 'Proposal' })
+  assert.equal(slot.getAllByText('Touched').length, 2)
+})
+
+test('switch while membership is pending without losing search or showing unrelated rows', async t => {
+  const { tab } = await registration()
+  let finish!: () => void
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected', catalog: () => inventory, saveNavigation: () => 'saved',
+      session: async () => {
+        await pending
+        return { members: ['openspec/changes/edit'], touched: [] }
+      },
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('alpha')
+  fireEvent.input(slot.getByRole('searchbox'), { target: { value: 'omega' } })
+  fireEvent.click(slot.getByText('Current session'))
+  assert.ok(!slot.queryByText('omega'))
+  await act(async () => finish())
+  await slot.findByText('No matching specs.')
+  assert.equal((slot.getByRole('searchbox') as HTMLInputElement).value, 'omega')
 })
