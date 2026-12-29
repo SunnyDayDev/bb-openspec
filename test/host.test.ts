@@ -251,6 +251,41 @@ test('refuse missing, linked, unsupported and invalid UTF-8 documents', async t 
   }
 })
 
+test('a replaced or missing path after reading withholds bytes, closes the file and allows retry', async t => {
+  for (const change of ['missing', 'file', 'link', 'parent']) {
+    const { root, read } = await workspace(t)
+    const path = 'openspec/specs/one/spec.md'
+    const file = join(await fs.realpath(root), path)
+    const target = change === 'parent' ? dirname(file) : file
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, 'original')
+    const open = t.mock.method(fs, 'open')
+    let checks = 0
+    try {
+      const result = await beforeStat(t, async name => {
+        if (name !== target || ++checks !== 2) return
+        await rename(target, join(root, 'retired'))
+        if (change === 'link') await symlink(join(root, 'retired'), file)
+        if (change === 'parent') await mkdir(dirname(file))
+        if (change === 'file' || change === 'parent') await writeFile(file, 'new')
+      }, () => read(path))
+      assert.equal(checks, 2)
+      assert.equal(result, change === 'missing' ? 'missing' : 'unavailable', change)
+      assert.equal(open.mock.callCount(), 1)
+      const handle = await open.mock.calls[0].result
+      assert.equal(handle?.fd, -1)
+    } finally {
+      open.mock.restore()
+      syncBuiltinESMExports()
+    }
+    if (change === 'link') await rm(file)
+    await writeFile(file, 'verified retry')
+    const next = await read(path)
+    assert.ok(typeof next === 'object')
+    assert.equal(next.source, 'verified retry')
+  }
+})
+
 test('catalog returns counts alone for a verified checklist without modifying it', async t => {
   const { root, catalog, read } = await workspace(t)
   const path = 'openspec/changes/cart/tasks.md'
