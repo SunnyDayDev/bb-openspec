@@ -19,3 +19,11 @@ test('repeated passages have independent identities and stable source coordinate
   assert.equal(first.comment, undefined)
   assert.equal(withComment(edit, '  ').comment, undefined)
 })
+
+test('reject blank, empty, unscoped or unsupported annotations', () => {
+  assert.ok(!annotate(scope, { ...passage, quote: ' \n' }))
+  assert.ok(!annotate(scope, { ...passage, end: passage.start }))
+  assert.ok(!annotate({ ...scope, path: '../spec.md' }, passage))
+  assert.ok(!annotate({ ...scope, scopeId: '' }, passage))
+  assert.ok(!annotate(scope, { ...passage, revision: '' }))
+})

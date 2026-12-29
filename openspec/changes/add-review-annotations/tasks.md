@@ -2,7 +2,7 @@
 
 ## 1. Source binding
 - [x] 1.1 Test and implement independent source identities and stable comment edits.
-- [ ] 1.2 Reject invalid selections with boundary tests.
+- [x] 1.2 Reject invalid selections with boundary tests.
 
 ## 2. Selection actions
 - [ ] 2.1 Verify plain text copying through the BB app harness.

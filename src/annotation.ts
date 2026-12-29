@@ -1,11 +1,15 @@
+import { classify } from './catalog.ts'
 import type { locateSelection } from './selection.ts'
 
 export type Passage = NonNullable<ReturnType<typeof locateSelection>>
 export type ReviewScope = { threadId: string, environmentId: string, scopeId: string, path: string }
 export type Annotation = Readonly<ReviewScope & Passage & { id: string, comment?: string }>
 
-export function annotate(scope: ReviewScope, passage: Passage): Annotation {
-  return { ...scope, ...passage, id: crypto.randomUUID() }
+export function annotate(scope: ReviewScope, passage: Passage): Annotation | undefined {
+  const { threadId, environmentId, scopeId, path } = scope
+  if (!threadId || !environmentId || !scopeId || !classify(path) || !passage.revision ||
+      !passage.quote.trim() || passage.start.offset >= passage.end.offset) return
+  return { threadId, environmentId, scopeId, path, ...passage, id: crypto.randomUUID() }
 }
 
 export function withComment(annotation: Annotation, comment: string): Annotation {
