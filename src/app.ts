@@ -52,6 +52,25 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError }:
   const [choices, setChoices] = useState(navigation)
   const [warning, setWarning] = useState(storageError)
   const latest = useRef(0)
+  const scope = useMemo(() => ({ ...input, scopeId }), [input, scopeId])
+  const session = experimental_useRpcQuery({ contract: queries, method: 'session', input: scope })
+  const ready = useVerified(scope, session.refetch)
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function toggle(path: string, action: 'attach' | 'detach') {
+    setPending(true)
+    setFailed(false)
+    try {
+      const result = await rpc.call('updateSession', { ...scope, path, action })
+      setFailed(result !== 'saved')
+      await session.refetch()
+    } catch {
+      setFailed(true)
+    } finally {
+      setPending(false)
+    }
+  }
 
   async function update(next: Navigation) {
     setChoices(next)
@@ -65,10 +84,12 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError }:
   }
 
   return createElement(Fragment, null,
+    failed && notice(text.catalog.updateFailed),
     declined && notice(text.viewer.declined),
     warning && notice(text.catalog.storageError),
     createElement(CatalogTree, {
-      documents, choices, update,
+      documents, choices, update, pending, toggle,
+      session: ready && !session.error && session.data !== 'unavailable' ? session.data : undefined,
       open(file) {
         setDeclined(!openDocument(panel, { ...input, scopeId, path: file.path }))
       },

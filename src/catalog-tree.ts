@@ -1,6 +1,7 @@
 import { createElement as h, Fragment, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import { experimental_Icon as Icon } from '@get-bb/plugin-sdk/app'
 import { filterCatalog, groupCatalog, sortOrders, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
+import { changeKey, type Membership } from './session.ts'
 import type { Navigation } from './navigation.ts'
 import { messages } from './messages.ts'
 
@@ -22,22 +23,41 @@ function rowLabel(title: string, value?: string) {
   )
 }
 
-function documentRow(file: CatalogDocument, open: TreeProps['open']) {
+const line = 'grid grid-cols-[minmax(0,1fr)_auto] items-center'
+
+function documentRow(file: CatalogDocument, open: TreeProps['open'], action?: ReactNode) {
   const title = file.capability ?? labels[file.kind]
-  return h('li', { key: file.path }, h('button', {
+  return h('li', { key: file.path, className: line }, h('button', {
     type: 'button', title, className: control + ' w-full', onClick: () => open(file, title),
-  }, icon(icons[file.kind]), rowLabel(title, file.progress && progress.counts(file.progress))))
+  }, icon(icons[file.kind]), rowLabel(title, file.progress && progress.counts(file.progress))), action)
 }
 
 interface TreeProps {
   documents: DocumentMetadata[]
   open: (file: CatalogDocument, title: string) => void
+  session?: ReturnType<Membership['snapshot']>
+  toggle: (path: string, action: 'attach' | 'detach') => void
+  pending: boolean
   choices: Navigation
   update: (next: Navigation) => void
 }
 
-export function CatalogTree({ documents, choices, update, open }: TreeProps) {
-  const row = (file: CatalogDocument) => documentRow(file, open)
+export function CatalogTree({ documents, choices, update, open, session, toggle, pending }: TreeProps) {
+  const members = useMemo(() => new Set(session?.members), [session])
+
+  function attachment(file: CatalogDocument) {
+    if (!session) return
+    const canonical = file.kind === 'canonical'
+    const attached = members.has(canonical ? file.path : changeKey(file.change))
+    return h('button', {
+      type: 'button', className: control + ' w-6 justify-center', disabled: pending,
+      'aria-pressed': attached, title: attached ? labels.detach : labels.attach,
+      'aria-label': canonical ? labels.includeSpec(file.capability) : labels.includeChange(file.change),
+      onClick: () => toggle(file.path, attached ? 'detach' : 'attach'),
+    }, icon(attached ? 'Check' : 'Plus'))
+  }
+
+  const row = (file: CatalogDocument) => documentRow(file, open, file.kind === 'canonical' && attachment(file))
   const { sort } = choices
   const view = useMemo(() => groupCatalog(documents, sort), [documents, sort])
   const [query, setQuery] = useState('')
@@ -62,9 +82,9 @@ export function CatalogTree({ documents, choices, update, open }: TreeProps) {
     setCollapsed(next)
   }
 
-  function group(id: string, title: string, children: () => ReactNode, value?: string) {
+  function group(id: string, title: string, children: () => ReactNode, value?: string, action?: ReactNode) {
     const expanded = !collapsed.has(id)
-    return h('li', { key: id },
+    return h('li', { key: id, className: line },
       h('button', {
         type: 'button', title, 'aria-expanded': expanded, className: control + ' w-full font-medium',
         onClick() {
@@ -74,7 +94,8 @@ export function CatalogTree({ documents, choices, update, open }: TreeProps) {
           setCollapsed(next)
         },
       }, icon(expanded ? 'ChevronDown' : 'ChevronRight'), rowLabel(title, value)),
-      expanded && h('ul', { className: 'ms-2 border-s border-border ps-2' }, children()),
+      action,
+      expanded && h('ul', { className: 'col-span-full min-w-0 ms-2 border-s border-border ps-2' }, children()),
     )
   }
 
@@ -109,7 +130,7 @@ export function CatalogTree({ documents, choices, update, open }: TreeProps) {
             group('change/' + change.name, change.name, () => [
               ...change.artifacts.map(row),
               change.specs.length > 0 && group('specs/' + change.name, labels.specs, () => change.specs.map(row)),
-            ], change.progress && progress.percent(change.progress)))),
+            ], change.progress && progress.percent(change.progress), attachment(change.artifacts[0] ?? change.specs[0])))),
           specifications.length > 0 && group('specifications', labels.specifications, () => specifications.map(row)),
         ),
   )

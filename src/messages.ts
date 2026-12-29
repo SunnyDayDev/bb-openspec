@@ -20,6 +20,11 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       absent: 'No OpenSpec workspace detected.',
     },
     catalog: {
+      includeChange: (name: string) => `Include change ${name} in current session`,
+      includeSpec: (name: string) => `Include specification ${name} in current session`,
+      attach: 'Attach to current session',
+      detach: 'Attached · Detach from current session',
+      updateFailed: 'Could not update the current session. Try again.',
       partial: 'Some entries could not be checked. The list may be incomplete.',
       storageError: 'Navigation may not be remembered.',
       search: 'Search specs',
