@@ -43,7 +43,7 @@ export function CatalogTree({ documents }: { documents: DocumentMetadata[] }) {
   return h(Fragment, null,
     h('button', {
       type: 'button', title: labels.collapse, 'aria-label': labels.collapse,
-      className: control + ' justify-self-end',
+      className: control + ' col-start-2 row-start-1 justify-self-end',
       onClick: () => setCollapsed(new Set([
         'changes', 'specifications', ...changes.flatMap(({ name }) => ['change/' + name, 'specs/' + name]),
       ])),

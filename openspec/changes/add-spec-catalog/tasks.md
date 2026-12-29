@@ -16,7 +16,7 @@
 
 - [x] 3.1 Load All specs only in the eligible panel and test loading and explanatory empty states.
 - [x] 3.2 Render compact groups and informational rows. Test accessible toggles, icons, tooltips and collapse all.
-- [ ] 3.3 Test partial results, unavailable errors and cached thread switches in the SDK harness. Document usage and limits.
+- [x] 3.3 Test partial results, unavailable errors and cached thread switches in the SDK harness. Document usage and limits.
 
 ## 4. Integration
 

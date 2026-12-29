@@ -216,3 +216,49 @@ test('browse the native hierarchy and collapse every level without document acti
   toggle('Specs')
   slot.getByText('cart/menu')
 })
+
+test('partial listings warn even without rows and keep verified documents visible', async () => {
+  const { tab } = await registration()
+  for (const documents of [[], [{ path: 'openspec/specs/kept/spec.md', mtimeMs: 1 }]]) {
+    const slot = renderSlot(tab, props, {
+      experimental_rpcContract: queries,
+      rpc: { activation: () => 'detected', catalog: () => ({ documents, partial: true }) },
+    })
+    try {
+      await slot.findByText('Some entries could not be checked. The list may be incomplete.')
+      assert.equal(slot.queryByText(empty), null)
+      if (documents.length) slot.getByText('kept')
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+})
+
+test('discard cached and late catalogs on thread switches and hide private diagnostics', async t => {
+  const { tab } = await registration()
+  let failed = false
+  let finish!: () => void
+  const late = new Promise<void>(resolve => { finish = resolve })
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: async input => {
+      const { threadId } = queries.catalog.input.parse(input)
+      if (threadId === 'other') await late
+      else if (failed) throw new Error('private data')
+      return { documents: [{ path: `openspec/specs/${threadId}/spec.md`, mtimeMs: 1 }], partial: false }
+    } },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('t1')
+  slot.lifecycle.rerender(createElement(tab.component, { ...props, threadId: 'other' }))
+  assert.equal(slot.queryByText('t1'), null)
+  await slot.findByText('Loading specs…')
+  failed = true
+  slot.lifecycle.rerender(createElement(tab.component, props))
+  assert.equal(slot.queryByText('t1'), null)
+  await slot.findByText('OpenSpec is unavailable.')
+  await act(async () => finish())
+  assert.equal(slot.queryByText('t1'), null)
+  assert.equal(slot.queryByText('other'), null)
+  assert.equal(slot.queryByText(/private data/), null)
+})

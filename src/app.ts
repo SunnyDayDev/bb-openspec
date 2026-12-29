@@ -1,4 +1,4 @@
-import { createElement, useEffect, useMemo, useState } from 'react'
+import { createElement, Fragment, useEffect, useMemo, useState } from 'react'
 import {
   definePluginApp, experimental_useRpcQuery, type ExperimentalThreadTabProps,
 } from '@get-bb/plugin-sdk/app'
@@ -46,9 +46,11 @@ function Inventory({ input }: { input: ReturnType<typeof useActivation>['input']
   }, [refetch])
   if (!ready) return notice(text.catalog.loading)
   if (error || !data || data === 'unavailable') return notice(labels.unavailable)
-  return data.documents.length
-    ? createElement(CatalogTree, { documents: data.documents })
-    : notice(text.catalog.empty)
+  if (!data.documents.length && !data.partial) return notice(text.catalog.empty)
+  return createElement(Fragment, null,
+    data.partial && notice(text.catalog.partial),
+    data.documents.length > 0 && createElement(CatalogTree, { documents: data.documents }),
+  )
 }
 
 export default definePluginApp(app => {

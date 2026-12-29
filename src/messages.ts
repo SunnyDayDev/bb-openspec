@@ -7,6 +7,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       absent: 'No OpenSpec workspace detected.',
     },
     catalog: {
+      partial: 'Some entries could not be checked. The list may be incomplete.',
       collapse: 'Collapse all',
       changes: 'Changes',
       specifications: 'Specifications',

@@ -7,7 +7,13 @@ A BB plugin for OpenSpec review. The native **OpenSpec** thread tab appears when
 
 BB checks the current worktree on its own host. Nested projects, symlinks in place of markers and installed tooling alone do not qualify. No OpenSpec CLI is required.
 
-The tab reports detection or empty directories. It does not list documents, read file contents or edit files. While BB evaluates tab visibility, checks repeat about five seconds after each response, including after initialization, removal or a connection failure. The tab stays hidden if eligibility cannot be confirmed.
+## All specs
+
+Expand **Changes** to see each active change's Proposal, Design, Tasks and Specs, including incomplete changes. **Specifications** lists canonical specs. Both sections preserve nested capability paths. Use Tab and Enter or Space on a group to toggle it. Hover for full names or use **Collapse all** to close every group.
+
+The catalog includes regular files matching `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and `changes/*/specs/**/spec.md` under `openspec/`. It skips the change archive, symbolic links and unrelated files. Rows are informational. The plugin does not open documents, read their contents or edit files.
+
+The inventory is a snapshot taken when the panel loads. The panel warns if part of the tree is inaccessible or discovery reaches its 20,000-entry budget before finishing. While BB evaluates tab visibility, checks repeat about five seconds after each response, including after initialization, removal or a connection failure. The tab stays hidden if eligibility cannot be confirmed.
 
 ## Quick start
 
