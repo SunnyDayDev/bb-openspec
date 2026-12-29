@@ -1,5 +1,5 @@
 import { book } from './review.ts'
-import { reviewIcon } from './chat.ts'
+import { reviewIcon } from './draft-review.ts'
 import { refreshButton, useVerified } from './refresh.ts'
 import { closeDocument, DocumentTab, documentTab, openDocument } from './document-tab.ts'
 import { createElement, Fragment, useMemo, useRef, useState } from 'react'

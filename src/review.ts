@@ -30,6 +30,7 @@ export type ReviewMemory = {
 
 export type Review = {
   memory?: ReviewMemory
+  pending?: Annotation[]
   scope: ReviewScope
   copy: Copy
   insert?: (annotation: Annotation) => Promise<boolean>
@@ -48,13 +49,15 @@ const primary = 'inline-flex items-center gap-1 rounded bg-primary px-2 py-1 tex
 export function useReview(article: RefObject<HTMLElement | null>, map: ReturnType<typeof sourceMap>,
   review?: Review, selection?: Passage, stale?: boolean) {
   const memory = review?.memory
-  const [notes, setNotes] = useState<Annotation[]>(memory?.notes ?? [])
-  const [index, setIndex] = useState(memory?.index ?? 0)
+  const [local, setLocal] = useState<Annotation[]>(memory?.notes ?? [])
+  const [position, setIndex] = useState(memory?.index ?? 0)
   const [draft, setDraft] = useState(memory?.draft)
+  const notes = useMemo(() => local.concat(review?.pending ?? []), [local, review?.pending])
+  const index = Math.min(position, Math.max(0, notes.length - 1))
   const editing = draft?.note
   useLayoutEffect(() => {
-    if (memory) Object.assign(memory, { notes, index, draft })
-  }, [memory, notes, index, draft])
+    if (memory) Object.assign(memory, { notes: local, index, draft })
+  }, [memory, local, index, draft])
 
   const current = notes[index]
   const marks = useMemo(() => {
@@ -63,6 +66,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     return reviewMarks(passages.flatMap(note => {
       if (note.revision !== map.revision) return []
       const ranges = note.visible ?? [{ start: map.normalized(note.start), end: map.normalized(note.end) }]
+      if (!ranges.every(({ start, end }) => start >= 0 && start < end && end <= map.text.length)) return []
       return ranges.map(range => ({ ...range, selected: note.id === active.id }))
     }))
   }, [notes, current, editing, map])
@@ -95,17 +99,17 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }
 
   function remove() {
-    setNotes(notes.filter(note => note !== current))
+    setLocal(local.filter(note => note !== current))
     setIndex(Math.max(0, index - 1))
     article.current?.focus({ preventScroll: true })
   }
 
   function keep(note: Annotation) {
     if (current?.id === note.id) {
-      setNotes(notes.map(item => item === current ? note : item))
+      setLocal(local.map(item => item === current ? note : item))
     } else {
-      setIndex(notes.length)
-      setNotes([...notes, note])
+      setIndex(local.length)
+      setLocal([...local, note])
     }
   }
 

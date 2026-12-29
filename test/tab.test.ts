@@ -1335,3 +1335,48 @@ test('confirmation rechecks the verified revision and abandons a superseded comp
   slot.getByDisplayValue('Keep me')
   assert.ok(!slot.inspection.rpcCalls.some(call => call.method === 'updateSession'))
 })
+
+async function reviewDraft(comment = 'Draft note') {
+  const tab = await documentTab()
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', composer: { scope: chatScope }, experimental_rpcContract: queries,
+    rpc: { document: () => snapshot },
+  })
+  try {
+    selectPassage((await slot.findByText(snapshot.source)).firstChild!)
+    fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+    if (comment) fireEvent.input(slot.getByRole('textbox'), { target: { value: comment } })
+    await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add to Chat' })) })
+    return slot.inspection.composer.draft
+  } finally {
+    slot.lifecycle.unmount()
+    await tab.onClose!(chatTab)
+  }
+}
+
+test('restore only matching chat highlights and follow native draft removal', async () => {
+  const draft = await reviewDraft()
+  const tab = await documentTab()
+  for (const scopeId of ['d'.repeat(64), initial.scopeId]) {
+    const target = { ...chatTab, params: { ...chatTab.params, scopeId } }
+    const slot = renderSlot(tab, target, {
+      pluginId: 'openspec', composer: { scope: chatScope, ...draft },
+      experimental_rpcContract: queries, rpc: { document: () => snapshot },
+    })
+    try {
+      const article = await slot.findByRole('article')
+      const marked = () => !!article.querySelector('[data-review]')
+      assert.equal(marked(), scopeId === initial.scopeId)
+      if (marked()) {
+        slot.getByText('Draft note')
+        await slot.behavior.setComposerText(draft.text.slice(draft.mentions[0].to))
+        assert.ok(!marked())
+        assert.ok(!slot.queryByText('Draft note'))
+        assert.match(slot.inspection.composer.text, /Draft note/)
+      }
+    } finally {
+      slot.lifecycle.unmount()
+      await tab.onClose!(target)
+    }
+  }
+})
