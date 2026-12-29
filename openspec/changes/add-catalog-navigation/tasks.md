@@ -2,7 +2,7 @@
 
 ## 1. Ordering and search
 
-- [ ] 1.1 Test all four orders in the grouped model, including undated entries and ties.
+- [x] 1.1 Test all four orders in the grouped model, including undated entries and ties.
 - [ ] 1.2 Verify Unicode name matching and preserved hierarchy with catalog tests.
 - [ ] 1.3 Exercise accessible sorting in the panel and document the options.
 - [ ] 1.4 Test temporary disclosure, empty matches and clearing in the panel and document search.

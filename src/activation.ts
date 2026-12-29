@@ -7,7 +7,7 @@ export const catalog = z.union([
   z.literal('unavailable'),
   z.strictObject({
     partial: z.boolean(),
-    documents: z.array(z.strictObject({ path: z.string().refine(path => !!classify(path)), mtimeMs: z.number() })),
+    documents: z.array(z.strictObject({ path: z.string().refine(path => !!classify(path)), mtimeMs: z.number().nullable() })),
   }),
 ])
 
