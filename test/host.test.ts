@@ -169,13 +169,13 @@ test('read complete UTF-8 bytes with stable content revisions', async t => {
   const source = '\uFEFF# 😀\r\n' + 'large'.repeat(250000)
   await writeFile(file, source)
   const snapshot = await read(path)
-  assert.ok(snapshot !== 'unavailable')
+  assert.ok(typeof snapshot !== 'string')
   assert.equal(snapshot.source, source)
   assert.match(snapshot.revision, /^[a-f0-9]{64}$/)
   assert.deepEqual(await read(path), snapshot)
   await writeFile(file, '')
   const empty = await read(path)
-  assert.ok(empty !== 'unavailable')
+  assert.ok(typeof empty !== 'string')
   assert.equal(empty.source, '')
   assert.notEqual(empty.revision, snapshot.revision)
 })
@@ -195,7 +195,7 @@ test('refuse missing, linked, unsupported and invalid UTF-8 documents', async t 
   await symlink(outside, join(root, file))
   assert.equal(await read(file), 'unavailable')
   await rm(join(root, file))
-  assert.equal(await read(file), 'unavailable')
+  assert.equal(await read(file), 'missing')
   await writeFile(join(root, file), Buffer.from([255]))
   assert.equal(await read(file), 'unavailable')
   for (const invalid of ['openspec/changes/archive/tasks.md', '../spec.md', outside]) {
@@ -241,4 +241,87 @@ test('isolate missing, empty, invalid and unparseable checklists in the catalog'
   const result = await catalog()
   assert.ok(result !== 'unavailable' && !result.partial)
   assert.deepEqual(result.documents.sort((a, b) => a.path.localeCompare(b.path)), expected)
+})
+
+test('native watch coalesces OpenSpec hints and releases subscriptions', async t => {
+  const { root } = await workspace(t)
+  let send!: import('@get-bb/plugin-sdk').ExperimentalHostWatchListener
+  let disposed = 0
+  const host = experimental_createHostEntryHarness(entry, {
+    experimental_watch(options, listener) {
+      assert.equal(options.rootPath, root)
+      assert.ok(options.ignoredPaths?.includes('openspec/changes/archive'))
+      assert.ok(options.debounceMs && options.maxWaitMs)
+      send = listener
+      return { async dispose() { disposed++ } }
+    },
+  })
+  const id = 'one'
+  assert.equal(await host.experimental_call('watch', { root, id }), true)
+  const path = 'openspec/changes/a/tasks.md'
+  await send({ kind: 'changed', changes: [
+    path, path, 'openspec', 'openspec/changes/archive/old/tasks.md', '../openspec/specs/spec.md',
+    'pkg/openspec/config.yml', 'openspec/random.txt',
+  ].map(name => ({ path: join(root, name), type: 'update' })) })
+  await send({ kind: 'rescan-required' })
+  await send({ kind: 'watch-error', message: 'private' })
+  assert.deepEqual(host.experimental_getSignals().map(event => event.payload), [
+    { id, kind: 'changed', paths: [path, 'openspec'] },
+    { id, kind: 'rescan-required' }, { id, kind: 'watch-error' },
+  ])
+  await host.experimental_call('unwatch', { id })
+  await send({ kind: 'rescan-required' })
+  assert.equal(host.experimental_getSignals().length, 3)
+  assert.equal(disposed, 1)
+  await host.experimental_call('watch', { root, id: 'two' })
+  await host.experimental_dispose()
+  assert.equal(disposed, 2)
+})
+
+test('incremental discovery visits only requested subtrees and verifies every ancestor', async t => {
+  const { root } = await workspace(t)
+  const { root: outside } = await workspace(t)
+  const host = experimental_createHostEntryHarness(entry)
+  t.after(() => host.experimental_dispose())
+  const path = 'openspec/changes/edit/tasks.md'
+  const other = 'openspec/changes/other/tasks.md'
+  for (const name of [path, other]) {
+    await mkdir(dirname(join(root, name)), { recursive: true })
+    await writeFile(join(root, name), '- [x] done')
+  }
+  const external = 'openspec/specs/linked/sub/spec.md'
+  await document(outside, external)
+  await mkdir(join(root, 'openspec/specs'))
+  await symlink(join(outside, 'openspec/specs/linked'), join(root, 'openspec/specs/linked'))
+  const refresh = (paths: string[]) => host.experimental_call('catalog', { root, paths })
+  const file = { path, progress: { done: 1, total: 1 }, mtimeMs: (await stat(join(root, path))).mtimeMs }
+  assert.deepEqual(await refresh([path, external]), { partial: false, documents: [file] })
+  assert.deepEqual(await refresh([dirname(path)]), { partial: false, documents: [file] })
+  await rm(join(root, path))
+  assert.deepEqual(await refresh([path]), { partial: false, documents: [] })
+  await assert.rejects(refresh(['openspec/changes/archive']))
+  await assert.rejects(refresh(['openspec/specs/../specs']))
+})
+
+test('temporary file I/O failure is retryable without treating denied access as stale', async t => {
+  const { root, read } = await workspace(t)
+  const path = 'openspec/specs/spec.md'
+  await mkdir(join(root, 'openspec/specs'), { recursive: true })
+  await writeFile(join(root, path), 'ok')
+  const fs = await import('node:fs/promises')
+  const { syncBuiltinESMExports } = await import('node:module')
+  let code = 'EIO'
+  const mock = t.mock.method(fs.default, 'open', async () => {
+    throw Object.assign(new Error('private'), { code })
+  })
+  syncBuiltinESMExports()
+  try {
+    assert.equal(await read(path), 'temporary')
+    code = 'EACCES'
+    assert.equal(await read(path), 'unavailable')
+  } finally {
+    mock.mock.restore()
+    syncBuiltinESMExports()
+  }
+  assert.equal(typeof await read(path), 'object')
 })

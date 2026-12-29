@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { createFakePluginHost, makeThreadResponse } from '@get-bb/plugin-sdk/testing'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
+import entry from '../src/host.ts'
 import plugin from '../src/server.ts'
 
 const scope = { threadId: 'thread', environmentId: 'worktree' }
 
-function setup(t: TestContext, onProbe = () => {}) {
+function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocument?: (signal: AbortSignal) => Promise<unknown>) {
+  const host = experimental_createHostEntryHarness(entry)
+  t.after(() => host.experimental_dispose())
   const thread = makeThreadResponse({ id: scope.threadId, environmentId: scope.environmentId })
   const environment = {
     id: scope.environmentId, projectId: thread.projectId, path: '/linked', hostId: 'remote',
@@ -25,9 +32,15 @@ function setup(t: TestContext, onProbe = () => {}) {
       threads: { get: async () => thread },
       environments: { get: async () => ({ ...environment, additionalPaths: [...environment.additionalPaths] }) },
     },
-    experimental_callHostRpc({ hostId, method, input }) {
+    experimental_callHostRpc({ hostId, method, input, signal }) {
       calls.push({ hostId, method, input })
       onProbe()
+      if (method === 'catalog' && realCatalog) {
+        return host.experimental_call('catalog', input as { root: string, paths?: string[] })
+      }
+      if (method === 'watch') return true
+      if (method === 'unwatch') return null
+      if (method === 'document' && onDocument) return onDocument(signal!)
       if (method === 'document') return { source: 'body', revision: 'a'.repeat(64) }
       return method === 'catalog' ? { documents: [], partial: false } : 'empty'
     },
@@ -178,4 +191,150 @@ test('read only the catalog scope and discard results on workspace changes', asy
   assert.equal(await read(), 'unavailable')
   assert.equal(await read(), 'unavailable')
   assert.equal(calls.length, 3)
+})
+
+const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('watch only verified reads and invalidate on authenticated events until the last release', async t => {
+  const { calls, harness } = setup(t)
+  const { behavior, inspection } = harness
+  const watch = (input = scope) => behavior.experimental_watchRpc('activation', { input })
+  watch({ ...scope, threadId: 'other' })()
+  const stop = watch()
+  const last = watch()
+  await settle()
+  const { input: { id } } = calls[0] as { input: { id: string } }
+  assert.deepEqual(calls, [{ method: 'watch', input: { root: '/linked', id }, hostId: 'remote' }])
+  const events = inspection.experimental_rpcInvalidations
+  assert.equal(events.length, 1)
+  stop()
+  const payload = { id, kind: 'changed', paths: ['openspec/config.yml'] }
+  await behavior.experimental_emitHostSignal('other', 'files', payload)
+  assert.equal(events.length, 1)
+  await behavior.experimental_emitHostSignal('remote', 'files', payload)
+  assert.deepEqual(events, [events[0], events[0]])
+  last()
+  await settle()
+  assert.deepEqual(calls.at(-1), { method: 'unwatch', input: { id }, hostId: 'remote' })
+  await behavior.experimental_emitHostSignal('remote', 'files', payload)
+  assert.equal(events.length, 2)
+})
+
+test('worker exit invalidates its reads and reconnects without accepting old signals', async t => {
+  const { calls, harness } = setup(t)
+  const { behavior, inspection } = harness
+  const stop = behavior.experimental_watchRpc('activation', { input: scope })
+  await settle()
+  const { input: { id } } = calls[0] as { input: { id: string } }
+  await behavior.experimental_emitHostWorkerExit('remote')
+  await settle()
+  assert.equal(inspection.experimental_rpcInvalidations.length, 2)
+  assert.equal((calls.at(-1) as { method: string }).method, 'watch')
+  assert.notDeepEqual(calls.at(-1), calls[0])
+  await behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'watch-error' })
+  assert.equal(inspection.experimental_rpcInvalidations.length, 2)
+  stop()
+})
+
+test('apply one catalog patch per burst, reconcile moves and rescan lost updates', async t => {
+  const { environment, catalog, calls, harness } = setup(t, undefined, true)
+  const root = await mkdtemp(join(tmpdir(), 'patch-'))
+  t.after(() => rm(root, { force: true, recursive: true }))
+  Object.assign(environment, { path: root })
+  const folder = 'openspec/changes/edit'
+  const path = folder + '/tasks.md'
+  const other = 'openspec/specs/keep/spec.md'
+  await mkdir(join(root, folder), { recursive: true })
+  await mkdir(join(root, 'openspec/specs/keep'), { recursive: true })
+  await writeFile(join(root, other), '')
+  const { behavior, inspection } = harness
+  const stop = behavior.experimental_watchRpc('catalog', { input: scope })
+  await settle()
+  const { input: { id } } = calls[0] as { input: { id: string } }
+  const signal = (paths: string[]) => behavior.experimental_emitHostSignal('remote', 'files',
+    { id, kind: 'changed', paths })
+  const read = async () => (await catalog() as { documents: import('../src/catalog.ts').DocumentMetadata[] }).documents
+  const keep = (await read())[0]
+  await writeFile(join(root, path), '- [ ] new')
+  await signal([path, path])
+  assert.deepEqual((await read()).map(file => file.path).sort(), [path, other])
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [path] } })
+  await writeFile(join(root, 'temp'), '- [x] done')
+  await rename(join(root, 'temp'), join(root, path))
+  await signal([path])
+  assert.equal((await read()).find(file => file.path === path)?.progress?.done, 1)
+  const moved = 'openspec/changes/moved'
+  await rename(join(root, folder), join(root, moved))
+  await signal([folder, moved, moved + '/tasks.md'])
+  const files = await read()
+  assert.deepEqual(files, [keep, { ...files[1], path: moved + '/tasks.md' }])
+  await rm(join(root, moved), { recursive: true })
+  await signal([moved])
+  assert.deepEqual(await read(), [keep])
+  await rm(join(root, other))
+  await behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'rescan-required' })
+  assert.deepEqual(await read(), [])
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root } })
+  assert.equal(inspection.experimental_rpcInvalidations.length, 6)
+  stop()
+})
+
+test('cancel superseded document reads on matching events and unwatch only', async t => {
+  let pending!: AbortSignal
+  let finish!: () => void
+  const { calls, catalog, harness } = setup(t, undefined, false, signal => {
+    pending = signal
+    return new Promise(resolve => {
+      finish = () => resolve({ source: 'obsolete', revision: 'a'.repeat(64) })
+    })
+  })
+  const { behavior, inspection } = harness
+  const { scopeId } = await catalog() as { scopeId: string }
+  const input = { ...scope, scopeId, path: 'openspec/specs/name/spec.md' }
+  const stop = behavior.experimental_watchRpc('document', { input })
+  await settle()
+  const { input: { id } } = calls[1] as { input: { id: string } }
+  const changed = (path: string) => behavior.experimental_emitHostSignal('remote', 'files',
+    { id, kind: 'changed', paths: [path] })
+  for (const cancel of [() => changed(input.path), () => changed('openspec/specs/name'), stop]) {
+    const read = behavior.callRpc('document', input)
+    await settle()
+    await changed('openspec/specs/name2/spec.md')
+    assert.equal(pending.aborted, false)
+    await cancel()
+    assert.equal(pending.aborted, true)
+    finish()
+    assert.equal(await read, 'unavailable')
+  }
+  assert.equal(inspection.experimental_rpcInvalidations.length, 3)
+})
+
+test('stop automatic reconnects after consecutive worker crashes without new events', async t => {
+  const { calls, harness } = setup(t)
+  const { behavior, inspection } = harness
+  const stop = behavior.experimental_watchRpc('activation', { input: scope })
+  await settle()
+  for (let i = 0; i < 3; i++) {
+    await behavior.experimental_emitHostWorkerExit('remote')
+    await settle()
+  }
+  assert.equal(calls.length, 2)
+  assert.equal(inspection.experimental_rpcInvalidations.length, 3)
+  stop()
+  assert.equal(calls.length, 2)
+})
+
+test('retire a watched workspace when BB archives the thread before the view unmounts', async t => {
+  const { calls, thread, harness } = setup(t)
+  const { behavior, inspection } = harness
+  const stop = behavior.experimental_watchRpc('activation', { input: scope })
+  await settle()
+  const { input: { id } } = calls[0] as { input: { id: string } }
+  await behavior.emitThreadEvent('thread.archived', { thread })
+  await settle()
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'unwatch', input: { id } })
+  await behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'watch-error' })
+  assert.equal(inspection.experimental_rpcInvalidations.length, 2)
+  stop()
+  assert.equal(calls.length, 2)
 })

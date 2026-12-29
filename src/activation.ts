@@ -18,16 +18,29 @@ const unavailable = z.literal('unavailable')
 export const catalog = z.union([unavailable, inventory])
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
 const scopeId = digest
-export const documentResult = z.union([unavailable, z.strictObject({ source: z.string(), revision: digest })])
+export const documentResult = z.union([unavailable, z.enum(['missing', 'temporary']), z.strictObject({ source: z.string(), revision: digest })])
 
 const input = z.strictObject({ threadId: z.string().min(1), environmentId: z.string().min(1) })
 
 export const documentParams = z.strictObject({ scopeId, path: documentPath })
 
+export type Scope = z.infer<typeof input>
+
+export type DocumentInput = Scope & z.infer<typeof documentParams>
+
+export function readTag(method: string, scope: Scope | DocumentInput) {
+  const identity = 'path' in scope ? [scope.scopeId, scope.path] : []
+  return JSON.stringify([method, scope.threadId, scope.environmentId, ...identity])
+}
+
 export const queries = {
-  document: { input: input.extend(documentParams.shape), output: documentResult },
-  activation: { input, output: activation },
+  document: {
+    input: input.extend(documentParams.shape), output: documentResult,
+    tags: (scope: DocumentInput) => [readTag('document', scope)],
+  },
+  activation: { input, output: activation, tags: (scope: Scope) => [readTag('activation', scope)] },
   catalog: {
+    tags: (scope: Scope) => [readTag('catalog', scope)],
     input,
     output: z.union([unavailable, inventory.extend({ scopeId, navigation, storageError: z.boolean() })]),
   },

@@ -31,8 +31,9 @@ export async function readDocument(workspace: string, path: string, signal: Abor
   const file = join(parent, name)
   const before = await lstat(file, { bigint: true })
   if (!before.isFile() || await realpath(file) !== file) return 'unavailable'
-  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  let handle
   try {
+    handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     if (!unchanged(before, await handle.stat({ bigint: true }))) return 'unavailable'
     const bytes = await handle.readFile({ signal })
     if (!unchanged(before, await handle.stat({ bigint: true })) ||
@@ -45,7 +46,13 @@ export async function readDocument(workspace: string, path: string, signal: Abor
       source: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
       revision: createHash('sha256').update(bytes).digest('hex'),
     }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code && ['EIO', 'EBUSY', 'EAGAIN', 'ESTALE', 'EMFILE', 'ENFILE', 'ETIMEDOUT'].includes(code)) {
+      return 'temporary'
+    }
+    throw error
   } finally {
-    await handle.close()
+    await handle?.close()
   }
 }

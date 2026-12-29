@@ -1,0 +1,23 @@
+# Tasks
+
+## 1. Workspace monitoring
+
+- [x] 1.1 Exercise filtered native batches and disposal in the host harness.
+- [x] 1.2 Verify watched read invalidation, teardown, worker loss and isolation with the server harness.
+- [x] 1.3 Replace eligibility polling and verify initialization, removal and manual refresh in the app harness. Document lifecycle.
+
+## 2. Catalog
+
+- [x] 2.1 Test confined incremental discovery and progress for changed files and directory replacements.
+- [x] 2.2 Verify scoped cache updates and rescan recovery through watched catalog RPCs.
+- [x] 2.3 Remove catalog polling, document reconciliation and verify idle and manual refresh behavior in the panel.
+
+## 3. Viewer
+
+- [x] 3.1 Test host outcomes for missing, unsafe and temporarily unreadable files.
+- [x] 3.2 Verify targeted invalidation and cancellation on supersession and unwatch.
+- [x] 3.3 Replace document polling and verify reading position, stale feedback, deletion and retry. Document viewer limits.
+
+## 4. Integration
+
+- [x] 4.1 Review scenario evidence and run strict validation and full plugin checks.

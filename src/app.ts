@@ -1,5 +1,6 @@
+import { refreshButton, useVerified } from './refresh.ts'
 import { closeDocument, DocumentTab, documentTab, openDocument } from './document-tab.ts'
-import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { createElement, Fragment, useMemo, useRef, useState } from 'react'
 import {
   definePluginApp, experimental_useAppPanel, experimental_useRpcQuery, experimental_useTabVisible,
   useRpc, type ExperimentalThreadTabProps,
@@ -19,29 +20,6 @@ interface Scope {
   environmentId: string
 }
 
-function useVerified(input: Scope, refetch: () => Promise<void>, enabled = true) {
-  // Even a fresh BB cache entry can predate a worktree switch.
-  const [verified, setVerified] = useState<typeof input>()
-  useEffect(() => {
-    if (!enabled) return
-    let current = true
-    void refetch().then(() => {
-      if (current) setVerified(input)
-    })
-    return () => { current = false }
-  }, [input, enabled, refetch])
-
-  return verified === input
-}
-
-function useRefresh(input: Scope, idle: boolean, refetch: () => Promise<void>) {
-  useEffect(() => {
-    if (!idle) return
-    const timer = setInterval(() => { void refetch() }, 5000)
-    return () => clearInterval(timer)
-  }, [input, idle, refetch])
-}
-
 function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
   const environmentId = environment?.id ?? ''
   const enabled = !!threadId && !!environmentId
@@ -52,7 +30,7 @@ function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
 
   const ready = useVerified(input, refetch, enabled)
   const status = !enabled || error ? 'unavailable' : ready ? data : undefined
-  return { status, input, enabled, refetch, fetching: isFetching }
+  return { status, input, refetch, fetching: isFetching }
 }
 
 function notice(message: string) {
@@ -98,18 +76,26 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError }:
   )
 }
 
-function Inventory({ input }: { input: Scope }) {
+function heading(refresh: () => Promise<void>, busy: boolean) {
+  return createElement('div', { className: 'flex items-center gap-1' },
+    createElement('h2', { className: 'font-medium' }, text.settings.views.all),
+    refreshButton(refresh, busy))
+}
+
+function Inventory({ input, probe }: { input: Scope, probe: () => Promise<void> }) {
   const visible = experimental_useTabVisible()
   const { data, error, refetch, isFetching } = experimental_useRpcQuery({
     contract: queries, method: 'catalog', input, enabled: visible,
   })
   const ready = useVerified(input, refetch, visible)
-  useRefresh(input, visible && !isFetching, refetch)
-  if (!ready) return notice(text.catalog.loading)
-  if (error || !data || data === 'unavailable') return notice(labels.unavailable)
-  if (!data.documents.length && !data.partial) return notice(text.catalog.empty)
-  return createElement(Fragment, null,
+  const title = heading(async () => { await Promise.all([probe(), refetch()]) }, isFetching)
+  if (!ready) return createElement(Fragment, null, title, notice(text.catalog.loading))
+  if (error || !data || data === 'unavailable') {
+    return createElement(Fragment, null, title, notice(labels.unavailable))
+  }
+  return createElement(Fragment, null, title,
     data.partial && notice(text.catalog.partial),
+    !data.partial && !data.documents.length && notice(text.catalog.empty),
     data.documents.length > 0 && createElement(CatalogBrowser, {
       key: data.scopeId, input, ...data,
     }),
@@ -123,17 +109,18 @@ export default definePluginApp(app => {
     title: labels.title,
     layout: 'padded',
     useVisible(props: ExperimentalThreadTabProps) {
-      const { status, enabled, refetch, fetching, input } = useActivation(props)
-      useRefresh(input, enabled && !fetching, refetch)
+      const { status } = useActivation(props)
       return status === 'empty' || status === 'detected'
     },
     component: function OpenSpecPanel(props: ExperimentalThreadTabProps) {
-      const { status, input } = useActivation(props)
-      if (status !== 'empty' && status !== 'detected') return notice(labels[status ?? 'loading'])
+      const { status, input, refetch, fetching } = useActivation(props)
+      if (status !== 'empty' && status !== 'detected') {
+        return createElement(Fragment, null, notice(labels[status ?? 'loading']),
+          status && refreshButton(refetch, fetching))
+      }
       return createElement('section', { className: 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-1 text-sm' },
-        createElement('h2', { className: 'font-medium' }, text.settings.views.all),
-        status === 'empty' ? notice(text.catalog.empty) :
-          createElement(Inventory, { key: JSON.stringify(input), input }),
+        status === 'empty' ? createElement(Fragment, null, heading(refetch, fetching), notice(text.catalog.empty)) :
+          createElement(Inventory, { key: JSON.stringify(input), input, probe: refetch }),
       )
     },
   })

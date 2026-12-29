@@ -2,11 +2,12 @@ import { readDocument } from './read-document.ts'
 import { classify } from './catalog.ts'
 import { taskProgress } from './task-progress.ts'
 import { discover } from './discovery.ts'
-import { experimental_defineHostEntry } from '@get-bb/plugin-sdk'
+import { relevant } from './monitoring.ts'
+import { experimental_defineHostEntry, type ExperimentalHostWatchSubscription } from '@get-bb/plugin-sdk'
 import { metadata, sameDirectory } from './host-metadata.ts'
 import { lstat, opendir } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
-import { hostContract } from './host-contract.ts'
+import { isAbsolute, join, relative, sep } from 'node:path'
+import { hostContract, hostSignals } from './host-contract.ts'
 
 async function isEmpty(path: string) {
   try {
@@ -44,7 +45,7 @@ async function inspectMarkers(path: string) {
 async function readCounts(root: string, path: string, signal: AbortSignal) {
   try {
     const snapshot = await readDocument(root, path, signal)
-    if (snapshot === 'unavailable') return
+    if (typeof snapshot === 'string') return
     signal.throwIfAborted()
     return taskProgress(snapshot.source.replace(/\r\n?/g, '\n'))?.overall
   } catch {
@@ -53,19 +54,70 @@ async function readCounts(root: string, path: string, signal: AbortSignal) {
   }
 }
 
+const watches = new Map<string, ExperimentalHostWatchSubscription>()
+
+async function release(id: string) {
+  const watch = watches.get(id)
+  watches.delete(id)
+  await watch?.dispose()
+  return null
+}
+
 export default experimental_defineHostEntry({
+  experimental_signals: hostSignals,
+  async dispose() {
+    await Promise.allSettled([...watches.keys()].map(release))
+  },
   contract: hostContract,
   handlers: {
+    unwatch: ({ id }) => release(id),
+    async watch({ root, id }, context) {
+      try {
+        if (!isAbsolute(root) || !(await lstat(root)).isDirectory()) return false
+        const subscription = await context.experimental_watch({
+          rootPath: root,
+          ignoredPaths: ['!(openspec)', '!(openspec)/**', 'openspec/changes/archive'],
+          debounceMs: 100, maxWaitMs: 500,
+        }, async event => {
+          if (!watches.has(id) || context.lifecycle.signal.aborted) return
+          if (event.kind !== 'changed') {
+            return context.experimental_emitSignal('files', { id, kind: event.kind })
+          }
+          const paths = new Set<string>()
+          for (const change of event.changes) {
+            const path = (isAbsolute(change.path) ? relative(root, change.path) : change.path)
+              .split(sep).join('/')
+            if (relevant(path)) paths.add(path)
+          }
+          if (!paths.size) return
+          const batch = { id, kind: 'changed' as const, paths: [...paths] }
+          await context.experimental_emitSignal('files', Buffer.byteLength(JSON.stringify(batch)) > 60_000
+            ? { id, kind: 'rescan-required' } : batch)
+        })
+        if (context.signal.aborted || context.lifecycle.signal.aborted) {
+          await subscription.dispose()
+          return false
+        }
+        watches.set(id, subscription)
+        return true
+      } catch {
+        return false
+      }
+    },
     async document({ root, path }, { signal }) {
       try {
         return await readDocument(root, path, signal)
-      } catch {
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (code === 'ENOENT' && isAbsolute(root) && (await lstat(root).catch(() => null))?.isDirectory()) {
+          return 'missing'
+        }
         return 'unavailable'
       }
     },
-    async catalog({ root }, { signal }) {
+    async catalog({ root, paths }, { signal }) {
       try {
-        const result = await discover(root, signal)
+        const result = await discover(root, signal, undefined, paths)
         if (result === 'unavailable') return result
         for (const file of result.documents) {
           if (classify(file.path)?.kind !== 'tasks') continue

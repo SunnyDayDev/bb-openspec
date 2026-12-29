@@ -230,12 +230,14 @@ function render(source: string, prefix: string, tasks: boolean) {
 
 type Snapshot = {
   source: string, revision: string, tasks?: boolean, path?: string
+  refresh?: ReactNode
+  stale?: boolean
   bookmark?: Bookmark
   takeFragment?: () => string | undefined
   openDocument?: (path: string, fragment: string) => boolean
 }
 
-function Passage({ source, revision, tasks = false, path, openDocument, takeFragment, bookmark }: Snapshot) {
+function Passage({ source, revision, tasks = false, path, openDocument, takeFragment, bookmark, refresh, stale }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
   const prefix = useId()
@@ -297,7 +299,9 @@ function Passage({ source, revision, tasks = false, path, openDocument, takeFrag
         '  '.repeat(level - 1) + labels.section(i + 1, label)))),
       h('button', { type: 'button', onClick: () => foldAll(false) }, labels.collapse),
       h('button', { type: 'button', onClick: () => foldAll(true) }, labels.expand)),
-    h('div', { className: 'text-xs' }, find.controls),
+    h('div', { className: 'flex items-center gap-1 text-xs' },
+      h('div', { className: 'min-w-0 flex-1' }, find.controls), refresh),
+    stale && h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, labels.stale),
     error && h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, error),
     h('article', {
       ref, tabIndex: 0, className: 'min-h-0 min-w-0 flex-1 overflow-auto select-text break-words text-sm leading-relaxed',

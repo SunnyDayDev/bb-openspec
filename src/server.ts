@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto'
 import { restoreNavigation } from './navigation.ts'
 import { stateKey } from './state-key.ts'
 import type { BbPluginApi } from '@get-bb/plugin-sdk'
+import { monitorReads } from './watch-reads.ts'
 import { queries } from './activation.ts'
-import { hostContract } from './host-contract.ts'
+import { hostContract, hostSignals } from './host-contract.ts'
 
 async function resolveWorkspace(bb: BbPluginApi, threadId: string, environmentId: string, signal: AbortSignal) {
   const thread = await bb.sdk.threads.get({ threadId, signal })
@@ -24,7 +25,7 @@ function navigationKey(input: { threadId: string, environmentId: string }, root:
 }
 
 export default function plugin(bb: BbPluginApi): void {
-  const host = bb.hosts.experimental_client({ contract: hostContract })
+  const host = bb.hosts.experimental_client({ contract: hostContract, experimental_signals: hostSignals })
   const writes = new Map<string, Promise<'saved' | 'unavailable'>>()
 
   async function scoped<T>(
@@ -39,7 +40,7 @@ export default function plugin(bb: BbPluginApi): void {
       const { root, hostId, projectId } = workspace
       const result = await operation(root, hostId)
       const current = await resolve()
-      return current?.root === root && current.hostId === hostId && current.projectId === projectId
+      return !signal.aborted && current?.root === root && current.hostId === hostId && current.projectId === projectId
         ? result : 'unavailable'
     } catch {
       return 'unavailable'
@@ -50,7 +51,8 @@ export default function plugin(bb: BbPluginApi): void {
     activation(input, { experimental_signal: signal }) {
       return scoped(input, signal, (root, hostId) => host.call('probe', { root }, { hostId, signal }))
     },
-    document(input, { experimental_signal: signal }) {
+    document(input, { experimental_signal }) {
+      const signal = monitors.document(input, experimental_signal)
       return scoped(input, signal, async (root, hostId) => {
         if (navigationKey(input, root, hostId) !== input.scopeId) return 'unavailable' as const
         return host.call('document', { root, path: input.path }, { hostId, signal })
@@ -58,9 +60,10 @@ export default function plugin(bb: BbPluginApi): void {
     },
     catalog(input, { experimental_signal: signal }) {
       return scoped(input, signal, async (root, hostId) => {
-        const result = await host.call('catalog', { root }, { hostId, signal })
-        if (result === 'unavailable') return result
         const scopeId = navigationKey(input, root, hostId)
+        const scan = (paths?: string[]) => host.call('catalog', paths ? { root, paths } : { root }, { hostId, signal })
+        const result = await (monitors.catalog(input)?.read(scopeId, scan) ?? scan())
+        if (result === 'unavailable') return result
         await writes.get(scopeId)
         try {
           const navigation = restoreNavigation(await bb.storage.kv.get(scopeId))
@@ -91,4 +94,5 @@ export default function plugin(bb: BbPluginApi): void {
       }
     },
   })
+  const monitors = monitorReads(bb, host, resolveWorkspace, navigationKey)
 }

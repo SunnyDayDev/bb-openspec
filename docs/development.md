@@ -23,6 +23,22 @@ The root [manifest](../package.json) pins the stable SDK 0.6.343 and the matchin
 - `npm test` runs the Node test runner on [plugin tests](../test/) and the CI selector. The SDK fake host exercises server load, install, reload and disposal. The host harness probes temporary directories. The app harness validates frontend registrations and exercises the tab with React and jsdom. No harness exercises a live BB window.
 - `npm run build` invokes `bb plugin build`. The first run downloads the build toolchain. Set `BB_DATA_DIR` to an isolated cache directory if needed. Inspect `dist/server.meta.json`, `dist/host.meta.json` and `dist/app.meta.json` for the plugin ID, version and SDK. Generated files stay out of Git.
 
+### Bounded test runs
+
+The default test runner allows two concurrent files, a 20 second test timeout and a 768 MiB V8 old space limit per process. Compare DOM nodes with boolean assertions such as `assert.ok(actual === expected)`. Formatting two React trees for a failed equality assertion can exhaust memory.
+
+Run a focused check with one worker and an external deadline (use `gtimeout` on systems with GNU coreutils under that name).
+
+```sh
+ulimit -c 0
+export OPENSPEC_TELEMETRY=0 GOMAXPROCS=2
+NODE_OPTIONS=--max-old-space-size=768 timeout -k 2 30 node --test --test-concurrency=1 --test-timeout=20000 --test-name-pattern='refresh progress only' test/tab.test.ts
+```
+
+Keep the test heap limit scoped to the test command. TypeScript can require more memory when checking the SDK declarations.
+
+### Packaging
+
 BB supplies the SDK at runtime. Keep unshimmed runtime imports in dependencies so a Git install can build with development dependencies, optional packages and lifecycle scripts omitted. The development CLI pulls in its own npm tree with audit findings. Check `npm audit` and `npm audit --omit=dev` separately on upgrades and verify the CLI still matches the SDK.
 
 ## Local Beads

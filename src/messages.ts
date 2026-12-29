@@ -6,6 +6,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
   const counts = ({ done, total }: TaskCounts) => `${number.format(done)}/${number.format(total)}`
   const percent = ({ done, total }: TaskCounts) => `${number.format(Math.round(done * 100 / total))}%`
   return {
+    refresh: 'Refresh',
     progress: {
       overall: 'Overall task progress',
       group: 'Group task progress',
@@ -52,6 +53,8 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
         `line ${number.format(end.line)}, column ${number.format(end.column)}`,
       loading: 'Loading document…',
       unavailable: 'Document unavailable.',
+      missing: 'Document no longer exists.',
+      stale: 'Refresh failed. Showing the last verified version.',
       launcher: 'Open OpenSpec document',
       declined: 'Could not open this document.',
       title: (title: string, context: string, group?: string) =>
