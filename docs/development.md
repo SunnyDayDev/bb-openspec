@@ -48,6 +48,8 @@ NODE_OPTIONS=--max-old-space-size=768 timeout -k 2 30 node --test --test-concurr
 
 Keep the test heap limit scoped to the test command. TypeScript can require more memory when checking the SDK declarations.
 
+See [local performance and resource checks](local-budgets.md) for the opt-in 500-document measurement, observed timings and live verification boundaries.
+
 ### Packaging
 
 BB supplies the SDK at runtime. Keep unshimmed runtime imports in dependencies so a Git install can build with development dependencies, optional packages and lifecycle scripts omitted. The development CLI pulls in its own npm tree with audit findings. Check `npm audit` and `npm audit --omit=dev` separately on upgrades and verify the CLI still matches the SDK.
