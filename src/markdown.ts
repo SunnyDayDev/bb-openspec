@@ -31,6 +31,21 @@ function render(source: string) {
     return result
   }
 
+  function tableRow(node: SyntaxNode) {
+    // Lezer omits empty cells but retains adjacent delimiter nodes.
+    const cells: ReactNode[] = []
+    const tag = node.name === 'TableHeader' ? 'th' : 'td'
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      const empty = child.name === 'TableDelimiter' && child.prevSibling?.name === 'TableDelimiter'
+      if (empty || child.name === 'TableCell') {
+        cells.push(h(tag, {
+          key: child.from, className: 'border border-border px-2 py-1 text-start',
+        }, empty ? null : inline(child)))
+      }
+    }
+    return h('tr', { key: node.from }, cells)
+  }
+
   function element(node: SyntaxNode): ReactNode {
     const { from, to, name } = node
     const key = from
@@ -79,17 +94,13 @@ function render(source: string) {
           h('thead', null, element(node.firstChild!)),
           h('tbody', null, node.getChildren('TableRow').map(element))))
       case 'TableHeader':
-      case 'TableRow': return h('tr', { key }, blocks(node))
-      case 'TableCell': return h(node.parent?.name === 'TableHeader' ? 'th' : 'td', {
-        key, className: 'border border-border px-2 py-1 text-start',
-      }, inline(node))
+      case 'TableRow': return tableRow(node)
       case 'HorizontalRule': return h('hr', { key })
       case 'HardBreak': return h('br', { key })
       case 'ListMark':
       case 'QuoteMark':
       case 'CodeInfo':
       case 'CodeMark':
-      case 'TableDelimiter':
       case 'EmphasisMark':
       case 'StrikethroughMark': return null
       default: return text(from, to)

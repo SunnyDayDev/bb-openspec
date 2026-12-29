@@ -123,3 +123,14 @@ test('show live coordinates for a backward selection and clear on revision chang
   view.rerender(createElement(Markdown, { source: 'other', revision: 'v2' }))
   assert.equal(view.queryByRole('status'), null)
 })
+
+test('empty table cells keep each value under its original heading', () => {
+  const source = '| A | B | C |\n|---|---|---|\n| | **two** | |\n| one || three |'
+  const article = show(source).getByRole('article')
+  const rows = Array.from(article.querySelectorAll('tbody tr'))
+  assert.deepEqual(rows.map(row => Array.from(row.children, cell => cell.textContent)),
+    [['', 'two', ''], ['one', '', 'three']])
+  const selected = select(article, source, rows[1], 0, rows[1], 3)
+  assert.equal(selected?.quote, 'one\t\tthree')
+  assert.equal(selected?.end.column, 15)
+})

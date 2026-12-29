@@ -50,6 +50,7 @@ function* selectedText(range: Range) {
 
 export function locateSelection(article: HTMLElement, range: Range, map: ReturnType<typeof sourceMap>) {
   if (range.collapsed || !article.contains(range.commonAncestorContainer)) return
+  let previousCell: HTMLTableCellElement | null = null
   let first: Node | undefined
   let start = 0
   let end = 0
@@ -63,11 +64,15 @@ export function locateSelection(article: HTMLElement, range: Range, map: ReturnT
     if (!Number.isSafeInteger(offset) || offset < end || node.parentElement?.childNodes.length !== 1 ||
         !map.text.startsWith(value, offset)) return
     const from = offset + left
+    const cell = node.parentElement.closest<HTMLTableCellElement>('th,td')
     if (!first) {
       first = node
       start = from
     } else if (map.text.slice(end, from).includes('\n')) quote += '\n'
-    else if (node.parentElement?.closest('th,td') && map.text.slice(end, from).includes('|')) quote += '\t'
+    else if (cell && previousCell && cell !== previousCell) {
+      quote += '\t'.repeat(cell.cellIndex - previousCell.cellIndex)
+    }
+    previousCell = cell
     quote += value.slice(left, right)
     end = offset + right
   }
