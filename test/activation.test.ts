@@ -338,3 +338,65 @@ test('retire a watched workspace when BB archives the thread before the view unm
   stop()
   assert.equal(calls.length, 2)
 })
+
+test('session updates verify one file and belong only to the resolved thread workspace', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'session-'))
+  t.after(() => rm(root, { force: true, recursive: true }))
+  const path = 'openspec/changes/edit/design.md'
+  await mkdir(join(root, 'openspec/changes/edit'), { recursive: true })
+  await writeFile(join(root, path), 'original')
+  const { harness, environment, catalog, calls, thread } = setup(t, undefined, true)
+  Object.assign(environment, { path: root })
+  const { scopeId } = await catalog() as { scopeId: string }
+  const input = { ...scope, scopeId }
+  const read = (context = input) => harness.behavior.callRpc('session', context)
+  const update = (action: string) => harness.behavior.callRpc('updateSession', { ...input, path, action })
+  const empty = { members: [], touched: [] }
+  assert.deepEqual(await read(), empty)
+  assert.equal(await update('attach'), 'saved')
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [path] } })
+  assert.equal(harness.inspection.experimental_rpcInvalidations.length, 1)
+  for (const change of [{ hostId: 'other' }, { path: join(root, '.') + '/' }, { id: 'other' }, { threadId: 'other' }]) {
+    const saved = { ...environment }
+    const context = { threadId: change.threadId ?? scope.threadId, environmentId: change.id ?? scope.environmentId }
+    Object.assign(thread, { id: context.threadId, environmentId: context.environmentId })
+    if (!change.threadId) Object.assign(environment, change)
+    const fresh = await catalog(context) as { scopeId: string }
+    assert.ok(fresh.scopeId && fresh.scopeId !== scopeId)
+    assert.deepEqual(await read({ ...context, scopeId: fresh.scopeId }), empty)
+    assert.equal(await read(), 'unavailable')
+    assert.equal(await update('detach'), 'unavailable')
+    Object.assign(environment, saved)
+    Object.assign(thread, { id: scope.threadId, environmentId: scope.environmentId })
+  }
+  assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [] })
+  const before = calls.length
+  assert.equal(await update('detach'), 'saved')
+  assert.equal(calls.length, before)
+  assert.deepEqual(await read(), empty)
+})
+
+test('reject forged touches, absent documents and a workspace move during attachment', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'session-'))
+  t.after(() => rm(root, { force: true, recursive: true }))
+  const path = 'openspec/specs/cart/spec.md'
+  await mkdir(join(root, 'openspec/specs/cart'), { recursive: true })
+  let move = false
+  const { harness, environment, catalog } = setup(t, () => {
+    if (move) Object.assign(environment, { path: '/other' })
+  }, true)
+  Object.assign(environment, { path: root })
+  const { scopeId } = await catalog() as { scopeId: string }
+  const input = { ...scope, scopeId }
+  const attach = (extra = {}) => harness.behavior.callRpc('updateSession', { ...input, path, action: 'attach', ...extra })
+  for (const invalid of [{ path: '../spec.md' }, { action: 'touch' }, { root }, { touched: [path] }]) {
+    await assert.rejects(attach(invalid), { code: 'invalid_input' })
+  }
+  assert.equal(await attach(), 'unavailable')
+  await writeFile(join(root, path), 'original')
+  move = true
+  assert.equal(await attach(), 'unavailable')
+  Object.assign(environment, { path: root })
+  assert.deepEqual(await harness.behavior.callRpc('session', input), { members: [], touched: [] })
+  assert.equal(harness.inspection.experimental_rpcInvalidations.length, 0)
+})

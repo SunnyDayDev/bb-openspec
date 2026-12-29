@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { restoreNavigation } from './navigation.ts'
+import { Membership } from './session.ts'
 import { stateKey } from './state-key.ts'
 import type { BbPluginApi } from '@get-bb/plugin-sdk'
 import { monitorReads } from './watch-reads.ts'
@@ -26,6 +27,7 @@ function navigationKey(input: { threadId: string, environmentId: string }, root:
 
 export default function plugin(bb: BbPluginApi): void {
   const host = bb.hosts.experimental_client({ contract: hostContract, experimental_signals: hostSignals })
+  const sessions = new Map<string, Membership>()
   const writes = new Map<string, Promise<'saved' | 'unavailable'>>()
 
   async function scoped<T>(
@@ -72,6 +74,27 @@ export default function plugin(bb: BbPluginApi): void {
           return { ...result, scopeId, navigation: restoreNavigation(undefined), storageError: true }
         }
       })
+    },
+    session(input, { experimental_signal: signal }) {
+      return scoped(input, signal, async (root, hostId) => {
+        if (navigationKey(input, root, hostId) !== input.scopeId) return 'unavailable' as const
+        return (sessions.get(input.scopeId) ?? new Membership()).snapshot()
+      })
+    },
+    async updateSession(input, { experimental_signal: signal }) {
+      const { action, scopeId, path } = input
+      const verified = await scoped(input, signal, async (root, hostId) => {
+        if (navigationKey(input, root, hostId) !== scopeId) return false
+        if (action === 'detach') return true
+        const result = await host.call('catalog', { root, paths: [path] }, { hostId, signal })
+        return result !== 'unavailable' && result.documents.some(file => file.path === path)
+      })
+      if (verified !== true) return 'unavailable'
+      const session = sessions.get(scopeId) ?? new Membership()
+      session[action](path)
+      sessions.set(scopeId, session)
+      bb.rpc.experimental_invalidate(queries.session.tags(input))
+      return 'saved'
     },
     async saveNavigation(input, { experimental_signal: signal }) {
       const { scopeId } = input

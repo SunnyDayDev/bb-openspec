@@ -44,6 +44,17 @@ export const queries = {
     input,
     output: z.union([unavailable, inventory.extend({ scopeId, navigation, storageError: z.boolean() })]),
   },
+  session: {
+    input: input.extend({ scopeId }),
+    output: z.union([unavailable, z.strictObject({
+      members: z.array(z.string()), touched: z.array(documentPath),
+    })]),
+    tags: ({ scopeId }: { scopeId: string }) => ['session/' + scopeId],
+  },
+  updateSession: {
+    input: input.extend({ ...documentParams.shape, action: z.enum(['attach', 'detach']) }),
+    output: z.enum(['saved', 'unavailable']),
+  },
   saveNavigation: {
     input: input.extend({ scopeId, navigation }),
     output: z.enum(['saved', 'unavailable']),
