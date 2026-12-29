@@ -6,6 +6,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
   const counts = ({ done, total }: TaskCounts) => `${number.format(done)}/${number.format(total)}`
   const percent = ({ done, total }: TaskCounts) => `${number.format(Math.round(done * 100 / total))}%`
   return {
+    refresh: 'Refresh',
     progress: {
       overall: 'Overall task progress',
       group: 'Group task progress',

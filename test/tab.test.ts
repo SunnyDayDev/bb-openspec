@@ -87,7 +87,7 @@ test('the panel announces activation loading, unavailable and empty states', asy
   }
 })
 
-test('refresh while hidden, recover after errors and stop polling on unmount', async t => {
+test('invalidate activation, retry manually and stay idle even in unsupported projects', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] })
   const { Surface } = await registration()
   const root = await mkdtemp(join(tmpdir(), 'live-'))
@@ -103,18 +103,21 @@ test('refresh while hidden, recover after errors and stop polling on unmount', a
     } },
   })
   const refresh = async (expected: string) => {
-    await act(async () => t.mock.timers.tick(5000))
+    await slot.behavior.experimental_invalidateRpc(queries.activation.tags({ threadId: 't1', environmentId: 'e1' }))
     await slot.findByText(expected)
   }
   try {
     await slot.findByText('No OpenSpec workspace detected.')
     slot.getByText('hidden')
+    await act(async () => t.mock.timers.tick(15000))
+    assert.equal(slot.inspection.rpcCalls.length, 1)
     await mkdir(join(root, 'openspec', 'specs'), { recursive: true })
     await refresh('visible')
     offline = true
     await refresh('hidden')
     offline = false
-    await refresh('visible')
+    fireEvent.click(slot.getByRole('button', { name: 'Refresh' }))
+    await slot.findByText('visible')
     await rm(join(root, 'openspec'), { recursive: true })
     await refresh('hidden')
   } finally {

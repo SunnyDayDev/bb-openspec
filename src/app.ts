@@ -1,3 +1,4 @@
+import { refreshButton } from './refresh.ts'
 import { closeDocument, DocumentTab, documentTab, openDocument } from './document-tab.ts'
 import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -123,16 +124,18 @@ export default definePluginApp(app => {
     title: labels.title,
     layout: 'padded',
     useVisible(props: ExperimentalThreadTabProps) {
-      const { status, enabled, refetch, fetching, input } = useActivation(props)
-      useRefresh(input, enabled && !fetching, refetch)
+      const { status } = useActivation(props)
       return status === 'empty' || status === 'detected'
     },
     component: function OpenSpecPanel(props: ExperimentalThreadTabProps) {
-      const { status, input } = useActivation(props)
-      if (status !== 'empty' && status !== 'detected') return notice(labels[status ?? 'loading'])
+      const { status, input, refetch, fetching } = useActivation(props)
+      if (status !== 'empty' && status !== 'detected') {
+        return createElement(Fragment, null, notice(labels[status ?? 'loading']),
+          status && refreshButton(refetch, fetching))
+      }
       return createElement('section', { className: 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-1 text-sm' },
         createElement('h2', { className: 'font-medium' }, text.settings.views.all),
-        status === 'empty' ? notice(text.catalog.empty) :
+        status === 'empty' ? createElement(Fragment, null, refreshButton(refetch, fetching), notice(text.catalog.empty)) :
           createElement(Inventory, { key: JSON.stringify(input), input }),
       )
     },
