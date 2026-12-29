@@ -65,3 +65,33 @@ test('incomplete or reversed ranges and invalid offsets cannot claim draft text'
   const invalid = { ...pill, id: pill.id.replace('4-8', '8-4') }
   assert.equal(draftReviews({ text, mentions: [invalid], attachments: [] }, scope).length, 0)
 })
+
+test('edit legacy v1 and v2 reviews alongside a second occurrence and delete either independently', () => {
+  for (const version of ['v1', 'v2']) {
+    const fileId = 'c'.repeat(64)
+    const old = {
+      ...entry(note).pill,
+      id: [version, note.id, note.scopeId, note.revision, fileId].join('.'),
+    }
+    const original = '@OpenSpec · word {"path":"openspec/specs/a/spec.md","start":{"line":2,"column":1,"offset":4},' +
+      '"end":{"line":2,"column":5,"offset":8},"quote":"word","comment":"Earlier"}\n'
+    const second = entry({
+      ...note, id: crypto.randomUUID(), start: { ...note.start, column: 6, offset: 9 },
+      end: { ...note.end, column: 10, offset: 13 }, comment: '  😀\t · Quote: "word"\nword  ',
+    }, original.length)
+    const draft = { text: original + second.text, mentions: [old, second.pill], attachments: [] }
+    assert.deepEqual(draftReviews(draft, { ...scope, scopeId: 'd'.repeat(64) }), [])
+    const [first, other] = draftReviews(draft, scope)
+    assert.equal(first.unique, version === 'v2' ? true : undefined)
+    assert.equal(first.fileId, fileId)
+    assert.equal(first.comment, 'Earlier')
+    assert.equal(other.start.offset, 9)
+    assert.equal(rewrite(draft, other).text, original)
+    assert.equal(rewrite(draft, first).text, second.text)
+    const updated = { ...draft, ...rewrite(draft, first, { ...first, comment: 'New 🐝' }) }
+    assert.equal(updated.text, '@OpenSpec · word "openspec/specs/a/spec.md" 2:1–2:5 · Quote: "word" · Comment: "New 🐝"\n' + second.text)
+    assert.deepEqual(draftReviews(updated, scope), [{ ...first, comment: 'New 🐝' }, other])
+    const duplicate = { ...second.pill, id: marker(note).id }
+    assert.throws(() => rewrite({ ...draft, mentions: [old, duplicate] }, first))
+  }
+})

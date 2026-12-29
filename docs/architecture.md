@@ -125,7 +125,15 @@ The [composer adapter](../src/chat.ts) checks the active thread composer, enviro
 
 SDK 0.6.343 supplies only the item ID to [mention resolution](../src/review-marker.ts). A copied ID cannot prove where a message will go. The native book marker has a short quote label, opaque scope and revision digests and an annotation UUID. It resolves only to a fixed explanation. Search is empty. No server record, tool invocation or private lookup is involved.
 
-The full [review entry](../src/draft-review.ts) is plain JSON on the same line. Read it before sending. BB draft and message limits apply. Use Delete in the viewer or remove the whole line in the composer. Removing just the marker leaves plain text that will still be sent. Changing the format can also turn a review into ordinary text. The viewer projects complete matching entries onto the verified document. It updates a unique unchanged entry through a synchronous draft replacement and shifts later UTF-16 mention ranges. A conflict leaves the draft alone.
+The [review line](../src/review-line.ts) follows the marker. It shows the original path and one-based line and column range (end exclusive), optional section, full quote and any comment. Current identifies a relocated range. Outdated marks the original when no current range is known. Each text field uses double quotes and JSON string escaping, so a literal backslash, tab or newline stays distinguishable from surrounding text.
+
+```text
+@OpenSpec · Retry "openspec/specs/sync/spec.md" 8:3–8:8 · Section: "Recovery" · Quote: "Retry" · Comment: "How often?"
+```
+
+The v3 identifier adds numeric offsets for original, current and folded selections. The [draft adapter](../src/draft-review.ts) validates the marker and visible line together. Pending v1 and v2 JSON entries remain readable and editable. Editing or relocating one rewrites only that entry in the new format, including its marker metadata.
+
+Read the line before sending. BB draft and message limits apply. Use Delete in the viewer or remove the whole line in the composer. Removing just the marker leaves plain text that will still be sent. Changing the format can also turn a review into ordinary text. The viewer projects complete matching entries onto the verified document. It updates a unique unchanged entry through a synchronous draft replacement and shifts later UTF-16 mention ranges. A conflict leaves the draft alone.
 
 With review attachment enabled, an explicit review action after insertion verifies the relative path with targeted discovery and adds it to the same touched set as confirmed edits. It attaches the whole active change or canonical spec once. Removing draft content or submitting it does not detach anything. A failed attachment can be retried independently.
 

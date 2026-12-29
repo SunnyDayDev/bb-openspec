@@ -65,7 +65,7 @@ export function draftReviews(draft: ComposerDraftSnapshot, input: ReviewScope, f
     const newline = text.indexOf('\n', pill.to)
     const body = text.slice(pill.to, newline < 0 ? text.length : newline)
     const { offsets, ...identity } = info
-    const data = offsets ? payload.safeParse({ ...readLine(body, offsets), visible: offsets.visible }).data : readLegacy(body)
+    const data = offsets ? payload.safeParse({ ...readLine(body, offsets), ...offsets.visible && { visible: offsets.visible } }).data : readLegacy(body)
     if (!data || !validRange(data) || (data.current && !validRange(data.current))) continue
     const sameFile = fileId && fileId === info.fileId
     const note = { ...input, ...identity, ...data, section: data.section ?? null }
@@ -98,12 +98,12 @@ export function rewrite(draft: ComposerDraftSnapshot, original: Annotation, next
   const end = pill.to + body.length
   if (!text.startsWith(body, pill.to) || (end !== text.length && text[end] !== '\n')) throw Error()
   const to = !next && text[end] === '\n' ? end + 1 : end
-  const replacement = next ? (legacy ? legacyLine(next) : inline(next)) : ''
+  const replacement = next ? inline(next) : ''
   const delta = replacement.length - (to - from)
   return {
     text: text.slice(0, from) + replacement + text.slice(to),
     mentions: mentions.filter(m => next || m !== pill).map(m => {
-      if (m === pill && next) return legacy ? pill : { ...pill, id: markerId(next) }
+      if (m === pill && next) return { ...pill, id: markerId(next) }
       if (m.to <= pill.from) return m
       if (m.from < to) throw Error()
       return { ...m, from: m.from + delta, to: m.to + delta }
