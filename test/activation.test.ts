@@ -28,6 +28,8 @@ function setup(t: TestContext, onProbe = () => {}) {
     experimental_callHostRpc({ hostId, method, input }) {
       calls.push({ hostId, method, input })
       onProbe()
+      if (method === 'watch') return true
+      if (method === 'unwatch') return null
       if (method === 'document') return { source: 'body', revision: 'a'.repeat(64) }
       return method === 'catalog' ? { documents: [], partial: false } : 'empty'
     },
@@ -178,4 +180,47 @@ test('read only the catalog scope and discard results on workspace changes', asy
   assert.equal(await read(), 'unavailable')
   assert.equal(await read(), 'unavailable')
   assert.equal(calls.length, 3)
+})
+
+const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('watch only verified reads and invalidate on authenticated events until the last release', async t => {
+  const { calls, harness } = setup(t)
+  const { behavior, inspection } = harness
+  const watch = (input = scope) => behavior.experimental_watchRpc('activation', { input })
+  watch({ ...scope, threadId: 'other' })()
+  const stop = watch()
+  const last = watch()
+  await settle()
+  const { input: { id } } = calls[0] as { input: { id: string } }
+  assert.deepEqual(calls, [{ method: 'watch', input: { root: '/linked', id }, hostId: 'remote' }])
+  const events = inspection.experimental_rpcInvalidations
+  assert.equal(events.length, 1)
+  stop()
+  const payload = { id, kind: 'changed', paths: ['openspec/config.yml'] }
+  await behavior.experimental_emitHostSignal('other', 'files', payload)
+  assert.equal(events.length, 1)
+  await behavior.experimental_emitHostSignal('remote', 'files', payload)
+  assert.deepEqual(events, [events[0], events[0]])
+  last()
+  await settle()
+  assert.deepEqual(calls.at(-1), { method: 'unwatch', input: { id }, hostId: 'remote' })
+  await behavior.experimental_emitHostSignal('remote', 'files', payload)
+  assert.equal(events.length, 2)
+})
+
+test('worker exit invalidates its reads and reconnects without accepting old signals', async t => {
+  const { calls, harness } = setup(t)
+  const { behavior, inspection } = harness
+  const stop = behavior.experimental_watchRpc('activation', { input: scope })
+  await settle()
+  const { input: { id } } = calls[0] as { input: { id: string } }
+  await behavior.experimental_emitHostWorkerExit('remote')
+  await settle()
+  assert.equal(inspection.experimental_rpcInvalidations.length, 2)
+  assert.equal((calls.at(-1) as { method: string }).method, 'watch')
+  assert.notDeepEqual(calls.at(-1), calls[0])
+  await behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'watch-error' })
+  assert.equal(inspection.experimental_rpcInvalidations.length, 2)
+  stop()
 })

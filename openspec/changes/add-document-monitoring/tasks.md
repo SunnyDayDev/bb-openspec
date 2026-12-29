@@ -3,7 +3,7 @@
 ## 1. Workspace monitoring
 
 - [x] 1.1 Exercise filtered native batches and disposal in the host harness.
-- [ ] 1.2 Verify watched read invalidation, teardown, worker loss and isolation with the server harness.
+- [x] 1.2 Verify watched read invalidation, teardown, worker loss and isolation with the server harness.
 - [ ] 1.3 Replace eligibility polling and verify initialization, removal and manual refresh in the app harness. Document lifecycle.
 
 ## 2. Catalog

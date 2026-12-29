@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto'
 import { restoreNavigation } from './navigation.ts'
 import { stateKey } from './state-key.ts'
 import type { BbPluginApi } from '@get-bb/plugin-sdk'
+import { monitorReads } from './watch-reads.ts'
 import { queries } from './activation.ts'
-import { hostContract } from './host-contract.ts'
+import { hostContract, hostSignals } from './host-contract.ts'
 
 async function resolveWorkspace(bb: BbPluginApi, threadId: string, environmentId: string, signal: AbortSignal) {
   const thread = await bb.sdk.threads.get({ threadId, signal })
@@ -24,7 +25,7 @@ function navigationKey(input: { threadId: string, environmentId: string }, root:
 }
 
 export default function plugin(bb: BbPluginApi): void {
-  const host = bb.hosts.experimental_client({ contract: hostContract })
+  const host = bb.hosts.experimental_client({ contract: hostContract, experimental_signals: hostSignals })
   const writes = new Map<string, Promise<'saved' | 'unavailable'>>()
 
   async function scoped<T>(
@@ -91,4 +92,5 @@ export default function plugin(bb: BbPluginApi): void {
       }
     },
   })
+  monitorReads(bb, host, resolveWorkspace)
 }

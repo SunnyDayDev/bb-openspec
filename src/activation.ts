@@ -24,9 +24,15 @@ const input = z.strictObject({ threadId: z.string().min(1), environmentId: z.str
 
 export const documentParams = z.strictObject({ scopeId, path: documentPath })
 
+export type Scope = z.infer<typeof input>
+
+export function readTag(method: string, { threadId, environmentId }: Scope) {
+  return JSON.stringify([method, threadId, environmentId])
+}
+
 export const queries = {
   document: { input: input.extend(documentParams.shape), output: documentResult },
-  activation: { input, output: activation },
+  activation: { input, output: activation, tags: (scope: Scope) => [readTag('activation', scope)] },
   catalog: {
     input,
     output: z.union([unavailable, inventory.extend({ scopeId, navigation, storageError: z.boolean() })]),
