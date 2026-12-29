@@ -66,10 +66,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
       return ranges.map(range => ({ ...range, selected: note.id === active.id }))
     }))
   }, [notes, current, editing, map])
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
   const earlier = (editing ?? current)?.revision !== map.revision
-  const insert = review?.insert
   const canStart = review && !editing && !stale && selection?.quote.trim()
 
   function begin() {
@@ -103,40 +100,25 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     article.current?.focus({ preventScroll: true })
   }
 
-  async function confirm() {
-    if (!draft || busy) return
-    const note = withComment(draft.note, draft.text)
-    if (insert) {
-      if (stale || earlier) return
-      setBusy(true)
-      setFailed(false)
-      try {
-        if (!await insert(note)) return setFailed(true)
-      } catch {
-        return setFailed(true)
-      } finally {
-        setBusy(false)
-      }
-    } else if (current?.id === note.id) {
+  function keep(note: Annotation) {
+    if (current?.id === note.id) {
       setNotes(notes.map(item => item === current ? note : item))
     } else {
       setIndex(notes.length)
       setNotes([...notes, note])
     }
-    finish()
   }
 
   function finish() {
-    setFailed(false)
     setDraft(undefined)
     article.current?.focus({ preventScroll: true })
   }
 
   const target = editing ?? selection ?? current
-  const controls = (target || notes.length > 0) && h('div', {
+  const controls = target && h('div', {
     className: 'flex max-h-[50%] flex-wrap items-center gap-2 overflow-auto border-t bg-background py-1 text-xs',
   },
-  target && h('span', { role: 'status', className: 'select-none text-muted-foreground' },
+  h('span', { role: 'status', className: 'select-none text-muted-foreground' },
     viewer.location(target.start, target.end)),
   (editing || current) && earlier && h('span', { role: 'status' }, labels.earlier),
   canStart && h('button', {
@@ -146,27 +128,10 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   !editing && review && selection?.quote.trim() && h(CopyQuote, {
     key: selection.start.offset + '-' + selection.end.offset, quote: selection.quote, copy: review.copy,
   }),
-  draft && h('div', {
-    className: 'flex w-full min-w-0 flex-col gap-1',
-    onKeyDown: event => {
-      if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return
-      event.preventDefault()
-      event.stopPropagation()
-      if (!busy) finish()
-    },
-  },
-    h('blockquote', { className: 'truncate border-s-2 ps-2' }, draft.note.quote),
-    h('textarea', {
-      rows: 2, readOnly: busy, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
-      className: 'resize-y rounded border bg-background p-1 text-sm', value: draft.text,
-      onInput: (event: React.FormEvent<HTMLTextAreaElement>) => setDraft({ ...draft, text: event.currentTarget.value }),
-    }),
-    !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
-    failed && h('span', { role: 'alert' }, labels.failed),
-    h('div', null, h('button', {
-      type: 'button', className: primary, disabled: busy || (!!insert && (stale || earlier)), onClick: confirm,
-    }, insert ? labels.insert : labels.keep),
-    h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel))),
+  draft && h(Editor, {
+    draft, insert: review?.insert, blocked: !!stale || earlier,
+    change: text => setDraft({ ...draft, text }), keep, finish,
+  }),
   !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
     h('span', { role: 'status' }, labels.unsent(notes.length)),
     notes.length > 1 && h('button', {
@@ -181,4 +146,60 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, text: current.comment ?? '' }) }, labels.edit),
     h('button', { type: 'button', className: action, onClick: remove }, labels.remove)))
   return { controls, onKeyDown, marks }
+}
+
+interface EditorProps {
+  draft: NonNullable<ReviewMemory['draft']>
+  insert: Review['insert']
+  blocked: boolean
+  change: (text: string) => void
+  keep: (note: Annotation) => void
+  finish: () => void
+}
+
+function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function confirm() {
+    if (busy) return
+    const note = withComment(draft.note, draft.text)
+    if (insert) {
+      if (blocked) return
+      setBusy(true)
+      setFailed(false)
+      try {
+        if (!await insert(note)) return setFailed(true)
+      } catch {
+        return setFailed(true)
+      } finally {
+        setBusy(false)
+      }
+    } else {
+      keep(note)
+    }
+    finish()
+  }
+
+  return h('div', {
+    className: 'flex w-full min-w-0 flex-col gap-1',
+    onKeyDown: event => {
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!busy) finish()
+    },
+  },
+    h('blockquote', { className: 'truncate border-s-2 ps-2' }, draft.note.quote),
+    h('textarea', {
+      rows: 2, readOnly: busy, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
+      className: 'resize-y rounded border bg-background p-1 text-sm', value: draft.text,
+      onInput: (event: React.FormEvent<HTMLTextAreaElement>) => change(event.currentTarget.value),
+    }),
+    !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
+    failed && h('span', { role: 'alert' }, labels.failed),
+    h('div', null, h('button', {
+      type: 'button', className: primary, disabled: busy || (!!insert && blocked), onClick: confirm,
+    }, insert ? labels.insert : labels.keep),
+    h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel)))
 }
