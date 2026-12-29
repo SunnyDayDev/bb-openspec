@@ -28,6 +28,7 @@ function setup(t: TestContext, onProbe = () => {}) {
     experimental_callHostRpc({ hostId, method, input }) {
       calls.push({ hostId, method, input })
       onProbe()
+      if (method === 'document') return { source: 'body', revision: 'a'.repeat(64) }
       return method === 'catalog' ? { documents: [], partial: false } : 'empty'
     },
   })
@@ -157,4 +158,24 @@ test('rapid updates persist in request order even when the first write stalls', 
   resume()
   assert.deepEqual(await Promise.all([first, last]), ['saved', 'saved'])
   assert.deepEqual((await catalog() as { navigation: unknown }).navigation, choices)
+})
+
+test('read only the catalog scope and discard results on workspace changes', async t => {
+  let move = false
+  const { harness, environment, calls, catalog } = setup(t, () => {
+    if (move) Object.assign(environment, { path: '/different' })
+  })
+  const { scopeId } = await catalog() as { scopeId: string }
+  const path = 'openspec/changes/shop/tasks.md'
+  const read = (extra = {}) => harness.behavior.callRpc('document', { ...scope, path, scopeId, ...extra })
+  assert.deepEqual(await read(), { source: 'body', revision: 'a'.repeat(64) })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'document', input: { root: '/linked', path } })
+  await assert.rejects(read({ root: '/main' }), { code: 'invalid_input' })
+  await assert.rejects(read({ path: '../spec.md' }), { code: 'invalid_input' })
+  assert.equal(await read({ scopeId: '0'.repeat(64) }), 'unavailable')
+  assert.equal(calls.length, 2)
+  move = true
+  assert.equal(await read(), 'unavailable')
+  assert.equal(await read(), 'unavailable')
+  assert.equal(calls.length, 3)
 })

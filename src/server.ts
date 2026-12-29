@@ -50,6 +50,12 @@ export default function plugin(bb: BbPluginApi): void {
     activation(input, { experimental_signal: signal }) {
       return scoped(input, signal, (root, hostId) => host.call('probe', { root }, { hostId, signal }))
     },
+    document(input, { experimental_signal: signal }) {
+      return scoped(input, signal, async (root, hostId) => {
+        if (navigationKey(input, root, hostId) !== input.scopeId) return 'unavailable' as const
+        return host.call('document', { root, path: input.path }, { hostId, signal })
+      })
+    },
     catalog(input, { experimental_signal: signal }) {
       return scoped(input, signal, async (root, hostId) => {
         const result = await host.call('catalog', { root }, { hostId, signal })

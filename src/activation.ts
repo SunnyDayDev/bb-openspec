@@ -19,7 +19,10 @@ export const documentResult = z.union([unavailable, z.strictObject({ source: z.s
 
 const input = z.strictObject({ threadId: z.string().min(1), environmentId: z.string().min(1) })
 
+export const documentParams = z.strictObject({ scopeId, path: documentPath })
+
 export const queries = {
+  document: { input: input.extend(documentParams.shape), output: documentResult },
   activation: { input, output: activation },
   catalog: {
     input,
