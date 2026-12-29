@@ -45,7 +45,7 @@ async function inspectMarkers(path: string) {
 async function readCounts(root: string, path: string, signal: AbortSignal) {
   try {
     const snapshot = await readDocument(root, path, signal)
-    if (snapshot === 'unavailable') return
+    if (typeof snapshot === 'string') return
     signal.throwIfAborted()
     return taskProgress(snapshot.source.replace(/\r\n?/g, '\n'))?.overall
   } catch {
@@ -107,7 +107,11 @@ export default experimental_defineHostEntry({
     async document({ root, path }, { signal }) {
       try {
         return await readDocument(root, path, signal)
-      } catch {
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (code === 'ENOENT' && isAbsolute(root) && (await lstat(root).catch(() => null))?.isDirectory()) {
+          return 'missing'
+        }
         return 'unavailable'
       }
     },

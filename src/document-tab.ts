@@ -79,7 +79,7 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
     }
   }, [bookmark, id, rpc, threadId, environmentId, path, scopeId])
   if (!result) return status(labels.loading)
-  if (result === 'unavailable') return status(labels.unavailable)
+  if (typeof result === 'string') return status(labels.unavailable)
   return h(Markdown, {
     ...result, path, bookmark, tasks: classify(path)?.kind === 'tasks',
     openDocument: (path, fragment) => openDocument(panel, { threadId, environmentId, scopeId, path }, fragment),

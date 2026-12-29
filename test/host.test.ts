@@ -169,13 +169,13 @@ test('read complete UTF-8 bytes with stable content revisions', async t => {
   const source = '\uFEFF# 😀\r\n' + 'large'.repeat(250000)
   await writeFile(file, source)
   const snapshot = await read(path)
-  assert.ok(snapshot !== 'unavailable')
+  assert.ok(typeof snapshot !== 'string')
   assert.equal(snapshot.source, source)
   assert.match(snapshot.revision, /^[a-f0-9]{64}$/)
   assert.deepEqual(await read(path), snapshot)
   await writeFile(file, '')
   const empty = await read(path)
-  assert.ok(empty !== 'unavailable')
+  assert.ok(typeof empty !== 'string')
   assert.equal(empty.source, '')
   assert.notEqual(empty.revision, snapshot.revision)
 })
@@ -195,7 +195,7 @@ test('refuse missing, linked, unsupported and invalid UTF-8 documents', async t 
   await symlink(outside, join(root, file))
   assert.equal(await read(file), 'unavailable')
   await rm(join(root, file))
-  assert.equal(await read(file), 'unavailable')
+  assert.equal(await read(file), 'missing')
   await writeFile(join(root, file), Buffer.from([255]))
   assert.equal(await read(file), 'unavailable')
   for (const invalid of ['openspec/changes/archive/tasks.md', '../spec.md', outside]) {
@@ -301,4 +301,27 @@ test('incremental discovery visits only requested subtrees and verifies every an
   assert.deepEqual(await refresh([path]), { partial: false, documents: [] })
   await assert.rejects(refresh(['openspec/changes/archive']))
   await assert.rejects(refresh(['openspec/specs/../specs']))
+})
+
+test('temporary file I/O failure is retryable without treating denied access as stale', async t => {
+  const { root, read } = await workspace(t)
+  const path = 'openspec/specs/spec.md'
+  await mkdir(join(root, 'openspec/specs'), { recursive: true })
+  await writeFile(join(root, path), 'ok')
+  const fs = await import('node:fs/promises')
+  const { syncBuiltinESMExports } = await import('node:module')
+  let code = 'EIO'
+  const mock = t.mock.method(fs.default, 'open', async () => {
+    throw Object.assign(new Error('private'), { code })
+  })
+  syncBuiltinESMExports()
+  try {
+    assert.equal(await read(path), 'temporary')
+    code = 'EACCES'
+    assert.equal(await read(path), 'unavailable')
+  } finally {
+    mock.mock.restore()
+    syncBuiltinESMExports()
+  }
+  assert.equal(typeof await read(path), 'object')
 })

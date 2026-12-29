@@ -18,7 +18,7 @@ const unavailable = z.literal('unavailable')
 export const catalog = z.union([unavailable, inventory])
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
 const scopeId = digest
-export const documentResult = z.union([unavailable, z.strictObject({ source: z.string(), revision: digest })])
+export const documentResult = z.union([unavailable, z.enum(['missing', 'temporary']), z.strictObject({ source: z.string(), revision: digest })])
 
 const input = z.strictObject({ threadId: z.string().min(1), environmentId: z.string().min(1) })
 
