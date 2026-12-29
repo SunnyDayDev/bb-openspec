@@ -1,6 +1,7 @@
 import { createElement as h, Fragment, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import { experimental_Icon as Icon } from '@get-bb/plugin-sdk/app'
-import { filterCatalog, groupCatalog, sortOrders, type SortOrder, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
+import { filterCatalog, groupCatalog, sortOrders, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
+import type { Navigation } from './navigation.ts'
 import { messages } from './messages.ts'
 
 const { catalog: labels, settings } = messages()
@@ -20,14 +21,25 @@ function documentRow(file: CatalogDocument) {
   }, icon(icons[file.kind]), h('bdi', { className: 'truncate' }, title))
 }
 
-export function CatalogTree({ documents }: { documents: DocumentMetadata[] }) {
-  const [sort, setSort] = useState<SortOrder>('newest')
+interface TreeProps {
+  documents: DocumentMetadata[]
+  choices: Navigation
+  update: (next: Navigation) => void
+}
+
+export function CatalogTree({ documents, choices, update }: TreeProps) {
+  const { sort } = choices
   const view = useMemo(() => groupCatalog(documents, sort), [documents, sort])
   const [query, setQuery] = useState('')
   const { changes, specifications } = useMemo(() => filterCatalog(view, query), [view, query])
-  const [saved, setSaved] = useState(new Set<string>())
+  const saved = useMemo(() => new Set(choices.collapsed), [choices.collapsed])
   const [temporary, setTemporary] = useState(new Set<string>())
-  const [collapsed, setCollapsed] = query.trim() ? [temporary, setTemporary] : [saved, setSaved]
+  const collapsed = query.trim() ? temporary : saved
+
+  function setCollapsed(next: Set<string>) {
+    if (query.trim()) setTemporary(next)
+    else update({ ...choices, collapsed: [...next] })
+  }
 
   function group(id: string, title: string, children: () => ReactNode) {
     const expanded = !collapsed.has(id)
@@ -67,7 +79,7 @@ export function CatalogTree({ documents }: { documents: DocumentMetadata[] }) {
         className: control + ' min-w-0 border border-border bg-background',
         onChange(event: ChangeEvent<HTMLSelectElement>) {
           const order = sortOrders.find(value => value === event.currentTarget.value)
-          if (order) setSort(order)
+          if (order) update({ ...choices, sort: order })
         },
       }, sortOrders.map(value => h('option', { key: value, value }, settings.sorts[value]))),
     ),

@@ -185,7 +185,8 @@ test('browse the native hierarchy and collapse every level without document acti
   documents.push({ path: 'openspec/specs/store/menu/spec.md', mtimeMs: 2 })
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: false }) },
+    rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: false }),
+      saveNavigation: () => 'saved' },
   })
   t.after(() => slot.lifecycle.unmount())
   await slot.findByText('store/menu')
@@ -282,7 +283,7 @@ test('sort control defaults to newest and keeps the disclosure state', async t =
   const { tab } = await registration()
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: () => inventory },
+    rpc: { activation: () => 'detected', catalog: () => inventory, saveNavigation: () => 'saved' },
   })
   t.after(() => slot.lifecycle.unmount())
   await slot.findByText('alpha')
@@ -302,7 +303,7 @@ test('search expands matches temporarily and clearing restores nested disclosure
   const { tab } = await registration()
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: () => inventory },
+    rpc: { activation: () => 'detected', catalog: () => inventory, saveNavigation: () => 'saved' },
   })
   t.after(() => slot.lifecycle.unmount())
   await slot.findByText('cart')
@@ -326,4 +327,80 @@ test('search expands matches temporarily and clearing restores nested disclosure
   toggle('Changes')
   slot.getByText('Design')
   assert.equal(slot.queryByText('cart'), null)
+})
+
+test('returning to the tab restores choices without saving search or replacing the preferred view', async t => {
+  const { tab } = await registration()
+  const writes: unknown[] = []
+  let navigation = { view: 'current', sort: 'oldest', collapsed: ['change/edit'] }
+  const open = () => renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected',
+      catalog: () => ({ ...inventory, navigation }),
+      saveNavigation: input => {
+        writes.push(input)
+        navigation = queries.saveNavigation.input.parse(input).navigation
+        return 'saved'
+      },
+    },
+  })
+  const first = open()
+  try {
+    await first.findByText('edit')
+    first.getByRole('heading', { name: 'All specs' })
+    assert.ok(!first.queryByText('cart'))
+    const sort = first.getByRole('combobox') as HTMLSelectElement
+    assert.equal(sort.value, 'oldest')
+    fireEvent.click(first.getByRole('button', { name: 'Specifications' }))
+    fireEvent.input(first.getByRole('searchbox'), { target: { value: 'cart' } })
+    first.getByText('cart')
+    fireEvent.click(first.getByRole('button', { name: 'Collapse all' }))
+    fireEvent.change(sort, { target: { value: 'name' } })
+    await waitFor(() => assert.equal(writes.length, 2))
+    assert.deepEqual(writes[1], {
+      threadId: 't1', environmentId: 'e1', scopeId: initial.scopeId,
+      navigation: { view: 'current', sort: 'name', collapsed: ['change/edit', 'specifications'] },
+    })
+  } finally {
+    first.lifecycle.unmount()
+  }
+  const next = open()
+  t.after(() => next.lifecycle.unmount())
+  await next.findByText('edit')
+  assert.equal((next.getByRole('combobox') as HTMLSelectElement).value, 'name')
+  assert.equal((next.getByRole('searchbox') as HTMLInputElement).value, '')
+  assert.equal(next.queryByText('cart'), null)
+  assert.equal(next.queryByText('omega'), null)
+})
+
+test('storage warnings preserve local navigation and clear after a successful retry', async t => {
+  const { tab } = await registration()
+  let failed = false
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected',
+      catalog: () => ({ ...inventory, storageError: true }),
+      saveNavigation: () => {
+        if (failed) throw new Error('private storage detail')
+        return 'saved'
+      },
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('cart')
+  const warning = 'Navigation may not be remembered.'
+  slot.getByText(warning)
+  const sort = slot.getByRole('combobox') as HTMLSelectElement
+  fireEvent.change(sort, { target: { value: 'reverseName' } })
+  await waitFor(() => assert.ok(!slot.queryByText(warning)))
+  failed = true
+  fireEvent.change(sort, { target: { value: 'oldest' } })
+  await slot.findByText(warning)
+  assert.ok(!slot.queryByText(/private storage/))
+  assert.equal(sort.value, 'oldest')
+  failed = false
+  fireEvent.change(sort, { target: { value: 'name' } })
+  await waitFor(() => assert.ok(!slot.queryByText(warning)))
 })

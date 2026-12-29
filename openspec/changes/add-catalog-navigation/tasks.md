@@ -11,7 +11,7 @@
 
 - [x] 2.1 Verify first-use defaults and independent recovery of invalid fields in model tests.
 - [x] 2.2 Verify scoped reads and writes across reloads, changed contexts and storage failures with the SDK host.
-- [ ] 2.3 Exercise restored navigation, transient search and failed saves in the panel and document storage boundaries.
+- [x] 2.3 Exercise restored navigation, transient search and failed saves in the panel and document storage boundaries.
 
 ## 3. Integration
 

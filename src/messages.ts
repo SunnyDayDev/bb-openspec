@@ -8,6 +8,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
     },
     catalog: {
       partial: 'Some entries could not be checked. The list may be incomplete.',
+      storageError: 'Navigation may not be remembered.',
       search: 'Search specs',
       noMatches: 'No matching specs.',
       sort: 'Sort by',

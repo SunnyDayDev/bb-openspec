@@ -1,7 +1,9 @@
-import { createElement, Fragment, useEffect, useMemo, useState } from 'react'
+import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  definePluginApp, experimental_useRpcQuery, type ExperimentalThreadTabProps,
+  definePluginApp, experimental_useRpcQuery, useRpc, type ExperimentalThreadTabProps,
 } from '@get-bb/plugin-sdk/app'
+import type { Navigation } from './navigation.ts'
+import type { DocumentMetadata } from './catalog.ts'
 import { CatalogTree } from './catalog-tree.ts'
 import { queries } from './activation.ts'
 import { messages } from './messages.ts'
@@ -46,6 +48,38 @@ function notice(message: string) {
   return createElement('div', { role: 'status', className: 'col-span-full text-muted-foreground text-xs' }, message)
 }
 
+interface BrowserProps {
+  input: Scope
+  scopeId: string
+  documents: DocumentMetadata[]
+  navigation: Navigation
+  storageError: boolean
+}
+
+function CatalogBrowser({ input, scopeId, documents, navigation, storageError }: BrowserProps) {
+  const rpc = useRpc<typeof queries>()
+  const [choices, setChoices] = useState(navigation)
+
+  const [warning, setWarning] = useState(storageError)
+  const latest = useRef(0)
+
+  async function update(next: Navigation) {
+    setChoices(next)
+    const request = ++latest.current
+    try {
+      const result = await rpc.call('saveNavigation', { ...input, scopeId, navigation: next })
+      if (request === latest.current) setWarning(result !== 'saved')
+    } catch {
+      if (request === latest.current) setWarning(true)
+    }
+  }
+
+  return createElement(Fragment, null,
+    warning && notice(text.catalog.storageError),
+    createElement(CatalogTree, { documents, choices, update }),
+  )
+}
+
 function Inventory({ input }: { input: Scope }) {
   const { data, error, refetch } = experimental_useRpcQuery({ contract: queries, method: 'catalog', input })
   const ready = useVerified(input, refetch)
@@ -54,7 +88,9 @@ function Inventory({ input }: { input: Scope }) {
   if (!data.documents.length && !data.partial) return notice(text.catalog.empty)
   return createElement(Fragment, null,
     data.partial && notice(text.catalog.partial),
-    data.documents.length > 0 && createElement(CatalogTree, { documents: data.documents }),
+    data.documents.length > 0 && createElement(CatalogBrowser, {
+      key: data.scopeId, input, ...data,
+    }),
   )
 }
 
