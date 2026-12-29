@@ -51,6 +51,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
     review: {
       copy: 'Copy',
       copied: 'Copied.',
+      copyFailed: 'Could not copy. Try again.',
     },
     viewer: {
       unsupportedLink: 'This link is not a supported OpenSpec destination.',

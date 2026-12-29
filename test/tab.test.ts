@@ -1172,3 +1172,19 @@ test('copy a formatted selection through BB as plain text', async t => {
   await slot.findByText('Copied.')
   assert.deepEqual(slot.inspection.experimental_clipboardWrites, [{ text: 'ello 😀' }])
 })
+
+test('clipboard denial allows retry without private details', async t => {
+  const tab = await documentTab()
+  let attempts = 0
+  const slot = renderSlot(tab, { ...props, params }, {
+    experimental_rpcContract: queries, rpc: { document: () => snapshot },
+    experimental_copyToClipboard: async () => ++attempts > 1,
+  })
+  t.after(() => slot.lifecycle.unmount())
+  selectPassage((await slot.findByText(snapshot.source)).firstChild!)
+  const copy = slot.getByRole('button', { name: 'Copy' })
+  await act(async () => { fireEvent.click(copy) })
+  slot.getByText('Could not copy. Try again.')
+  fireEvent.click(copy)
+  await slot.findByText('Copied.')
+})
