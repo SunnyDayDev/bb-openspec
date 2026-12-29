@@ -16,3 +16,15 @@ test('attach only an exact canonical spec even with identical capability names',
   const all = catalog(canonical, delta, 'openspec/specs/cart/spec.md')
   assert.deepEqual(sessionCatalog(all, members.snapshot()), catalog(canonical))
 })
+
+const design = 'openspec/changes/edit/design.md'
+
+test('attach an incomplete change and project new siblings from each inventory', () => {
+  const members = new Membership()
+  members.attach(delta)
+  const session = members.snapshot()
+  assert.deepEqual(sessionCatalog(catalog(delta, canonical), session), catalog(delta))
+  const siblings = [design, delta, 'openspec/changes/edit/tasks.md', 'openspec/changes/edit/proposal.md']
+  const all = catalog(...siblings, canonical, 'openspec/changes/editor/design.md')
+  assert.deepEqual(sessionCatalog(all, session), catalog(...siblings))
+})

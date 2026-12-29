@@ -3,7 +3,7 @@
 ## 1. Membership
 
 - [x] 1.1 Test and implement exact canonical membership.
-- [ ] 1.2 Verify a change includes every current sibling after refresh.
+- [x] 1.2 Verify a change includes every current sibling after refresh.
 - [ ] 1.3 Test deduplication and exact touched paths across sources.
 - [ ] 1.4 Test detach and subsequent new work in isolation.
 
