@@ -195,7 +195,7 @@ export function trackSessions(
   return {
     run, serial, refresh,
     async start(input: Context, signal: AbortSignal) {
-      if (active.get(input.threadId)?.scopeId !== input.scopeId) await run(input, signal)
+      if (active.get(input.threadId)?.scopeId !== input.scopeId) await reconcile(input, signal)
     },
   }
 }

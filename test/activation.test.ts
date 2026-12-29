@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { createFakePluginHost, makeThreadResponse } from '@get-bb/plugin-sdk/testing'
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
@@ -657,4 +657,35 @@ test('complete refresh prunes missing touches, deleted specs and archived groups
   await rename(join(root, 'openspec/changes/archive'), join(root, group))
   await catalog()
   assert.deepEqual(await read(), { members: [], touched: [] })
+})
+
+test('empty activation retires the last attachment even without a mounted catalog', async t => {
+  const { root, read, query, input, harness } = await tracking(t)
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  await rm(join(root, 'openspec/specs/store'), { recursive: true })
+  await rm(join(root, 'openspec/changes/edit'), { recursive: true })
+  assert.equal(await query(), 'empty')
+  assert.deepEqual(await read(), { members: [], touched: [] })
+})
+
+test('stale or incomplete inventory cannot remove saved attachments', async t => {
+  let interrupt: (() => void) | undefined
+  const { root, read, catalog, environment, input, harness } = await tracking(t, () => interrupt?.())
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  await rm(join(root, spec))
+  interrupt = () => Object.assign(environment, { path: '/other' })
+  assert.equal(await catalog(), 'unavailable')
+  interrupt = undefined
+  Object.assign(environment, { path: root })
+  assert.deepEqual(await read(), { members: [spec], touched: [] })
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    const directory = join(root, 'openspec/specs/store')
+    await chmod(directory, 0)
+    try {
+      assert.equal((await catalog() as { partial: boolean }).partial, true)
+      assert.deepEqual(await read(), { members: [spec], touched: [] })
+    } finally {
+      await chmod(directory, 0o700)
+    }
+  }
 })
