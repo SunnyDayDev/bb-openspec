@@ -687,3 +687,28 @@ test('refresh catalog counts after saves without losing search or leaking timers
   await act(async () => t.mock.timers.tick(5000))
   assert.equal(slot.inspection.rpcCalls.length, calls)
 })
+
+test('skip hidden catalog scans and avoid overlapping progress reads', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const { tab } = await registration()
+  for (const tabVisible of [false, true]) {
+    let finish!: () => void
+    const pending = new Promise<void>(resolve => { finish = resolve })
+    const slot = renderSlot(tab, props, {
+      tabVisible, experimental_rpcContract: queries,
+      rpc: { activation: () => 'detected', catalog: async () => {
+        await pending
+        return inventory
+      } },
+    })
+    try {
+      await act(async () => {})
+      await act(async () => t.mock.timers.tick(10000))
+      const calls = slot.inspection.rpcCalls.filter(call => call.method === 'catalog')
+      assert.equal(calls.length, tabVisible ? 1 : 0)
+    } finally {
+      slot.lifecycle.unmount()
+      await act(async () => finish())
+    }
+  }
+})

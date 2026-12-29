@@ -16,4 +16,4 @@
 
 ## 3. Integration
 
-- [ ] 3.1 Run strict OpenSpec checks and the complete plugin CI suite and inspect the resulting diff.
+- [x] 3.1 Run strict OpenSpec checks and the complete plugin CI suite and inspect the resulting diff.
