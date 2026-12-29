@@ -57,7 +57,7 @@ The server returns navigation with the verified catalog. It derives an opaque ke
 
 ## Questions for exploration
 
-- Which BB signals distinguish a session edit from a pre-existing working tree change? How should renames, deletions and reverted edits appear?
+- How should renames and deletions affect existing session membership?
 - How should an annotation survive a changed document, and who receives it through which BB surface?
 
 Check the installed BB SDK before committing to APIs. Resolve questions in the relevant [change](../openspec/README.md) before implementation.
@@ -102,4 +102,10 @@ Use Cmd+F or Ctrl+F inside the viewer, Enter or Shift+Enter to cycle, and Escape
 
 The [membership model](../src/session.ts) keeps one entry per canonical path or active change directory. Each entry has a set of confirmed touched paths. Manual attachment leaves this set unchanged. Detach discards the entire entry. The catalog projects members onto verified groups before search, so later siblings appear automatically.
 
-The server holds this state in memory under the same opaque thread, environment, host and root identity as the catalog. It accepts a supported representative path, checks a targeted host listing on attach and verifies the scope again before mutation. Detach needs no file access. Only the session query is invalidated. Neither opening a viewer nor watching filesystem changes records a touch. Confirmed event collection and durable recovery are separate work. The server forgets the map on plugin restart and reused paths can match existing membership.
+The [tracker](../src/session-tracking.ts) starts with the latest completed item after successful tab activation or a verified session request. BB debounces thread event notifications. They trigger a catch-up even with the panel closed. Session reads and manual actions also drain new completions, in ascending pages of up to 100. The thread queue orders mutations so a detach consumes pending events before removing a member.
+
+Only completed, successful file additions and updates from this thread can contribute. Check the destination of a move, strip only an exact primary root prefix and intersect classified paths with targeted host discovery. Verify the workspace again before saving. Opening a document, Git operations, messages and filesystem notifications cannot establish an agent edit.
+
+The checkpoint belongs to a continuous observation of one thread, environment, host and root. Drop it on a history rewrite, compaction, workspace transition, lost history access or restart. Start at the new head because old rows lack environment identity. A fork cannot import its initial history and events at or before thread creation are ineligible. Unsupported providers, shell edits and gaps need manual attachment.
+
+A private BB KV row per opaque scope stores relative member and touch paths and up to 256 recent completion identity digests for duplicate suppression. Sequence checks cover repeated notifications independently of this window. A reused path can still match saved membership. Corrupt or oversized rows can prevent a read or save. The panel offers safe feedback and retry. The catalog displays only members present in the current inventory.

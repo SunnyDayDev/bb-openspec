@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { restoreNavigation } from './navigation.ts'
-import { Membership } from './session.ts'
+import { trackSessions } from './session-tracking.ts'
 import { stateKey } from './state-key.ts'
 import type { BbPluginApi } from '@get-bb/plugin-sdk'
 import { monitorReads } from './watch-reads.ts'
@@ -16,7 +16,7 @@ async function resolveWorkspace(bb: BbPluginApi, threadId: string, environmentId
       env.status !== 'ready' || env.hostLifecycle !== 'active' || env.lifecycle.phase !== 'active' ||
       !env.path?.trim() || !env.hostId.trim()) return
 
-  return { root: env.path, hostId: env.hostId, projectId: env.projectId }
+  return { root: env.path, hostId: env.hostId, projectId: env.projectId, createdAt: thread.createdAt }
 }
 
 function navigationKey(input: { threadId: string, environmentId: string }, root: string, hostId: string) {
@@ -27,20 +27,19 @@ function navigationKey(input: { threadId: string, environmentId: string }, root:
 
 export default function plugin(bb: BbPluginApi): void {
   const host = bb.hosts.experimental_client({ contract: hostContract, experimental_signals: hostSignals })
-  const sessions = new Map<string, Membership>()
   const writes = new Map<string, Promise<'saved' | 'unavailable'>>()
 
   async function scoped<T>(
     { threadId, environmentId }: { threadId: string, environmentId: string },
     signal: AbortSignal,
-    operation: (root: string, hostId: string) => Promise<T>,
+    operation: (root: string, hostId: string, createdAt: number) => Promise<T>,
   ): Promise<T | 'unavailable'> {
     try {
       const resolve = () => resolveWorkspace(bb, threadId, environmentId, signal)
       const workspace = await resolve()
       if (!workspace) return 'unavailable'
       const { root, hostId, projectId } = workspace
-      const result = await operation(root, hostId)
+      const result = await operation(root, hostId, workspace.createdAt)
       const current = await resolve()
       return !signal.aborted && current?.root === root && current.hostId === hostId && current.projectId === projectId
         ? result : 'unavailable'
@@ -49,9 +48,16 @@ export default function plugin(bb: BbPluginApi): void {
     }
   }
 
+  const sessions = trackSessions(bb, host, scoped, navigationKey)
   bb.rpc.register(queries, {
     activation(input, { experimental_signal: signal }) {
-      return scoped(input, signal, (root, hostId) => host.call('probe', { root }, { hostId, signal }))
+      return scoped(input, signal, async (root, hostId) => {
+        const status = await host.call('probe', { root }, { hostId, signal })
+        if (status === 'empty' || status === 'detected') {
+          await sessions.start({ ...input, scopeId: navigationKey(input, root, hostId) }, signal)
+        }
+        return status
+      })
     },
     document(input, { experimental_signal }) {
       const signal = monitors.document(input, experimental_signal)
@@ -76,25 +82,10 @@ export default function plugin(bb: BbPluginApi): void {
       })
     },
     session(input, { experimental_signal: signal }) {
-      return scoped(input, signal, async (root, hostId) => {
-        if (navigationKey(input, root, hostId) !== input.scopeId) return 'unavailable' as const
-        return (sessions.get(input.scopeId) ?? new Membership()).snapshot()
-      })
+      return sessions.run(input, signal)
     },
     async updateSession(input, { experimental_signal: signal }) {
-      const { action, scopeId, path } = input
-      const verified = await scoped(input, signal, async (root, hostId) => {
-        if (navigationKey(input, root, hostId) !== scopeId) return false
-        if (action === 'detach') return true
-        const result = await host.call('catalog', { root, paths: [path] }, { hostId, signal })
-        return result !== 'unavailable' && result.documents.some(file => file.path === path)
-      })
-      if (verified !== true) return 'unavailable'
-      const session = sessions.get(scopeId) ?? new Membership()
-      session[action](path)
-      sessions.set(scopeId, session)
-      bb.rpc.experimental_invalidate(queries.session.tags(input))
-      return 'saved'
+      return await sessions.run(input, signal, input) === 'unavailable' ? 'unavailable' : 'saved'
     },
     async saveNavigation(input, { experimental_signal: signal }) {
       const { scopeId } = input

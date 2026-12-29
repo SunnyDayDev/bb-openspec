@@ -1087,3 +1087,28 @@ test('switch while membership is pending without losing search or showing unrela
   await slot.findByText('No matching specs.')
   assert.equal((slot.getByRole('searchbox') as HTMLInputElement).value, 'omega')
 })
+
+test('explain partial tracking and manual attachment only in Current session', async t => {
+  const { tab } = await registration()
+  for (const [historyUnavailable, message] of [
+    [false, 'Some agent edits may be missed. Add specs manually in All specs.'],
+    [true, 'Edit history unavailable. Add specs manually in All specs.'],
+  ] as const) {
+    const slot = renderSlot(tab, props, {
+      experimental_rpcContract: queries,
+      rpc: {
+        activation: () => 'detected',
+        session: () => historyUnavailable ? { ...emptySession(), historyUnavailable } : emptySession(),
+        catalog: () => ({ ...inventory, navigation: restoreNavigation(undefined) }),
+        saveNavigation: () => 'saved',
+      },
+    })
+    t.after(() => slot.lifecycle.unmount())
+    await slot.findByText('No specs in this session yet.')
+    assert.ok(slot.queryByText(message)?.getAttribute('role') === 'status')
+    fireEvent.click(slot.getByText('All specs'))
+    assert.ok(!slot.queryByText(message))
+    slot.getByRole('button', { name: 'Include specification alpha in current session' })
+    slot.lifecycle.unmount()
+  }
+})

@@ -104,6 +104,8 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError, r
         type: 'button', className: 'min-h-6 rounded px-1 underline hover:bg-accent focus-visible:outline',
         onClick: () => void session.refetch(), disabled: session.isFetching,
       }, text.catalog.retrySession)),
+    view === 'current' && membership && notice(
+      membership.historyUnavailable ? text.catalog.historyUnavailable : text.catalog.trackingPartial),
     failed && notice(text.catalog.updateFailed),
     declined && notice(text.viewer.declined),
     warning && notice(text.catalog.storageError),

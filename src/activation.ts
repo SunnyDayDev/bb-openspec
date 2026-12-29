@@ -33,6 +33,10 @@ export function readTag(method: string, scope: Scope | DocumentInput) {
   return JSON.stringify([method, scope.threadId, scope.environmentId, ...identity])
 }
 
+export const membership = z.strictObject({
+  members: z.array(z.string()), touched: z.array(documentPath),
+})
+
 export const queries = {
   document: {
     input: input.extend(documentParams.shape), output: documentResult,
@@ -46,9 +50,7 @@ export const queries = {
   },
   session: {
     input: input.extend({ scopeId }),
-    output: z.union([unavailable, z.strictObject({
-      members: z.array(z.string()), touched: z.array(documentPath),
-    })]),
+    output: z.union([unavailable, membership.extend({ historyUnavailable: z.literal(true).optional() })]),
     tags: ({ scopeId }: { scopeId: string }) => ['session/' + scopeId],
   },
   updateSession: {
