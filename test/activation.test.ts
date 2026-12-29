@@ -36,6 +36,7 @@ function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocume
     experimental_callHostRpc({ hostId, method, input, signal }) {
       calls.push({ hostId, method, input })
       onProbe()
+      if (method === 'probe' && realCatalog) return host.experimental_call('probe', input as { root: string })
       if (method === 'catalog' && realCatalog) {
         return host.experimental_call('catalog', input as { root: string, paths?: string[] })
       }
@@ -839,4 +840,18 @@ test('retry cleanup on a transient KV failure during thread deletion', async t =
   t.mock.method(bb.storage.kv, 'delete', async () => { throw new Error('private') }, { times: 1 })
   await harness.behavior.emitThreadEvent('thread.deleted', { thread })
   assert.deepEqual(await bb.storage.kv.list('session/'), [])
+})
+
+test('failed empty reconciliation reaches the catalog warning and remains retryable', async t => {
+  const { bb, read, root, catalog, query, input, harness } = await tracking(t)
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  await rm(join(root, 'openspec/specs/store'), { recursive: true })
+  await rm(join(root, 'openspec/changes/edit'), { recursive: true })
+  const fail = t.mock.method(bb.storage.kv, 'set', async () => { throw new Error('private storage failure') })
+  assert.equal(await query(), 'detected')
+  assert.equal((await catalog() as { sessionError: boolean }).sessionError, true)
+  assert.deepEqual(await read(), { members: [spec], touched: [] })
+  fail.mock.restore()
+  assert.equal(await query(), 'empty')
+  assert.deepEqual(await read(), { members: [], touched: [] })
 })

@@ -59,7 +59,8 @@ export default function plugin(bb: BbPluginApi): void {
           return { status, context }
         })
         if (result === 'unavailable') return result
-        if (result.status === 'empty') await sessions.refresh(result.context, [])
+        // Mount the inventory on failure so it can retry and show a safe warning.
+        if (result.status === 'empty' && !await sessions.refresh(result.context, [])) return 'detected' as const
         return result.status
       })
     },
