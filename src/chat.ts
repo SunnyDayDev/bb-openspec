@@ -49,12 +49,15 @@ export function useChat(input: ReviewScope, revision?: string, fileId?: string) 
       return true
     },
     async insert(note: Annotation) {
-      if (!ready() || (!note.current && note.revision !== revision) || note.scopeId !== input.scopeId ||
+      if (!ready() || (!note.current && !note.outdated && note.revision !== revision) || note.scopeId !== input.scopeId ||
           (note.current?.path ?? note.path) !== input.path || note.threadId !== input.threadId || note.environmentId !== input.environmentId) return false
       const fresh = await rpc.call('document', input)
-      if (typeof fresh !== 'object' || fresh.revision !== revision || fresh.fileId !== fileId || !ready()) return false
+      if (!ready()) return false
+      if (revision === 'missing') {
+        if (fresh !== 'missing' || !note.outdated) return false
+      } else if (typeof fresh !== 'object' || fresh.revision !== revision || fresh.fileId !== fileId) return false
       composer.insert([composer.text && !composer.text.endsWith('\n') ? '\n' : '', marker(note), inline(note), '\n'], { at: 'end' })
-      void attach()
+      if (revision !== 'missing') void attach()
       return true
     },
   }

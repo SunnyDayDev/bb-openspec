@@ -141,7 +141,7 @@ test('review across a fold highlights only visible text even after expansion', (
   assert.deepEqual(marked(), ['start', 'Fold', 'Two', 'end'])
 })
 
-test('stale and blank selections cannot start a review, and a new revision blocks an open insertion', () => {
+test('stale and blank selections cannot start a review, and a changed quote needs explicit outdated confirmation', () => {
   let calls = 0
   const review = { scope, memory: {}, copy: async () => true, insert: async () => { calls++; return true } }
   const doc = (revision: string, stale = false) => h(Markdown, { revision, stale, source: revision === 'v2' ? 'gone' : 'a b', review })
@@ -161,7 +161,8 @@ test('stale and blank selections cannot start a review, and a new revision block
   fireEvent.input(view.getByRole('textbox'), { target: { value: 'keep' } })
   view.rerender(doc('v2'))
   assert.equal((view.getByRole('textbox') as HTMLTextAreaElement).value, 'keep')
-  assert.ok(view.getByRole('button', { name: 'Add to Chat' }).hasAttribute('disabled'))
+  assert.ok(!view.queryByRole('button', { name: 'Add to Chat' }))
+  assert.ok(!view.getByRole('button', { name: 'Add outdated quote to Chat' }).hasAttribute('disabled'))
   assert.equal(calls, 0)
   assert.ok(!view.getByRole('article').querySelector('[data-review]'))
 })

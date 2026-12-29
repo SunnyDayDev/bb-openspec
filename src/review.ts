@@ -175,7 +175,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }),
   conflict && h('span', { role: 'alert' }, labels.conflict),
   draft && h(Editor, {
-    draft: { ...draft, note: editing! }, insert: draft.chat || review?.insert ? saveToChat : undefined, blocked: !!stale || earlier,
+    draft: { ...draft, note: editing! }, insert: draft.chat || review?.insert ? saveToChat : undefined, blocked: !!stale,
     change: text => setDraft({ ...draft, text }), keep, finish,
   }),
   !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
@@ -247,6 +247,6 @@ function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
     failed && h('span', { role: 'alert' }, draft.chat ? labels.conflict : labels.failed),
     h('div', null, h('button', {
       type: 'button', className: primary, disabled: busy || (!!insert && blocked), onClick: confirm,
-    }, draft.chat ? labels.update : insert ? labels.insert : labels.keep),
+    }, draft.chat ? labels.update : !insert ? labels.keep : draft.note.outdated ? labels.insertOutdated : labels.insert),
     h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel)))
 }

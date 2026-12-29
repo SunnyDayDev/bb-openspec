@@ -58,6 +58,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       markerContext: 'OpenSpec marker. Review content is visible in the message.',
       add: 'Add to Chat…',
       insert: 'Add to Chat',
+      insertOutdated: 'Add outdated quote to Chat',
       failed: 'Could not add to chat. Try again.',
       shortcut: 'Prepare a quote or comment (Alt+Enter)',
       comment: 'Comment (optional)',

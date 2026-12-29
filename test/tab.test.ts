@@ -1630,3 +1630,38 @@ test('warn about changed or repeated quotes and mark the original draft context 
     }
   }
 })
+
+test('deleted documents keep the editor and allow verified outdated handoff after retry', async t => {
+  const tab = await documentTab()
+  let result: typeof snapshot | 'missing' | 'unavailable' = snapshot
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', composer: { scope: chatScope }, experimental_rpcContract: queries,
+    rpc: { document: () => result },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  selectPassage((await slot.findByText(snapshot.source)).firstChild!)
+  const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
+  click('Add to Chat…')
+  fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Save me' } })
+  result = 'missing'
+  await slot.behavior.experimental_invalidateRpc(queries.document.tags({ ...chatTab.params, threadId: 't1', environmentId: 'e1' }))
+  await slot.findByText('Document no longer exists.')
+  assert.ok(!slot.queryByRole('article'))
+  assert.ok(slot.queryByRole('textbox'))
+  slot.getByText(/Outdated/)
+  result = 'unavailable'
+  await act(async () => { click('Add outdated quote to Chat') })
+  slot.getByDisplayValue('Save me')
+  assert.equal(slot.inspection.composer.text, '')
+  result = 'missing'
+  await act(async () => { click('Add outdated quote to Chat') })
+  const { draft } = slot.inspection.composer
+  const payload = JSON.parse(draft.text.slice(draft.mentions[0].to))
+  assert.equal(payload.outdated, true)
+  assert.equal(payload.path, chatTab.params.path)
+  assert.equal(payload.comment, 'Save me')
+  assert.equal(payload.quote, snapshot.source)
+  assert.equal(payload.start.line, 1)
+  assert.equal(payload.end.line, 1)
+  assert.ok(!slot.inspection.rpcCalls.some(call => call.method === 'updateSession'))
+})

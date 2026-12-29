@@ -1,10 +1,11 @@
 import { useChat } from './chat.ts'
-import type { ReviewMemory } from './review.ts'
+import { sourceMap } from './selection.ts'
+import { useReview, type Review, type ReviewMemory } from './review.ts'
 import { refreshButton, useVerified } from './refresh.ts'
 import type { Bookmark } from './reading-position.ts'
 import { Markdown } from './markdown.ts'
 import { classify } from './catalog.ts'
-import { createElement as h, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { createElement as h, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { experimental_copyToClipboard, experimental_useAppPanel, experimental_useTabVisible, experimental_useRpcQuery, type ExperimentalThreadActionTabProps } from '@get-bb/plugin-sdk/app'
 import type { z } from 'zod'
 import { documentParams, queries } from './activation.ts'
@@ -70,6 +71,12 @@ function transfer(input: Input, fileId: string, target: ReviewMemory) {
   }
 }
 
+const missingSource = sourceMap('', '')
+
+function MissingReviews({ review }: { review: Review }) {
+  return useReview(useRef(null), missingSource, [], review).controls
+}
+
 function Reader({ threadId, environmentId, path, scopeId }: Input) {
   const panel = experimental_useAppPanel()
   const id = identity({ threadId, environmentId, scopeId, path })
@@ -87,18 +94,21 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
     if (fileId) transfer(input, fileId, tab.memory)
     setChecked(fileId)
   }, [input, fileId, tab])
-  const chat = useChat(input, typeof result === 'object' ? result.revision : undefined, fileId)
+  const chat = useChat(input, typeof result === 'object' ? result.revision : result === 'missing' ? 'missing' : undefined, fileId)
   useEffect(() => {
     if (snapshot?.revision !== last?.revision) setLast(snapshot)
   }, [snapshot, last])
   if (!result || (fileId && checked !== fileId)) return status(labels.loading)
   const refresh = refreshButton(refetch, isFetching)
+  const review = { ...chat, fileId, scope: input, memory: tab.memory, copy: experimental_copyToClipboard }
   if (!snapshot) {
     const message = result === 'missing' ? labels.missing : labels.unavailable
-    return h('div', { className: 'flex items-center gap-1 p-2' }, status(message), refresh)
+    return h('div', { className: 'flex h-full flex-col gap-1 p-2' },
+      h('div', { className: 'flex items-center gap-1' }, status(message), refresh),
+      result === 'missing' && h(MissingReviews, { review }))
   }
   return h(Markdown, {
-    refresh, review: { ...chat, fileId, scope: input, memory: tab.memory, copy: experimental_copyToClipboard }, stale: result === 'temporary',
+    refresh, review, stale: result === 'temporary',
     ...snapshot, path, bookmark: tab.bookmark, tasks: classify(path)?.kind === 'tasks',
     openDocument: (path, fragment) => openDocument(panel, { threadId, environmentId, scopeId, path }, fragment),
     takeFragment() {
