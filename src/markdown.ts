@@ -5,6 +5,7 @@ import { parser, GFM } from '@lezer/markdown'
 import type { SyntaxNode } from '@lezer/common'
 
 const markdown = parser.configure(GFM)
+const keywords = /(?<![\p{L}\p{M}\p{N}\p{Pc}])(?:SHALL|MUST|GIVEN|WHEN|THEN|AND)(?![\p{L}\p{M}\p{N}\p{Pc}])/gu
 const deltaAccents = new Map([
   ['ADDED Requirements', 'border-[color:var(--diff-added)]'],
   ['MODIFIED Requirements', 'border-[color:var(--warning)]'],
@@ -24,8 +25,11 @@ function render(source: string, prefix: string) {
     let offset = from
     function prose(end: number) {
       if (offset >= end) return
+      if (node.name === 'InlineCode') {
+        result.push(text(offset, end))
+        return
+      }
       const start = offset
-      const keywords = /\b(?:SHALL|MUST|GIVEN|WHEN|THEN|AND)\b/g
       for (const match of source.slice(start, end).matchAll(keywords)) {
         const index = start + match.index
         result.push(text(offset, index), h('mark', {

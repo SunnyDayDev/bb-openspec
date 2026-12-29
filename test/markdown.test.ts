@@ -224,3 +224,14 @@ test('keyword highlights preserve selections through formatted steps', () => {
     end: { line: 6, column: 17, offset: source.indexOf('AND') + 2 },
   })
 })
+
+test('code and words containing keywords keep their literal text', () => {
+  const source = [
+    'shall Must CANDY SHALL2 GIVEN_name WHENé 北THEN AND\u0301',
+    '', '`MUST AND`', '', '    WHEN THEN', '', '~~~md', '**SHALL** GIVEN', '~~~',
+  ].join('\n')
+  const article = show(source).getByRole('article')
+  assert.deepEqual(Array.from(article.querySelectorAll('code'), code => code.textContent),
+    ['MUST AND', 'WHEN THEN', '**SHALL** GIVEN'])
+  assert.deepEqual(Array.from(article.querySelectorAll('mark'), mark => mark.textContent), [])
+})
