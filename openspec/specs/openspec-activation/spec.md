@@ -89,6 +89,28 @@ The plugin SHALL use native host notifications while the thread context is obser
 - **WHEN** monitoring fails to start or stops delivering reliably
 - **THEN** the plugin still checks eligibility on entry and lets reviewers refresh an open panel manually without exposing diagnostics
 
+#### Scenario: Confirm monitoring before refresh
+
+- **WHEN** monitoring starts and the thread still has the same verified project, host and primary workspace
+- **THEN** the observed view rechecks its state and responds to subsequent relevant notifications
+- **AND** notifications before confirmation cannot interrupt a read or refresh another context
+
+#### Scenario: Leave during registration
+
+- **WHEN** monitoring is cancelled before registration completes
+- **THEN** any late subscription is released and its notifications have no effect
+
+#### Scenario: Registration fails or the workspace changes
+
+- **WHEN** startup fails or verification identifies a different project, host or workspace
+- **THEN** the old registration cannot trigger further refreshes and any subscription it created is released
+- **AND** a still observed view can recheck the current workspace without revealing diagnostics
+
+#### Scenario: Native cleanup fails
+
+- **WHEN** a native subscription reports an error during removal
+- **THEN** its callbacks stay inactive, the error details remain on the host and a new registration can succeed
+
 ### Requirement: Display English interface text
 
 The plugin SHALL present English interface messages by default, fill missing translations from English and preserve embedded document text.

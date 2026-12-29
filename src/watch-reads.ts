@@ -11,6 +11,7 @@ type Resolve = (bb: BbPluginApi, thread: string, env: string, signal: AbortSigna
 
 interface Observer {
   scope: Scope | DocumentInput
+  confirmed: boolean
   reconnecting?: boolean
   pending?: AbortController
   tag: string
@@ -44,6 +45,7 @@ export function monitorReads(
     observer.catalog?.invalidate()
     observer.pending?.abort()
     observer.pending = undefined
+    observer.confirmed = false
     const id = observer.id = randomUUID()
     try {
       const workspace = await current()
@@ -56,13 +58,18 @@ export function monitorReads(
         if (started) release(hostId, id)
         return
       }
-      if (!started) return
+      if (!started) {
+        observer.id = undefined
+        return
+      }
       const next = await current()
       if (id !== observer.id) return
       if (next?.root !== root || next.hostId !== hostId || next.projectId !== projectId) {
         release(hostId, id)
         observer.id = undefined
+        return
       }
+      observer.confirmed = true
     } catch {
       if (id !== observer.id) return
       if (observer.hostId) release(observer.hostId, id)
@@ -77,7 +84,7 @@ export function monitorReads(
 
   bb.onDispose(host.experimental_onSignal('files', ({ hostId, payload }) => {
     for (const observer of active.values()) {
-      if (observer.id !== payload.id || observer.hostId !== hostId) continue
+      if (!observer.confirmed || observer.id !== payload.id || observer.hostId !== hostId) continue
       if (payload.kind === 'changed') observer.reconnecting = false
       const { scope } = observer
       if ('path' in scope) {
@@ -132,7 +139,7 @@ export function monitorReads(
       const scope = parsed.data
       const tag = readTag(method, scope)
       const catalog = method === 'catalog' ? new CatalogCache() : undefined
-      const observer = { scope, tag, signal, catalog }
+      const observer = { scope, tag, signal, catalog, confirmed: false }
       active.set(tag, observer)
       signal.addEventListener('abort', () => stop(observer), { once: true })
       return connect(observer)

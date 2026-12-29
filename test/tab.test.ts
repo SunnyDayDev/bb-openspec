@@ -1305,6 +1305,12 @@ test('append an icon and visible review to the native draft without replacing co
       await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add to Chat' })) })
       const { draft, submits } = slot.inspection.composer
       assert.deepEqual(submits, [])
+      const input = { threadId: 't1', environmentId: 'e1', ...chatTab.params }
+      assert.deepEqual(slot.inspection.rpcCalls, [
+        { method: 'document', input },
+        { method: 'document', input },
+        { method: 'updateSession', input: { ...input, action: 'review' } },
+      ])
       assert.deepEqual(draft.attachments, before.attachments)
       assert.deepEqual(draft.mentions.slice(0, 1), before.mentions)
       const marker = draft.mentions[1]

@@ -1,6 +1,8 @@
 import { markdown } from '../src/task-progress.ts'
 import { discover } from '../src/discovery.ts'
 import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import { link, rename, stat, chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -17,7 +19,7 @@ async function workspace(t: TestContext) {
     root,
     path: join(root, 'openspec'),
     probe: () => host.experimental_call('probe', { root }),
-    catalog: () => host.experimental_call('catalog', { root }),
+    catalog: (paths?: string[]) => host.experimental_call('catalog', { root, ...paths && { paths } }),
     read: (path: string) => host.experimental_call('document', { root, path }),
   }
 }
@@ -139,6 +141,52 @@ test('unreadable branches leave a partial catalog with verified siblings', {
   }
 })
 
+// Inject a change at an exact metadata boundary without racing the filesystem.
+async function beforeStat<T>(t: TestContext, change: (path: string) => Promise<void>, run: () => Promise<T>) {
+  const original = fs.lstat
+  const mock = t.mock.method(fs, 'lstat', async (path: string, options?: { bigint?: boolean }) => {
+    await change(path)
+    return original(path, options)
+  })
+  syncBuiltinESMExports()
+  try {
+    return await run()
+  } finally {
+    mock.mock.restore()
+    syncBuiltinESMExports()
+  }
+}
+
+test('full and targeted discovery discard earlier rows under a replaced directory', async t => {
+  for (const targeted of [false, true]) {
+    const { root, catalog } = await workspace(t)
+    const keep = await document(root, 'openspec/specs/keep/spec.md')
+    const old = await document(root, 'openspec/specs/old/spec.md')
+    const parent = join(await fs.realpath(root), dirname(old.path))
+    let checks = 0
+    const result = await beforeStat(t, async path => {
+      if (path !== parent || ++checks !== 2) return
+      await rename(parent, join(root, 'retired'))
+      await mkdir(parent)
+    }, () => catalog(targeted ? [keep.path, old.path] : undefined))
+    assert.equal(checks, 2)
+    assert.deepEqual(result, { documents: [keep], partial: true })
+    assert.deepEqual(await catalog(), { documents: [keep], partial: false })
+  }
+})
+
+test('a document that disappears after enumeration makes only that scan partial', async t => {
+  const { root, catalog } = await workspace(t)
+  const keep = await document(root, 'openspec/specs/keep/spec.md')
+  const lost = await document(root, 'openspec/changes/edit/tasks.md')
+  const file = join(await fs.realpath(root), lost.path)
+  const result = await beforeStat(t, async path => {
+    if (path === file) await rm(file)
+  }, catalog)
+  assert.deepEqual(result, { documents: [keep], partial: true })
+  assert.deepEqual(await catalog(), { documents: [keep], partial: false })
+})
+
 test('hitting the entry budget stops the scan without reporting a complete result', async t => {
   const { root } = await workspace(t)
   await document(root, 'openspec/specs/one/spec.md')
@@ -200,6 +248,41 @@ test('refuse missing, linked, unsupported and invalid UTF-8 documents', async t 
   assert.equal(await read(file), 'unavailable')
   for (const invalid of ['openspec/changes/archive/tasks.md', '../spec.md', outside]) {
     await assert.rejects(read(invalid))
+  }
+})
+
+test('a replaced or missing path after reading withholds bytes, closes the file and allows retry', async t => {
+  for (const change of ['missing', 'file', 'link', 'parent']) {
+    const { root, read } = await workspace(t)
+    const path = 'openspec/specs/one/spec.md'
+    const file = join(await fs.realpath(root), path)
+    const target = change === 'parent' ? dirname(file) : file
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, 'original')
+    const open = t.mock.method(fs, 'open')
+    let checks = 0
+    try {
+      const result = await beforeStat(t, async name => {
+        if (name !== target || ++checks !== 2) return
+        await rename(target, join(root, 'retired'))
+        if (change === 'link') await symlink(join(root, 'retired'), file)
+        if (change === 'parent') await mkdir(dirname(file))
+        if (change === 'file' || change === 'parent') await writeFile(file, 'new')
+      }, () => read(path))
+      assert.equal(checks, 2)
+      assert.equal(result, change === 'missing' ? 'missing' : 'unavailable', change)
+      assert.equal(open.mock.callCount(), 1)
+      const handle = await open.mock.calls[0].result
+      assert.equal(handle?.fd, -1)
+    } finally {
+      open.mock.restore()
+      syncBuiltinESMExports()
+    }
+    if (change === 'link') await rm(file)
+    await writeFile(file, 'verified retry')
+    const next = await read(path)
+    assert.ok(typeof next === 'object')
+    assert.equal(next.source, 'verified retry')
   }
 })
 
@@ -308,10 +391,8 @@ test('temporary file I/O failure is retryable without treating denied access as 
   const path = 'openspec/specs/spec.md'
   await mkdir(join(root, 'openspec/specs'), { recursive: true })
   await writeFile(join(root, path), 'ok')
-  const fs = await import('node:fs/promises')
-  const { syncBuiltinESMExports } = await import('node:module')
   let code = 'EIO'
-  const mock = t.mock.method(fs.default, 'open', async () => {
+  const mock = t.mock.method(fs, 'open', async () => {
     throw Object.assign(new Error('private'), { code })
   })
   syncBuiltinESMExports()
@@ -342,4 +423,59 @@ test('verified single-link document identity follows a rename and excludes hard 
   const aliased = await read(next)
   assert.ok(typeof aliased === 'object')
   assert.equal(aliased.fileId, undefined)
+})
+
+test('unwatch during registration releases the late subscription without forwarding events', async t => {
+  const { root } = await workspace(t)
+  let started!: () => void
+  const registering = new Promise<void>(resolve => { started = resolve })
+  let finish!: () => void
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  let send!: import('@get-bb/plugin-sdk').ExperimentalHostWatchListener
+  let disposed = 0
+  const host = experimental_createHostEntryHarness(entry, {
+    async experimental_watch(_, listener) {
+      send = listener
+      started()
+      await pending
+      return { async dispose() { disposed++ } }
+    },
+  })
+  t.after(() => host.experimental_dispose())
+  const id = 'pending'
+  const watch = host.experimental_call('watch', { root, id })
+  await registering
+  await host.experimental_call('unwatch', { id })
+  finish()
+  assert.equal(await watch, false)
+  await send({ kind: 'rescan-required' })
+  assert.deepEqual(host.experimental_getSignals(), [])
+  await host.experimental_call('unwatch', { id })
+  assert.equal(disposed, 1)
+})
+
+test('failed registration can retry and obsolete callbacks stay silent after a failed disposal', async t => {
+  const { root } = await workspace(t)
+  const listeners: import('@get-bb/plugin-sdk').ExperimentalHostWatchListener[] = []
+  let disposed = 0
+  const host = experimental_createHostEntryHarness(entry, {
+    async experimental_watch(_, listener) {
+      listeners.push(listener)
+      if (listeners.length === 1) throw new Error('private registration details')
+      return { async dispose() {
+        if (++disposed === 1) throw new Error('private disposal details')
+      } }
+    },
+  })
+  t.after(() => host.experimental_dispose())
+  const id = 'retry'
+  const start = () => host.experimental_call('watch', { root, id })
+  assert.equal(await start(), false)
+  assert.equal(await start(), true)
+  assert.equal(await host.experimental_call('unwatch', { id }), null)
+  assert.equal(await start(), true)
+  for (const send of listeners) await send({ kind: 'rescan-required' })
+  assert.deepEqual(host.experimental_getSignals().map(event => event.payload), [{ id, kind: 'rescan-required' }])
+  await host.experimental_dispose()
+  assert.equal(disposed, 2)
 })
