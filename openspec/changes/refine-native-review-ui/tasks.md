@@ -16,5 +16,5 @@
 
 ## 3. Readiness
 
-- [ ] 3.1 Exercise partial resources, long labels, formatting and Unicode fallback.
+- [x] 3.1 Exercise partial resources, long labels, formatting and Unicode fallback.
 - [ ] 3.2 Document the icon audit and reconcile scenarios with regression checks.
