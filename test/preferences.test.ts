@@ -15,7 +15,7 @@ test('first use and invalid stored records get independent global defaults', () 
 
 test('invalid keys recover independently without coercion or inherited values', () => {
   const values = Object.assign(Object.create({ attachOnReview: false }), {
-    defaultView: 'all', defaultSort: 'oldest', attachOnAgentEdit: false, extra: true,
+    defaultView: 'all', defaultSort: 'invalid', attachOnAgentEdit: false, extra: true,
   })
   assert.deepEqual(effectiveSettings(values), {
     defaultView: 'all', defaultSort: 'newest', attachOnAgentEdit: false, attachOnReview: true,
@@ -25,4 +25,10 @@ test('invalid keys recover independently without coercion or inherited values', 
   }), {
     defaultView: 'current', defaultSort: 'name', attachOnAgentEdit: true, attachOnReview: false,
   })
+})
+
+test('defaults can select any supported catalog order', () => {
+  for (const defaultSort of ['newest', 'oldest', 'name', 'reverseName']) {
+    assert.equal(effectiveSettings({ defaultSort }).defaultSort, defaultSort)
+  }
 })
