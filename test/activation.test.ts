@@ -552,3 +552,23 @@ test('drop in-flight confirmations across a rewrite or a temporary root switch',
     assert.deepEqual(await read(), { members: [], touched: [] })
   }
 })
+
+test('recover a missed page of edits on reopen and keep exact touches across restart', async t => {
+  const { rows, read, harness, input } = await tracking(t)
+  await read()
+  for (let seq = 1; seq <= 100; seq++) rows.push(completion(seq, { type: 'commandExecution' }))
+  rows.push(completion(101, { changes: [{ kind: 'update', path: spec }] }))
+  const expected = { members: [spec], touched: [spec] }
+  assert.deepEqual(await read(), expected)
+  rows.push(completion(102, { type: 'commandExecution', command: 'git commit' }),
+    completion(103, { type: 'commandExecution', command: 'git revert' }), completion(104, { type: 'userMessage' }))
+  assert.deepEqual(await read(), expected)
+  const pages = harness.inspection.sdk.callsTo('threads.events.list').map(([input]) => input as {
+    types: string[], order: string, afterSeq: number, limit: number,
+  })
+  assert.ok(pages.every(page => page.limit <= 100 && page.types.join() === 'item/completed'))
+  assert.ok(pages.some(page => page.order === 'asc' && page.afterSeq === 100))
+  const next = await harness.lifecycle.reload(plugin)
+  t.after(() => next.harness.lifecycle.dispose())
+  assert.deepEqual(await next.harness.behavior.callRpc('session', input), expected)
+})

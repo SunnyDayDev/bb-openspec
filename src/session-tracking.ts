@@ -17,23 +17,33 @@ async function edits(bb: BbPluginApi, threadId: string, root: string, signal: Ab
     const [head] = await events.list({ ...request, order: 'desc', limit: 1 })
     return { seq: head?.seq ?? 0, paths }
   }
-  const rows = await events.list({ ...request, order: 'asc', afterSeq, limit: 100 })
   const windows = /^[a-z]:[\\/]/i.test(root)
   const slash = (path: string) => windows ? path.replaceAll('\\', '/') : path
   const prefix = slash(root).replace(/\/?$/, '/')
-  for (const row of rows) {
-    if (!(row.createdAt > createdAt) || row.seq <= afterSeq) continue
-    if (row.type !== 'item/completed' || row.threadId !== threadId) continue
-    const { item } = row.data
-    if (item.type !== 'fileChange' || item.status !== 'completed' || item.error || item.approvalStatus) continue
-    for (const change of item.changes) {
-      if (change.kind !== 'add' && change.kind !== 'update') continue
-      const destination = slash(change.movePath ?? change.path)
-      const path = destination.startsWith(prefix) ? destination.slice(prefix.length) : destination
-      if (classify(path)) paths.add(path)
+  let seq = afterSeq
+  let head
+  do {
+    const rows = await events.list({ ...request, order: 'asc', afterSeq: seq, limit: 100 })
+    for (const row of rows) {
+      if (!Number.isSafeInteger(row.seq) || row.seq <= seq) throw new Error()
+      if (head && row.seq > head.seq) break
+      seq = row.seq
+      if (!(row.createdAt > createdAt)) continue
+      if (row.type !== 'item/completed' || row.threadId !== threadId) continue
+      const { item } = row.data
+      if (item.type !== 'fileChange' || item.status !== 'completed' || item.error || item.approvalStatus) continue
+      for (const change of item.changes) {
+        if (change.kind !== 'add' && change.kind !== 'update') continue
+        const destination = slash(change.movePath ?? change.path)
+        const path = destination.startsWith(prefix) ? destination.slice(prefix.length) : destination
+        if (classify(path)) paths.add(path)
+      }
     }
-  }
-  return { seq: rows.at(-1)?.seq ?? afterSeq, paths }
+    if (rows.length < 100) break
+    // Freeze the upper bound before fetching more pages in a busy thread.
+    if (!head) [head] = await events.list({ ...request, order: 'desc', limit: 1 })
+  } while (head && seq < head.seq)
+  return { seq, paths }
 }
 
 export function trackSessions(
