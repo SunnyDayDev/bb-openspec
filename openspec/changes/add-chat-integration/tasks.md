@@ -4,7 +4,7 @@
 
 - [x] 1.1 Test and register a non-disclosing marker provider, including copied and invalid IDs.
 - [x] 1.2 Verify a native append, inline context and draft preservation in the BB harness.
-- [ ] 1.3 Exercise navigation and verification failure during confirmation and retain input.
+- [x] 1.3 Exercise navigation and verification failure during confirmation and retain input.
 
 ## 2. Draft membership
 

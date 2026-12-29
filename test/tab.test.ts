@@ -1303,3 +1303,35 @@ test('append an icon and visible review to the native draft without replacing co
   const app = await loadPluginApp(() => import('../src/app.ts'))
   assert.ok(app.icons.some(icon => icon.name === 'openspec-review'))
 })
+
+test('confirmation rechecks the verified revision and abandons a superseded composer', async t => {
+  const tab = await documentTab()
+  let calls = 0
+  let resolve!: (value: typeof snapshot) => void
+  const pending = new Promise<typeof snapshot>(ok => { resolve = ok })
+  const slot = renderSlot(tab, chatTab, {
+    composer: { scope: chatScope }, experimental_rpcContract: queries,
+    rpc: { document: () => {
+      calls++
+      if (calls === 1) return snapshot
+      if (calls === 2) return { ...snapshot, revision: 'c'.repeat(64) }
+      return pending
+    } },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  selectPassage((await slot.findByText(snapshot.source)).firstChild!)
+  const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
+  click('Add to Chat…')
+  fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Keep me' } })
+  await act(async () => { click('Add to Chat') })
+  assert.equal(slot.inspection.composer.text, '')
+  slot.getByText('Could not add to chat. Try again.')
+  click('Add to Chat')
+  await slot.behavior.setComposerScope({ ...chatScope, threadId: 'other' })
+  await slot.behavior.setComposerScope(chatScope)
+  await act(async () => resolve(snapshot))
+  assert.equal(calls, 3)
+  assert.equal(slot.inspection.composer.text, '')
+  slot.getByDisplayValue('Keep me')
+  assert.ok(!slot.inspection.rpcCalls.some(call => call.method === 'updateSession'))
+})

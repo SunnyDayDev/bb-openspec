@@ -59,10 +59,10 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
   const input = useMemo(() => ({ threadId, environmentId, path, scopeId }), [threadId, environmentId, path, scopeId])
   const { data, error, refetch, isFetching } = experimental_useRpcQuery({ contract: queries, method: 'document', input })
   const ready = useVerified(input, refetch)
-  const chat = useChat(input)
   const result = error ? 'unavailable' : ready ? data : undefined
   const [last, setLast] = useState<{ source: string, revision: string }>()
   const snapshot = result === 'temporary' ? last : typeof result === 'object' ? result : undefined
+  const chat = useChat(input, typeof result === 'object' ? result.revision : undefined)
   useEffect(() => {
     if (snapshot?.revision !== last?.revision) setLast(snapshot)
   }, [snapshot, last])
