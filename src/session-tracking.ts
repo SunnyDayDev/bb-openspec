@@ -18,14 +18,17 @@ async function edits(bb: BbPluginApi, threadId: string, root: string, signal: Ab
     return { seq: head?.seq ?? 0, paths }
   }
   const rows = await events.list({ ...request, order: 'asc', afterSeq, limit: 100 })
-  const prefix = root.endsWith('/') ? root : root + '/'
+  const windows = /^[a-z]:[\\/]/i.test(root)
+  const slash = (path: string) => windows ? path.replaceAll('\\', '/') : path
+  const prefix = slash(root).replace(/\/?$/, '/')
   for (const row of rows) {
     if (row.type !== 'item/completed' || row.threadId !== threadId) continue
     const { item } = row.data
-    if (item.type !== 'fileChange' || item.status !== 'completed') continue
+    if (item.type !== 'fileChange' || item.status !== 'completed' || item.error || item.approvalStatus) continue
     for (const change of item.changes) {
       if (change.kind !== 'add' && change.kind !== 'update') continue
-      const path = change.path.startsWith(prefix) ? change.path.slice(prefix.length) : change.path
+      const destination = slash(change.movePath ?? change.path)
+      const path = destination.startsWith(prefix) ? destination.slice(prefix.length) : destination
       if (classify(path)) paths.add(path)
     }
   }

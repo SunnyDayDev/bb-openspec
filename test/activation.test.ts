@@ -483,3 +483,26 @@ test('live completed edits verify new and dirty targets and invalidate the sessi
   assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [spec, design] } })
   assert.deepEqual(await read(), { members: [spec, 'openspec/changes/edit'], touched: [spec, design] })
 })
+
+test('ignore ambiguous completions, foreign rows and unsafe targets and verify only move destinations', async t => {
+  const { read, rows, calls, root, thread, harness } = await tracking(t)
+  const changes = [{ kind: 'update', path: spec }]
+  await read()
+  rows.push(...[
+    { type: 'fileRead' }, { type: 'commandExecution' }, { status: 'failed' }, { status: 'pending' },
+    { status: 'interrupted' }, { approvalStatus: 'denied' }, { error: 'failed' },
+  ].map((fields, i) => completion(i + 1, { changes, ...fields })))
+  rows.push({ ...completion(8, { changes }), threadId: 'other' })
+  const missing = 'openspec/specs/gone/spec.md'
+  rows.push(completion(9, { changes: [
+    { kind: 'delete', path: spec }, { kind: 'update', path: root + '-other/' + spec },
+    { kind: 'update', path: '../' + spec }, { kind: 'add', path: missing },
+    { kind: 'update', path: 'openspec/changes/archive/design.md' },
+    { kind: 'update', path: spec, movePath: join(root, design) },
+  ] }))
+  const before = calls.length
+  await harness.behavior.emitThreadEvent('experimental_thread.events', { thread: { ...thread, id: 'other' }, sequence: 9 })
+  assert.equal(calls.length, before)
+  assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design] })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [missing, design] } })
+})
