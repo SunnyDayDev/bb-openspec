@@ -10,15 +10,24 @@ function memberKey(path: string) {
 }
 
 export class Membership {
-  private members = new Set<string>()
+  private members = new Map<string, Set<string>>()
 
   attach(path: string) {
     const key = memberKey(path)
-    if (key) this.members.add(key)
+    if (!key) return
+    if (!this.members.has(key)) this.members.set(key, new Set())
+    return this.members.get(key)
+  }
+
+  touch(path: string) {
+    this.attach(path)?.add(path)
   }
 
   snapshot() {
-    return { members: [...this.members] }
+    return {
+      members: [...this.members.keys()],
+      touched: [...this.members.values()].flatMap(paths => [...paths]),
+    }
   }
 }
 

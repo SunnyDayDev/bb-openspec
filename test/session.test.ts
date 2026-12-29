@@ -28,3 +28,18 @@ test('attach an incomplete change and project new siblings from each inventory',
   const all = catalog(...siblings, canonical, 'openspec/changes/editor/design.md')
   assert.deepEqual(sessionCatalog(all, session), catalog(...siblings))
 })
+
+test('merge manual and confirmed sources without promoting siblings to touched', () => {
+  const members = new Membership()
+  members.attach(design)
+  assert.deepEqual(members.snapshot().touched, [])
+  members.touch(delta)
+  members.touch(delta)
+  members.attach(design)
+  members.touch(canonical)
+  members.attach(canonical)
+  members.touch('openspec/changes/archive/design.md')
+  assert.deepEqual(members.snapshot(), {
+    members: ['openspec/changes/edit', canonical], touched: [delta, canonical],
+  })
+})

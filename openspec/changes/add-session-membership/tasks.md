@@ -4,7 +4,7 @@
 
 - [x] 1.1 Test and implement exact canonical membership.
 - [x] 1.2 Verify a change includes every current sibling after refresh.
-- [ ] 1.3 Test deduplication and exact touched paths across sources.
+- [x] 1.3 Test deduplication and exact touched paths across sources.
 - [ ] 1.4 Test detach and subsequent new work in isolation.
 
 ## 2. BB integration
