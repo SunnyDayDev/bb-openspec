@@ -29,7 +29,13 @@ Prefer short methods and cohesive classes with few dependencies. Extract an abst
 - [Server](../src/server.ts) and [app](../src/app.ts) are the composition points for BB registrations. The package uses the stable SDK and leaves the BB runtime to the host.
 - [Preferences](../src/preferences.ts) resolves each stored value independently against global defaults. Keep any future project precedence here. The [BB settings adapter](../src/bb-settings.ts) reads fresh values through the SDK. BB renders and saves the [global preferences](../skills/settings.md). If reading them fails, navigation can still use saved choices and built-in defaults. Automatic attachment pauses until the next successful read. There is no project configuration write.
 - [State keys](../src/state-key.ts) encode the state kind, thread, environment, host and workspace root as a tuple. Pass the resolved workspace identity and skip storage when the key is null. Keep keys private because they contain paths. No persistence or workspace access is required to construct them.
-- [Messages](../src/messages.ts) owns runtime text and formatting. Register another language factory in the typed resource map. TypeScript checks missing keys against English. Keep document text and OpenSpec keywords intact when interpolating. Static plugin identity belongs in the BB manifest.
+- [Messages](../src/messages.ts) owns runtime text and formatting. Register another language factory in the typed resource map. TypeScript checks production factories against English. Missing or blank labels in a partial resource use the English message with regional number formatting. Keep document text and OpenSpec keywords intact when interpolating. Static plugin identity belongs in the BB manifest.
+
+## Panel controls and identity
+
+The [checked book](../assets/book.svg) supplies the standalone BB mask. The app registers the same shape as `openspec-review` for the fixed tab, canonical rows and draft mentions. Inline review buttons reuse the registered component. Keep the two paths in sync. The tab tests compare geometry and verify host sizing and tint.
+
+The [controls](../src/controls.ts) use native buttons, fields, BB theme colors and inset focus outlines. A named group keeps normal Tab navigation. Look up icons in the target BB build before changing names. The SDK harness accepts unknown names that BB can display as a lightning bolt. In BB 0.52.1 the panel uses FileText, Layers, ListTodo and FileDiff for artifacts, ArrowReloadHorizontal for refresh and ChevronsUp and ChevronsDown for folding. Check, Plus, Search, X and the four single chevrons cover membership, find and navigation. Verify selected and inactive tabs, long labels and wrapped controls in both themes in the real shell. DOM tests cannot measure native menu placement or rendered contrast.
 
 ## Activation
 

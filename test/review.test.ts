@@ -35,6 +35,8 @@ test('reject blank, empty, unscoped or unsupported annotations', () => {
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
 const { render, act, cleanup, fireEvent } = await import('@testing-library/react')
+const { installTestPluginRuntime } = await import('@get-bb/plugin-sdk/testing/app')
+installTestPluginRuntime()
 afterEach(cleanup)
 after(() => dom.window.close())
 
@@ -124,7 +126,11 @@ test('cancel and Escape restore the article without changing earlier comments', 
   view.click('Edit')
   view.type('Discard this')
   const field = view.getByRole('textbox')
-  assert.ok(fireEvent.keyDown(field, { key: 'Escape', isComposing: true }))
+  for (const modifier of [{ isComposing: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
+    assert.ok(fireEvent.keyDown(field, { key: 'Escape', ...modifier }))
+    assert.ok(document.activeElement === field)
+    assert.equal((field as HTMLTextAreaElement).value, 'Discard this')
+  }
   assert.ok(!fireEvent.keyDown(field, { key: 'Escape' }))
   view.getByText('Keep this')
   assert.ok(document.activeElement === view.article)
@@ -342,4 +348,32 @@ test('warn about a second originally repeated quote even when the first note sti
   assert.ok(view.queryByText(/1 outdated/))
   click('Next annotation')
   view.getByText('Outdated · Original quote and location.')
+})
+
+test('keyboard preparation keeps the checked book and exact Unicode review through confirmation', async () => {
+  const quote = '東京 👩🏽‍💻'
+  const comment = '  Данные\ne\u0301?'
+  const notes: Annotation[] = []
+  const view = show(quote, async note => { notes.push(note); return true })
+  const start = view.article.querySelector('p span')!.firstChild!
+  view.article.focus()
+  document.getSelection()!.setBaseAndExtent(start, 0, start, quote.length)
+  fireEvent(document, new window.Event('selectionchange'))
+  const prepare = view.getByRole('button', { name: 'Add to Chat…' })
+  const path = prepare.querySelector('svg path')?.getAttribute('d')
+  assert.ok(path)
+  assert.ok(!fireEvent.keyDown(view.article, { key: 'Enter', altKey: true }))
+  const field = view.getByRole('textbox')
+  assert.ok(document.activeElement === field)
+  view.type(comment)
+  const confirm = view.getByRole('button', { name: 'Add to Chat' })
+  assert.equal(confirm.querySelector('svg path')?.getAttribute('d'), path)
+  assert.ok(confirm.parentElement?.classList.contains('flex-wrap'))
+  for (const element of [field, confirm, view.getByRole('button', { name: 'Cancel' })]) {
+    assert.match(element.className, /focus-visible:outline-2/)
+  }
+  await act(async () => confirm.click())
+  assert.equal(notes[0].quote, quote)
+  assert.equal(notes[0].comment, comment)
+  assert.ok(document.activeElement === view.article)
 })

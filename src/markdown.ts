@@ -1,3 +1,4 @@
+import { field, focus, iconButton } from './controls.ts'
 import { useReview, type Review } from './review.ts'
 import { createContext, createElement as h, useContext, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Highlights, ReviewMarks, PassageText, reveal, useDocumentFind, type Run } from './document-find.ts'
@@ -31,7 +32,7 @@ const Follow = createContext<(url: string) => void>(() => {})
 function Reference({ url, children }: { url: string, children?: ReactNode }) {
   const follow = useContext(Follow)
   return h('button', {
-    type: 'button', role: 'link', className: 'inline cursor-pointer select-text text-start underline',
+    type: 'button', role: 'link', className: focus + ' inline cursor-pointer select-text text-start underline',
     onClick: event => {
       event.preventDefault()
       follow(url)
@@ -111,11 +112,11 @@ function render(source: string, prefix: string, tasks: boolean) {
     const raw = source.slice(start, end)
     const label = raw.trim()
     const accent = level === 2 && node.parent?.name === 'Document' && deltaAccents.get(label)
-    const size = level === 1 ? 'text-lg' : 'text-base'
+    const size = level === 1 ? 'text-lg' : level === 2 ? 'text-base' : 'text-sm'
     const id = prefix + '-' + node.from
     const title = h('h' + level, {
       id, key: node.from, tabIndex: -1,
-      className: 'inline font-semibold ' + size + (accent ? ' border-s-4 ps-2 ' + accent : ''),
+      className: focus + ' inline font-semibold ' + size + (accent ? ' border-s-4 ps-2 ' + accent : ''),
     }, inline(node, end - raw.trimStart().length, start + raw.trimEnd().length))
     return { level, id, title, label }
   }
@@ -130,7 +131,7 @@ function render(source: string, prefix: string, tasks: boolean) {
       while (groups.length && groups.at(-1)!.level >= level) {
         const group = groups.pop()!
         const className = !group.grouped ? 'my-2' : group.level === 3
-          ? 'my-2 rounded-md border border-border px-2 pb-1'
+          ? 'my-2 rounded-md border border-border px-2 py-1'
           : 'my-2 border-s-2 border-border ps-2'
         target().push(h('details', {
           key: group.id, open: true, className,
@@ -152,7 +153,7 @@ function render(source: string, prefix: string, tasks: boolean) {
       const scenario = level === 4 && groups.at(-1)?.grouped && /^Scenario:\s+\S/.test(label)
       outline.push({ level, id, label: runs.slice(firstRun).map(run => run.value).join('') })
       groups.push({ level, id, grouped: requirement || !!scenario, children: [
-        h('summary', { key: id, className: 'cursor-pointer' }, title),
+        h('summary', { key: id, className: focus + ' cursor-pointer rounded py-0.5 hover:bg-accent hover:text-accent-foreground' }, title),
       ] })
       const counts = totals?.groups.get(node.from)
       if (counts) target().push(meter(counts, progress.group, id + '-progress'))
@@ -291,24 +292,26 @@ function Passage({ source, revision, tasks = false, path, openDocument, takeFrag
     ref.current!.querySelectorAll('details').forEach(section => { section.open = open })
   }
 
-  return h('div', { onKeyDown: find.onKeyDown, className: 'flex h-full min-h-0 flex-col gap-1 p-2' },
-    outline.length > 0 && h('div', { className: 'flex flex-wrap items-center gap-2 text-xs' },
-      h('select', {
-        'aria-label': labels.outline, value: '', className: 'min-w-0 flex-1 bg-background',
-        onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
-          jump(Number(event.currentTarget.value))
-        },
+  return h('div', { onKeyDown: find.onKeyDown, className: 'flex h-full min-h-0 min-w-0 flex-col gap-1 p-2 text-foreground [overflow-wrap:anywhere]' },
+    h('div', {
+      role: 'group', 'aria-label': labels.tools,
+      className: 'flex flex-wrap items-center gap-1 border-b border-border pb-1.5 text-xs',
+    },
+      outline.length > 0 && h('select', {
+        'aria-label': labels.outline, title: labels.outline, value: '',
+        className: field + ' grow basis-32 cursor-pointer',
+        onChange: (event: React.ChangeEvent<HTMLSelectElement>) => jump(Number(event.currentTarget.value)),
       }, h('option', { value: '', disabled: true }, labels.outline),
       outline.map(({ id, label, level }, i) => h('option', { key: id, value: i },
         '  '.repeat(level - 1) + labels.section(i + 1, label)))),
-      h('button', { type: 'button', onClick: () => foldAll(false) }, labels.collapse),
-      h('button', { type: 'button', onClick: () => foldAll(true) }, labels.expand)),
-    h('div', { className: 'flex items-center gap-1 text-xs' },
-      h('div', { className: 'min-w-0 flex-1' }, find.controls), refresh),
+      outline.length > 0 && h('div', { className: 'flex rounded-md bg-muted' },
+        iconButton(labels.collapse, 'ChevronsUp', () => foldAll(false)),
+        iconButton(labels.expand, 'ChevronsDown', () => foldAll(true))),
+      refresh, find.controls),
     stale && h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, labels.stale),
     error && h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, error),
     h('article', {
-      ref, tabIndex: 0, onKeyDown: feedback.onKeyDown, className: 'min-h-0 min-w-0 flex-1 overflow-auto select-text break-words text-sm leading-relaxed',
+      ref, tabIndex: 0, onKeyDown: feedback.onKeyDown, className: focus + ' min-h-0 min-w-0 flex-1 overflow-auto select-text text-sm leading-relaxed',
     }, h(Follow.Provider, { value: follow }, h(Highlights.Provider, { value: find.highlights },
       h(ReviewMarks.Provider, { value: feedback.marks }, body)))),
     feedback.controls,

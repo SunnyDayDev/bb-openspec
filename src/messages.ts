@@ -96,6 +96,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       previous: 'Previous match',
       next: 'Next match',
       matches: (current: number, total: number) => number.format(current) + ' of ' + number.format(total),
+      tools: 'Document tools',
       outline: 'Document outline',
       collapse: 'Collapse all',
       expand: 'Expand all',
@@ -128,7 +129,22 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
 
 const resources = new Map<string, typeof english>([['en', english]])
 
-export function messages(locale = 'en') {
+type PartialText<T> = { [K in keyof T]?: T[K] extends Record<string, unknown> ? PartialText<T[K]> : T[K] }
+type Translation = (...args: Parameters<typeof english>) => PartialText<ReturnType<typeof english>>
+
+// Overlay only known keys on a fresh English tree, including nested groups like review.fields.
+function translateGroup(base: Record<string, unknown>, translated: Record<string, unknown>) {
+  for (const [key, original] of Object.entries(base)) {
+    const value = translated[key]
+    if (typeof value === 'object' && value && typeof original === 'object' && original) {
+      translateGroup(original as Record<string, unknown>, value as Record<string, unknown>)
+    } else if (typeof original === typeof value && (typeof value === 'function' || typeof value === 'string' && value.trim())) {
+      base[key] = value
+    }
+  }
+}
+
+export function messages(locale = 'en', languages: ReadonlyMap<string, Translation> = resources) {
   let language: string
   try {
     language = new Intl.Locale(locale).language
@@ -136,11 +152,13 @@ export function messages(locale = 'en') {
     language = 'en'
     locale = 'en'
   }
-  const translate = resources.get(language)
+  const translate = languages.get(language)
   const tag = translate ? locale : 'en'
   const number = new Intl.NumberFormat(tag)
+  const text = english(number, new Intl.PluralRules('en'))
+  if (translate && translate !== english) translateGroup(text, translate(number, new Intl.PluralRules(tag)))
   return {
-    ...(translate ?? english)(number, new Intl.PluralRules(tag)),
+    ...text,
     number: number.format,
     date: new Intl.DateTimeFormat(tag, { dateStyle: 'medium' }).format,
   }

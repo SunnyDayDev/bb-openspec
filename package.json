@@ -11,7 +11,7 @@
     "name": "OpenSpec",
     "description": "OpenSpec document review for BB.",
     "branding": {
-      "icon": "BookOpen"
+      "icon": "./assets/book.svg"
     },
     "server": "./src/server.ts",
     "skills": [],

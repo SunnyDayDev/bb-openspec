@@ -1,3 +1,4 @@
+import { action } from './controls.ts'
 import { book } from './review.ts'
 import { reviewIcon } from './draft-review.ts'
 import { refreshButton, useVerified } from './refresh.ts'
@@ -95,21 +96,22 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError, s
 
   return createElement(Fragment, null,
     createElement('div', { className: 'row-start-1 flex min-w-0 flex-wrap items-center gap-1 text-xs' },
-      ...(['current', 'all'] as const).map(value => createElement('button', {
-        key: value, type: 'button', 'aria-pressed': value === view, disabled: value === 'current' && unavailable,
-        className: 'min-h-6 rounded px-1.5 hover:bg-accent focus-visible:outline aria-pressed:bg-accent aria-pressed:font-medium',
-        onClick: () => { if (view !== value) void update({ ...choices, view: value }) },
-      }, text.settings.views[value])),
+      createElement('div', { className: 'flex min-w-0 flex-wrap gap-0.5 rounded-md bg-muted p-0.5' },
+        ...(['current', 'all'] as const).map(value => createElement('button', {
+          key: value, type: 'button', 'aria-pressed': value === view, disabled: value === 'current' && unavailable,
+          className: action + ' underline-offset-4 aria-pressed:bg-card aria-pressed:font-medium aria-pressed:underline',
+          onClick: () => { if (view !== value) void update({ ...choices, view: value }) },
+        }, text.settings.views[value]))),
       refreshButton(reload, busy || session.isFetching),
       view === 'current' && !!membership?.members.length && createElement('button', {
         type: 'button', disabled: pending,
-        className: 'min-h-6 rounded px-1.5 hover:bg-accent focus-visible:outline',
+        className: action,
         onClick: () => void mutate(() => rpc.call('clearSession', scope)),
       }, text.catalog.clearSession)),
     unavailable && createElement('div', { className: 'col-span-full flex flex-wrap items-center gap-1 text-xs' },
       notice(text.catalog.sessionUnavailable),
       createElement('button', {
-        type: 'button', className: 'min-h-6 rounded px-1 underline hover:bg-accent focus-visible:outline',
+        type: 'button', className: action + ' underline',
         onClick: () => void session.refetch(), disabled: session.isFetching,
       }, text.catalog.retrySession)),
     (settingsUnavailable || membership?.settingsUnavailable) && notice(text.catalog.settingsUnavailable),
@@ -164,7 +166,7 @@ export default definePluginApp(app => {
   app.experimental_icons.register({ name: reviewIcon, component: book })
   app.slots.experimental_tab({
     ...catalogTab,
-    icon: 'BookOpen',
+    icon: reviewIcon,
     title: labels.title,
     layout: 'padded',
     useVisible(props: ExperimentalThreadTabProps) {
@@ -177,7 +179,7 @@ export default definePluginApp(app => {
         return createElement(Fragment, null, notice(labels[status ?? 'loading']),
           status && refreshButton(refetch, fetching))
       }
-      return createElement('section', { className: 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-1 text-sm' },
+      return createElement('section', { className: 'grid grid-cols-1 items-center gap-y-1.5 text-sm text-foreground [overflow-wrap:anywhere]' },
         status === 'empty' ? createElement(Fragment, null, heading(refetch, fetching), notice(text.catalog.empty)) :
           createElement(Inventory, { key: JSON.stringify(input), input, probe: refetch }),
       )

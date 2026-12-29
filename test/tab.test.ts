@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
@@ -15,7 +15,7 @@ import { restoreNavigation } from '../src/navigation.ts'
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
 // Detect input support with jsdom present, but keep the SDK query cache on Node timers.
-const { act, fireEvent, waitFor } = await import('@testing-library/react')
+const { act, fireEvent, render, waitFor } = await import('@testing-library/react')
 Reflect.deleteProperty(globalThis, 'window')
 const { loadPluginApp, renderSlot } = await import('@get-bb/plugin-sdk/testing/app')
 Object.assign(globalThis, { window: dom.window })
@@ -215,6 +215,11 @@ test('browse the native hierarchy and collapse every level with focusable docume
     icons.add(icon)
   }
   assert.equal(icons.size, 5)
+  assert.deepEqual([...icons], ['FileText', 'Layers', 'ListTodo', 'FileDiff', 'openspec-review'])
+  for (const [label, expected] of [['Refresh', 'ArrowReloadHorizontal'], ['Collapse all', 'ChevronsUp']]) {
+    assert.equal(button(label).title, label)
+    assert.equal(button(label).querySelector('[data-icon]')?.getAttribute('data-icon'), expected)
+  }
   toggle('Specs')
   assert.ok(!slot.queryByText('cart/menu'))
   slot.getByText('store/menu')
@@ -1730,4 +1735,53 @@ test('a renamed file with a changed quote permits handoff of the outdated origin
   assert.equal(body.movedTo, target.params.path)
   assert.equal(body.outdated, true)
   assert.equal(body.current, undefined)
+})
+
+test('fixed tab draws the registered review book at host size', async t => {
+  const { tabs, icons } = await loadPluginApp(() => import('../src/app.ts'))
+  const tab = tabs.find(item => item.availability === 'fixed')!
+  assert.equal(tab.icon, 'openspec-review')
+  const icon = icons.find(item => item.name === tab.icon)!
+  const view = render(createElement(icon.component, { className: 'size-4' }))
+  t.after(view.unmount)
+  const svg = view.container.querySelector('svg')
+  assert.ok(svg && svg.classList.contains('size-4'))
+  assert.equal(svg.getAttribute('stroke'), 'currentColor')
+})
+
+test('standalone branding matches the checked book without the BB registry', async t => {
+  const { default: manifest } = await import('../package.json', { with: { type: 'json' } })
+  const asset = manifest.bb.branding.icon
+  assert.match(asset, /^\.\/.*\.svg$/)
+  const svg = await readFile(new URL('../' + asset, import.meta.url), 'utf8')
+  const { book } = await import('../src/review.ts')
+  const view = render(book())
+  t.after(view.unmount)
+  const assetPath = new window.DOMParser().parseFromString(svg, 'image/svg+xml')
+    .querySelector('svg path')?.getAttribute('d')
+  assert.ok(assetPath)
+  assert.equal(assetPath, view.container.querySelector('svg path')?.getAttribute('d'))
+})
+
+test('catalog retains full names and visible focus with little space', async t => {
+  const { tab } = await registration()
+  const name = '長い仕様名'.repeat(30)
+  const documents = [{ path: 'openspec/specs/' + name + '/spec.md', mtimeMs: 1 }]
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', session: emptySession,
+      catalog: () => ({ ...initial, documents, partial: false }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const row = await slot.findByRole('button', { name })
+  const attach = await slot.findByRole('button', { name: 'Include specification ' + name + ' in current session' })
+  const selected = slot.getByRole('button', { name: 'All specs', pressed: true })
+  assert.equal(row.title, name)
+  assert.ok(selected.parentElement?.classList.contains('flex-wrap'))
+  assert.match(selected.className, /aria-pressed:underline/)
+  for (const control of [selected, row, attach, slot.getByRole('searchbox'), slot.getByRole('combobox')]) {
+    control.focus()
+    assert.ok(document.activeElement === control)
+    assert.match(control.className, /focus-visible:outline-2/)
+  }
 })
