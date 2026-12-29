@@ -1,4 +1,5 @@
 import { Markdown } from './markdown.ts'
+import { classify } from './catalog.ts'
 import { createElement as h, useEffect, useState } from 'react'
 import { experimental_useTabVisible, useRpc, type ExperimentalThreadActionTabProps } from '@get-bb/plugin-sdk/app'
 import type { z } from 'zod'
@@ -40,7 +41,7 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
   }, [rpc, threadId, environmentId, path, scopeId])
   if (!result) return status(labels.loading)
   if (result === 'unavailable') return status(labels.unavailable)
-  return h(Markdown, result)
+  return h(Markdown, { ...result, tasks: classify(path)?.kind === 'tasks' })
 }
 
 export function DocumentTab({ threadId, environment, params }: ExperimentalThreadActionTabProps) {

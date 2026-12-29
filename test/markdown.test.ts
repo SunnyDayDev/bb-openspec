@@ -235,3 +235,45 @@ test('code and words containing keywords keep their literal text', () => {
     ['MUST AND', 'WHEN THEN', '**SHALL** GIVEN'])
   assert.deepEqual(Array.from(article.querySelectorAll('mark'), mark => mark.textContent), [])
 })
+
+test('summarize Tasks once per item without changing selections across groups', () => {
+  const source = [
+    '- [ ] outside', '## Phase', '- [X] same', '  - [ ] child', '### More', '1. [x] same',
+    '## Phase', '- [x] last', '# End', '- [ ] outside',
+  ].join('\r\n')
+  const view = render(createElement(Markdown, { source, revision: 'v1', tasks: true }))
+  const article = view.getByRole('article')
+  assert.deepEqual(view.getAllByRole('meter').map(node => node.textContent),
+    ['3/6 done · 50%', '2/3 done · 67%', '1/1 done · 100%'])
+  assert.ok(view.getAllByRole('checkbox').every(box => box.hasAttribute('disabled')))
+  const start = view.getAllByText('same')[1].firstChild!
+  const end = view.getByText('last').firstChild!
+  const range = select(article, source, start, 1, end, 5)
+  assert.equal(range?.quote, 'same\nPhase\n last')
+  assert.equal(range?.section, 'More')
+  assert.equal(range?.start.offset, source.lastIndexOf('same'))
+  assert.equal(range?.end.offset, source.indexOf('last') + 4)
+})
+
+test('ignore empty groups and example checklists but show zero percent for real work', () => {
+  const source = [
+    '## Examples', 'Prose [x] and `- [ ] inline`', '- [y] invalid', '',
+    '> - [x] quoted', '', '    - [x] indented', '', '~~~md', '- [X] fenced', '~~~',
+  ].join('\n')
+  const view = render(createElement(Markdown, { source, revision: 'v1', tasks: true }))
+  assert.equal(view.queryAllByRole('meter').length, 0)
+  view.rerender(createElement(Markdown, {
+    source: source + '\n## Pending\n- [ ] real', revision: 'v2', tasks: true,
+  }))
+  assert.deepEqual(view.getAllByRole('meter').map(node => node.textContent),
+    ['0/1 done · 0%', '0/1 done · 0%'])
+})
+
+test('only a leading task marker counts within a multi-paragraph list item', () => {
+  const source = '- [x] task\n\n  [ ] continued\n\n- ordinary\n\n  [x] example'
+  const view = render(createElement(Markdown, { source, revision: 'v1', tasks: true }))
+  assert.equal(view.getByRole('meter').textContent, '1/1 done · 100%')
+  assert.equal(view.getAllByRole('checkbox').length, 1)
+  const start = view.getByText('[ ] continued').firstChild!
+  assert.equal(select(view.getByRole('article'), source, start, 0, start, 3)?.quote, '[ ]')
+})

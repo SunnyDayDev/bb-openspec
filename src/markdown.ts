@@ -1,10 +1,10 @@
 import { createElement as h, Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { locateSelection, sourceMap } from './selection.ts'
 import { messages } from './messages.ts'
-import { parser, GFM } from '@lezer/markdown'
+import { isTask, markdown, taskProgress, type TaskCounts } from './task-progress.ts'
 import type { SyntaxNode } from '@lezer/common'
 
-const markdown = parser.configure(GFM)
+const { viewer: labels, progress } = messages()
 const keywords = /(?<![\p{L}\p{M}\p{N}\p{Pc}])(?:SHALL|MUST|GIVEN|WHEN|THEN|AND)(?![\p{L}\p{M}\p{N}\p{Pc}])/gu
 const deltaAccents = new Map([
   ['ADDED Requirements', 'border-[color:var(--diff-added)]'],
@@ -13,7 +13,16 @@ const deltaAccents = new Map([
   ['RENAMED Requirements', 'border-[color:var(--timeline-accent)]'],
 ])
 
-function render(source: string, prefix: string) {
+function meter(value: TaskCounts, label: string, key: string) {
+  const summary = progress.summary(value)
+  return h('div', {
+    key, role: 'meter', 'aria-label': label, 'aria-valuetext': summary,
+    'aria-valuemin': 0, 'aria-valuemax': value.total, 'aria-valuenow': value.done,
+    className: 'select-none text-xs tabular-nums text-muted-foreground',
+  }, summary)
+}
+
+function render(source: string, prefix: string, tasks: boolean) {
   function text(from: number, to: number) {
     if (from >= to) return null
     return h('span', { key: from, 'data-from': from }, source.slice(from, to))
@@ -42,6 +51,7 @@ function render(source: string, prefix: string) {
 
     for (let child = node.firstChild; child && child.from < to; child = child.nextSibling) {
       if (child.to <= from) continue
+      if (child.name === 'TaskMarker' && !isTask(node)) continue
       prose(child.from)
       result.push(element(child))
       offset = child.to
@@ -88,8 +98,9 @@ function render(source: string, prefix: string) {
     return { level, id, title, label }
   }
 
-  function documentBlocks(root: SyntaxNode) {
+  function documentBlocks(root: SyntaxNode, totals: ReturnType<typeof taskProgress>) {
     const result: ReactNode[] = []
+    if (totals) result.push(meter(totals.overall, progress.overall, 'overall'))
     const groups: { level: number, id: string, children: ReactNode[] }[] = []
     const target = () => groups.at(-1)?.children ?? result
 
@@ -117,6 +128,8 @@ function render(source: string, prefix: string) {
       const scenario = level === 4 && groups.length && /^Scenario:\s+\S/.test(label)
       if (requirement || scenario) groups.push({ level, id, children: [] })
       target().push(title)
+      const counts = totals?.groups.get(node.from)
+      if (counts) target().push(meter(counts, progress.group, id + '-progress'))
     }
     closeGroups(0)
     return result
@@ -148,9 +161,9 @@ function render(source: string, prefix: string) {
         key, start: parseInt(source.slice(from, to), 10), className: 'list-decimal ps-5',
       }, blocks(node))
       case 'ListItem': return h('li', {
-        key, className: node.getChild('Task') ? 'list-none' : undefined,
+        key, className: isTask(node.getChild('Task')) ? 'list-none' : undefined,
       }, blocks(node))
-      case 'Task': return h('span', { key }, inline(node))
+      case 'Task': return h(isTask(node) ? 'span' : 'p', { key }, inline(node))
       case 'TaskMarker': return h('input', {
         key, type: 'checkbox', disabled: true, checked: source[from + 1] !== ' ',
         'aria-label': source.slice(to, node.parent!.to).trim(),
@@ -178,20 +191,20 @@ function render(source: string, prefix: string) {
   }
 
   try {
-    return documentBlocks(markdown.parse(source).topNode)
+    const tree = markdown.parse(source)
+    return documentBlocks(tree.topNode, tasks ? taskProgress(source, tree) : undefined)
   } catch {
     return h('pre', { className: 'whitespace-pre-wrap' }, text(0, source.length))
   }
 }
 
-const labels = messages().viewer
-type Snapshot = { source: string, revision: string }
+type Snapshot = { source: string, revision: string, tasks?: boolean }
 
-function Passage({ source, revision }: Snapshot) {
+function Passage({ source, revision, tasks = false }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
   const prefix = useId()
-  const body = useMemo(() => render(map.text, prefix), [map, prefix])
+  const body = useMemo(() => render(map.text, prefix, tasks), [map, prefix, tasks])
   const [selection, setSelection] = useState<ReturnType<typeof locateSelection>>()
 
   useEffect(() => {

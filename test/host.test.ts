@@ -1,3 +1,4 @@
+import { markdown } from '../src/task-progress.ts'
 import { discover } from '../src/discovery.ts'
 import assert from 'node:assert/strict'
 import { stat, chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
@@ -200,4 +201,44 @@ test('refuse missing, linked, unsupported and invalid UTF-8 documents', async t 
   for (const invalid of ['openspec/changes/archive/tasks.md', '../spec.md', outside]) {
     await assert.rejects(read(invalid))
   }
+})
+
+test('catalog returns counts alone for a verified checklist without modifying it', async t => {
+  const { root, catalog, read } = await workspace(t)
+  const path = 'openspec/changes/cart/tasks.md'
+  const source = '## Private\r\n- [X] secret\r\n  - [ ] private\r\n\r\n~~~\r\n- [ ] example\r\n~~~'
+  await mkdir(dirname(join(root, path)), { recursive: true })
+  await writeFile(join(root, path), source)
+  const { mtimeMs } = await stat(join(root, path))
+  const before = await read(path)
+  assert.deepEqual(await catalog(), {
+    documents: [{ path, mtimeMs, progress: { done: 1, total: 2 } }], partial: false,
+  })
+  assert.deepEqual(await read(path), before)
+  assert.equal((await stat(join(root, path))).mtimeMs, mtimeMs)
+})
+
+test('isolate missing, empty, invalid and unparseable checklists in the catalog', async t => {
+  const { root, catalog } = await workspace(t)
+  const parse = markdown.parse.bind(markdown)
+  t.mock.method(markdown, 'parse', (source: string) => {
+    if (source === 'broken') throw new Error('private')
+    return parse(source)
+  })
+  const expected = []
+  for (const [file, content] of [
+    ['a/tasks.md', 'broken'], ['b/tasks.md', ''], ['c/tasks.md', Buffer.from([255])],
+    ['d/proposal.md', '- [X] not Tasks'], ['e/tasks.md', '- [ ] pending'],
+  ] as const) {
+    const path = 'openspec/changes/' + file
+    await mkdir(dirname(join(root, path)), { recursive: true })
+    await writeFile(join(root, path), content)
+    expected.push({
+      path, mtimeMs: (await stat(join(root, path))).mtimeMs,
+      ...file === 'e/tasks.md' ? { progress: { done: 0, total: 1 } } : {},
+    })
+  }
+  const result = await catalog()
+  assert.ok(result !== 'unavailable' && !result.partial)
+  assert.deepEqual(result.documents.sort((a, b) => a.path.localeCompare(b.path)), expected)
 })

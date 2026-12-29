@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
@@ -579,4 +579,136 @@ test('distinguish a delta named Tasks from its change checklist', async t => {
   t.after(() => slot.lifecycle.unmount())
   for (const row of await slot.findAllByRole('button', { name: 'Tasks' })) fireEvent.click(row)
   assert.deepEqual(titles, ['Tasks · cart', 'Tasks · cart / Specs'])
+})
+
+test('refresh progress only for the active Tasks document', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const tab = await documentTab()
+  let current = { ...snapshot, source: '- [ ] review' }
+  const mount = (path: string) => {
+    const slot = renderSlot(tab, { ...props, params: { ...params, path } }, {
+      experimental_rpcContract: queries, rpc: { document: () => current },
+    })
+    t.after(() => slot.lifecycle.unmount())
+    return slot
+  }
+  const tasks = mount('openspec/changes/cart/tasks.md')
+  const spec = mount('openspec/changes/cart/specs/Tasks/spec.md')
+  await act(async () => {})
+  assert.ok(spec.container.querySelector('input:disabled'))
+  assert.equal(spec.container.querySelector('[role=meter]'), null)
+  assert.equal(tasks.getByRole('meter').textContent, '0/1 done · 0%')
+  current = { source: '- [x] review', revision: 'c'.repeat(64) }
+  await act(async () => t.mock.timers.tick(5000))
+  assert.equal(tasks.getByRole('meter').textContent, '1/1 done · 100%')
+  current = snapshot
+  await act(async () => t.mock.timers.tick(5000))
+  assert.equal(tasks.queryByRole('meter'), null)
+})
+
+test('show progress in full and scoped trees through disclosure and sibling searches', async () => {
+  const { tab } = await registration()
+  for (const view of ['all', 'current']) {
+    const documents = [
+      { path: 'openspec/changes/edit/tasks.md', mtimeMs: 3, progress: { done: 2, total: 3 } },
+      ...inventory.documents.slice(0, view === 'all' ? 4 : 2),
+    ]
+    const slot = renderSlot(tab, props, {
+      experimental_rpcContract: queries,
+      rpc: {
+        activation: () => 'detected', saveNavigation: () => 'saved',
+        catalog: () => ({ ...inventory, documents, navigation: { ...initial.navigation, view } }),
+      },
+    })
+    try {
+      await slot.findByText('Tasks')
+      const group = slot.getByRole('button', { name: 'edit 67%' })
+      slot.getByRole('button', { name: 'Tasks 2/3' })
+      assert.equal(!!slot.queryByText('alpha'), view === 'all')
+      fireEvent.click(group)
+      assert.equal(group.getAttribute('aria-expanded'), 'false')
+      assert.equal(slot.queryByText('2/3'), null)
+      const search = slot.getByRole('searchbox')
+      fireEvent.input(search, { target: { value: 'cart' } })
+      slot.getByRole('button', { name: 'edit 67%' })
+      assert.equal(slot.queryByText('2/3'), null)
+      fireEvent.input(search, { target: { value: '67%' } })
+      slot.getByText('No matching specs.')
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+})
+
+test('refresh catalog counts after saves without losing search or leaking timers', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const { tab } = await registration()
+  const root = await mkdtemp(join(tmpdir(), 'counts-'))
+  t.after(() => rm(root, { force: true, recursive: true }))
+  const host = experimental_createHostEntryHarness(entry)
+  t.after(() => host.experimental_dispose())
+  const dir = join(root, 'openspec', 'changes', 'edit')
+  const path = join(dir, 'tasks.md')
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'design.md'), '')
+  await writeFile(path, '- [ ] open')
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: async input => {
+      if (queries.catalog.input.parse(input).threadId !== props.threadId) return inventory
+      const result = await host.experimental_call('catalog', { root })
+      return result === 'unavailable' ? result : { ...initial, ...result }
+    } },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('0%')
+  const search = slot.getByRole('searchbox') as HTMLInputElement
+  fireEvent.input(search, { target: { value: 'edit' } })
+  fireEvent.click(slot.getByText('edit'))
+  await writeFile(path, '- [x] closed')
+  await act(async () => t.mock.timers.tick(5000))
+  await slot.findByText('100%')
+  assert.equal(search.value, 'edit')
+  assert.equal(slot.queryByText('Tasks'), null)
+  fireEvent.click(slot.getByText('edit'))
+  slot.getByText('1/1')
+  await rm(path)
+  await act(async () => t.mock.timers.tick(5000))
+  await slot.findByRole('button', { name: 'edit' })
+  assert.equal(slot.queryByText('Tasks'), null)
+  await writeFile(path, '- [ ] open')
+  await act(async () => t.mock.timers.tick(5000))
+  await slot.findByText('0/1')
+  slot.lifecycle.rerender(createElement(tab.component, { ...props, threadId: 'other' }))
+  await slot.findByText('alpha')
+  assert.equal(slot.queryByText('0/1'), null)
+  const calls = slot.inspection.rpcCalls.length
+  slot.lifecycle.unmount()
+  await act(async () => t.mock.timers.tick(5000))
+  assert.equal(slot.inspection.rpcCalls.length, calls)
+})
+
+test('skip hidden catalog scans and avoid overlapping progress reads', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const { tab } = await registration()
+  for (const tabVisible of [false, true]) {
+    let finish!: () => void
+    const pending = new Promise<void>(resolve => { finish = resolve })
+    const slot = renderSlot(tab, props, {
+      tabVisible, experimental_rpcContract: queries,
+      rpc: { activation: () => 'detected', catalog: async () => {
+        await pending
+        return inventory
+      } },
+    })
+    try {
+      await act(async () => {})
+      await act(async () => t.mock.timers.tick(10000))
+      const calls = slot.inspection.rpcCalls.filter(call => call.method === 'catalog')
+      assert.equal(calls.length, tabVisible ? 1 : 0)
+    } finally {
+      slot.lifecycle.unmount()
+      await act(async () => finish())
+    }
+  }
 })
