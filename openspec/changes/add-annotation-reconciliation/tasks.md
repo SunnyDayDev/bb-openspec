@@ -21,4 +21,4 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Run strict validation and full plugin checks and reconcile scenario evidence.
+- [x] 4.1 Run strict validation and full plugin checks and reconcile scenario evidence.
