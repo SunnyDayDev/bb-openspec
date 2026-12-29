@@ -1,0 +1,36 @@
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
+
+# Dependencies, output and local caches
+node_modules/
+dist/
+build/
+coverage/
+.cache/
+.npm/
+*.tsbuildinfo
+*.log
+.DS_Store
+
+# Local state and databases
+.beads/
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+
+# Credentials and machine-specific settings
+.env
+.env.*
+!.env.example
+!.env.*.example
+.npmrc
+*.key
+*.pem
+*.p12
+*.pfx

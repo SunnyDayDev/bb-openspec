@@ -1,0 +1,45 @@
+name: Test
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('PR #{0} on {1}', github.event.number, github.event.pull_request.base.sha) || format('Push {0}', github.sha) }}
+
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  OPENSPEC_TELEMETRY: '0'
+
+jobs:
+  checks:
+    name: ${{ github.event_name == 'pull_request' && 'PR checks' || 'Push checks' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Validate specs
+        run: npm run spec:check
+      - name: Select checks
+        id: selection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/ci/scope.mjs
+      - name: Run code checks
+        if: steps.selection.outputs.scope != 'specs' && steps.selection.outputs.scope != 'reuse'
+        run: npm run ci:check
+      - name: Reuse code checks
+        if: steps.selection.outputs.scope == 'reuse'
+        env:
+          EVIDENCE: ${{ steps.selection.outputs.evidence }}
+        run: printf '%s\n' "$EVIDENCE" >> "$GITHUB_STEP_SUMMARY"

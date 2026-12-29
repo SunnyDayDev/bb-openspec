@@ -1,0 +1,42 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Language: English
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Write artifacts, project files and commits in English. Use Russian in user conversations by default.
+  Follow AGENTS.md, docs/architecture.md, docs/development.md and openspec/README.md.
+  bb-openspec is a planned BB plugin for reviewing and annotating specs in OpenSpec projects.
+  Current session means specs touched in the active session. All specs is the project-wide view.
+  Keep product rules independent of BB, storage, filesystem, rendering and delivery adapters.
+  Cover all customer-visible product logic. Specify scenarios before changing behavior, including
+  plugin activation, CLI, UI, API, observable adapter behavior, edge cases and errors.
+  Keep development processes, CI, repository maintenance, helper scripts, tooling, weights,
+  model choices and configuration details in documentation. For mixed work specify only user impact.
+  For gaps, verify the affected path and related cases with code, tests or synthetic reproduction.
+  Record observed behavior in the canonical capability spec before proposing the desired delta.
+
+rules:
+  proposal:
+    - State the goal, intended users, affected capabilities and explicit exclusions.
+  specs:
+    - For each behavioral change describe the expected result and at least one negative or boundary scenario.
+    - Group requirements by capability. Separate verified existing behavior from the proposed delta.
+  design:
+    - Explain compatibility, trust boundaries, risks and trade-offs, including adapter failures.
+  tasks:
+    - Break work into small verifiable tasks with scenario tests, regression checks and documentation updates.
+
+operations:
+  apply:
+    guidance:
+      - >-
+        Use TDD one scenario at a time. Write a minimal test, confirm it fails for the expected reason,
+        implement the minimum, refactor and check regressions. Mark the task done and commit the test
+        with its passing implementation. Do not write tests for later tasks in advance.
+  archive:
+    guidance:
+      - >-
+        After review and fixes, verify each scenario against implementation and test results, manually
+        if needed. Sync deltas into canonical specs, archive the change, update openspec/README.md and
+        run npm run spec:check on the final state. Make a separate sync and archive commit in the same PR.
