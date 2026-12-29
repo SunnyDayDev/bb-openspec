@@ -11,9 +11,9 @@ export const catalog = z.union([
   }),
 ])
 
+const input = z.strictObject({ threadId: z.string().min(1), environmentId: z.string().min(1) })
+
 export const queries = {
-  activation: {
-    input: z.strictObject({ threadId: z.string().min(1), environmentId: z.string().min(1) }),
-    output: activation,
-  },
+  activation: { input, output: activation },
+  catalog: { input, output: catalog },
 }

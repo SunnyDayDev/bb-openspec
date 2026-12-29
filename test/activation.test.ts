@@ -28,12 +28,14 @@ function setup(t: TestContext, onProbe = () => {}) {
     experimental_callHostRpc({ hostId, method, input }) {
       calls.push({ hostId, method, input })
       onProbe()
-      return 'empty'
+      return method === 'catalog' ? { documents: [], partial: false } : 'empty'
     },
   })
   t.after(() => harness.lifecycle.dispose())
   plugin(bb)
-  return { thread, environment, calls, query: (input: unknown = scope) => harness.behavior.callRpc('activation', input) }
+  return { thread, environment, calls,
+    catalog: (input: unknown = scope) => harness.behavior.callRpc('catalog', input),
+    query: (input: unknown = scope) => harness.behavior.callRpc('activation', input) }
 }
 
 test('probe the explicit host and primary worktree, excluding additional paths', async t => {
@@ -69,4 +71,19 @@ test('discard responses after the environment moves during a probe', async t => 
 test('host failures are unavailable without private diagnostics', async t => {
   const { query } = setup(t, () => { throw new Error('denied /private/path') })
   assert.equal(await query(), 'unavailable')
+})
+
+test('catalog accepts only a verified thread context on its primary host', async t => {
+  const { calls, catalog } = setup(t)
+  assert.deepEqual(await catalog(), { documents: [], partial: false })
+  await assert.rejects(catalog({ ...scope, path: '/main' }), { code: 'invalid_input' })
+  assert.equal(await catalog({ ...scope, environmentId: 'other' }), 'unavailable')
+  assert.deepEqual(calls, [{ method: 'catalog', hostId: 'remote', input: { root: '/linked' } }])
+})
+
+test('discard catalogs after a host switch or a failed call', async t => {
+  const { catalog, environment } = setup(t, () => { Object.assign(environment, { hostId: 'other' }) })
+  assert.equal(await catalog(), 'unavailable')
+  const offline = setup(t, () => { throw new Error('private details') })
+  assert.equal(await offline.catalog(), 'unavailable')
 })

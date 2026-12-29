@@ -5,7 +5,7 @@
 - [x] 1.1 Test supported paths and incomplete changes against a synthetic host and return metadata only.
 - [x] 1.2 Reject unrelated paths and links with classifier and filesystem tests.
 - [x] 1.3 Retain verified results on listing failures and truncation in host tests.
-- [ ] 1.4 Reuse workspace verification for catalog RPC and test valid, forged and changing contexts. Document identity reuse in architecture.
+- [x] 1.4 Reuse workspace verification for catalog RPC and test valid, forged and changing contexts. Document identity reuse in architecture.
 
 ## 2. Grouping
 

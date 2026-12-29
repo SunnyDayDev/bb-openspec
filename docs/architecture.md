@@ -46,3 +46,9 @@ The [app](../src/app.ts) shares a query keyed by thread and environment between 
 - How should an annotation survive a changed document, and who receives it through which BB surface?
 
 Check the installed BB SDK before committing to APIs. Resolve questions in the relevant [change](../openspec/README.md) before implementation.
+
+## Catalog discovery
+
+The server checks the thread and primary workspace before and after each catalog call just as it does for activation. The [host walk](../src/discovery.ts) inspects metadata under that root and skips links. The [classifier](../src/catalog.ts) accepts slash-separated relative paths. A document identity combines the resolved workspace scope with this exact path. Keep the scope private. The app receives relative paths, modification times and a completeness flag.
+
+For a watcher, classify event paths and recheck filesystem metadata in that scope. For a viewer, resolve the thread again, validate the supported identity and enforce confinement when opening the file. Neither a watcher event nor a previous listing grants permission to read content.

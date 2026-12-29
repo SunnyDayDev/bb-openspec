@@ -16,20 +16,31 @@ async function resolveWorkspace(bb: BbPluginApi, threadId: string, environmentId
 
 export default function plugin(bb: BbPluginApi): void {
   const host = bb.hosts.experimental_client({ contract: hostContract })
+  async function scoped<T>(
+    { threadId, environmentId }: { threadId: string, environmentId: string },
+    signal: AbortSignal,
+    read: (root: string, hostId: string) => Promise<T>,
+  ): Promise<T | 'unavailable'> {
+    try {
+      const resolve = () => resolveWorkspace(bb, threadId, environmentId, signal)
+      const workspace = await resolve()
+      if (!workspace) return 'unavailable'
+      const { root, hostId, projectId } = workspace
+      const result = await read(root, hostId)
+      const current = await resolve()
+      return current?.root === root && current.hostId === hostId && current.projectId === projectId
+        ? result : 'unavailable'
+    } catch {
+      return 'unavailable'
+    }
+  }
+
   bb.rpc.register(queries, {
-    async activation({ threadId, environmentId }, { experimental_signal: signal }) {
-      try {
-        const resolve = () => resolveWorkspace(bb, threadId, environmentId, signal)
-        const workspace = await resolve()
-        if (!workspace) return 'unavailable'
-        const { root, hostId, projectId } = workspace
-        const result = await host.call('probe', { root }, { hostId, signal })
-        const current = await resolve()
-        return current?.root === root && current.hostId === hostId && current.projectId === projectId
-          ? result : 'unavailable'
-      } catch {
-        return 'unavailable'
-      }
+    activation(input, { experimental_signal: signal }) {
+      return scoped(input, signal, (root, hostId) => host.call('probe', { root }, { hostId, signal }))
+    },
+    catalog(input, { experimental_signal: signal }) {
+      return scoped(input, signal, (root, hostId) => host.call('catalog', { root }, { hostId, signal }))
     },
   })
 }
