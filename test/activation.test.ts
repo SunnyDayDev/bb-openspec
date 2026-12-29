@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { createFakePluginHost, makeThreadResponse } from '@get-bb/plugin-sdk/testing'
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
@@ -36,6 +36,7 @@ function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocume
     experimental_callHostRpc({ hostId, method, input, signal }) {
       calls.push({ hostId, method, input })
       onProbe()
+      if (method === 'probe' && realCatalog) return host.experimental_call('probe', input as { root: string })
       if (method === 'catalog' && realCatalog) {
         return host.experimental_call('catalog', input as { root: string, paths?: string[] })
       }
@@ -95,7 +96,7 @@ test('catalog accepts only a verified thread context on its primary host', async
   assert.equal(result.partial, false)
   await assert.rejects(catalog({ ...scope, path: '/main' }), { code: 'invalid_input' })
   assert.equal(await catalog({ ...scope, environmentId: 'other' }), 'unavailable')
-  assert.deepEqual(calls, [{ method: 'catalog', hostId: 'remote', input: { root: '/linked' } }])
+  assert.deepEqual(calls, [{ method: 'catalog', hostId: 'remote', input: { identities: true, root: '/linked' } }])
 })
 
 test('discard catalogs after a host switch or a failed call', async t => {
@@ -259,7 +260,7 @@ test('apply one catalog patch per burst, reconcile moves and rescan lost updates
   await writeFile(join(root, path), '- [ ] new')
   await signal([path, path])
   assert.deepEqual((await read()).map(file => file.path).sort(), [path, other])
-  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [path] } })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { identities: true, root, paths: [path] } })
   await writeFile(join(root, 'temp'), '- [x] done')
   await rename(join(root, 'temp'), join(root, path))
   await signal([path])
@@ -275,7 +276,7 @@ test('apply one catalog patch per burst, reconcile moves and rescan lost updates
   await rm(join(root, other))
   await behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'rescan-required' })
   assert.deepEqual(await read(), [])
-  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root } })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { identities: true, root } })
   assert.equal(inspection.experimental_rpcInvalidations.length, 6)
   stop()
 })
@@ -355,7 +356,7 @@ test('session updates verify one file and belong only to the resolved thread wor
   const empty = { members: [], touched: [] }
   assert.deepEqual(await read(), empty)
   assert.equal(await update('attach'), 'saved')
-  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [path] } })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { identities: true, root, paths: [path] } })
   assert.equal(harness.inspection.experimental_rpcInvalidations.length, 1)
   for (const change of [{ hostId: 'other' }, { path: join(root, '.') + '/' }, { id: 'other' }, { threadId: 'other' }]) {
     const saved = { ...environment }
@@ -488,7 +489,7 @@ test('live completed edits verify new and dirty targets and invalidate the sessi
   ] }))
   await notify()
   assert.equal(harness.inspection.experimental_rpcInvalidations.length, 1)
-  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [spec, design] } })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { identities: true, root, paths: [spec, design] } })
   assert.deepEqual(await read(), { members: [spec, 'openspec/changes/edit'], touched: [spec, design] })
 })
 
@@ -512,7 +513,7 @@ test('ignore ambiguous completions, foreign rows and unsafe targets and verify o
   await harness.behavior.emitThreadEvent('experimental_thread.events', { thread: { ...thread, id: 'other' }, sequence: 9 })
   assert.equal(calls.length, before)
   assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design] })
-  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [missing, design] } })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { identities: true, root, paths: [missing, design] } })
 })
 
 test('start forks after inherited history and reject late copies predating the fork', async t => {
@@ -638,4 +639,234 @@ test('notify an open session on failed live persistence and retry the same edit'
   assert.equal(await read(), 'unavailable')
   fail.mock.restore()
   assert.deepEqual(await read(), { members: [spec], touched: [spec] })
+})
+
+test('complete refresh prunes missing touches, deleted specs and archived groups before path reuse', async t => {
+  const { root, read, catalog, rows } = await tracking(t)
+  await read()
+  rows.push(completion(1, { changes: [spec, design].map(path => ({ kind: 'update', path })) }))
+  await read()
+  const group = 'openspec/changes/edit'
+  await writeFile(join(root, group, 'proposal.md'), 'new')
+  await rm(join(root, design))
+  await rm(join(root, spec))
+  await catalog()
+  assert.deepEqual(await read(), { members: [group], touched: [] })
+  await rename(join(root, group), join(root, 'openspec/changes/archive'))
+  await catalog()
+  await writeFile(join(root, spec), 'different')
+  await rename(join(root, 'openspec/changes/archive'), join(root, group))
+  await catalog()
+  assert.deepEqual(await read(), { members: [], touched: [] })
+})
+
+test('empty activation retires the last attachment even without a mounted catalog', async t => {
+  const { root, read, query, input, harness } = await tracking(t)
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  await rm(join(root, 'openspec/specs/store'), { recursive: true })
+  await rm(join(root, 'openspec/changes/edit'), { recursive: true })
+  assert.equal(await query(), 'empty')
+  assert.deepEqual(await read(), { members: [], touched: [] })
+})
+
+test('stale or incomplete inventory cannot remove saved attachments', async t => {
+  let interrupt: (() => void) | undefined
+  const { root, read, catalog, environment, input, harness } = await tracking(t, () => interrupt?.())
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  await rm(join(root, spec))
+  interrupt = () => Object.assign(environment, { path: '/other' })
+  assert.equal(await catalog(), 'unavailable')
+  interrupt = undefined
+  Object.assign(environment, { path: root })
+  assert.deepEqual(await read(), { members: [spec], touched: [] })
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    const directory = join(root, 'openspec/specs/store')
+    await chmod(directory, 0)
+    try {
+      assert.equal((await catalog() as { partial: boolean }).partial, true)
+      assert.deepEqual(await read(), { members: [spec], touched: [] })
+    } finally {
+      await chmod(directory, 0o700)
+    }
+  }
+})
+
+test('follow verified canonical, change directory and delta moves without exposing identities', async t => {
+  const { root, read, catalog, rows } = await tracking(t)
+  const delta = 'openspec/changes/edit/specs/old/spec.md'
+  await mkdir(join(root, delta, '..'), { recursive: true })
+  await writeFile(join(root, delta), 'delta')
+  await read()
+  rows.push(completion(1, { changes: [spec, design, delta].map(path => ({ kind: 'update', path })) }))
+  await read()
+  const moved = 'openspec/specs/new/spec.md'
+  const group = 'openspec/changes/next'
+  await rename(join(root, spec, '..'), join(root, moved, '..'))
+  await rename(join(root, delta, '..'), join(root, 'openspec/changes/edit/specs/new'))
+  await rename(join(root, 'openspec/changes/edit'), join(root, group))
+  const result = await catalog() as { documents: object[] }
+  assert.ok(result.documents.every(file => Object.keys(file).sort().join() === 'mtimeMs,path'))
+  assert.deepEqual(await read(), {
+    members: [moved, group], touched: [moved, group + '/design.md', group + '/specs/new/spec.md'],
+  })
+})
+
+test('a same-content copy stays outside membership even when it replaces a moved original', async t => {
+  const { root, read, catalog, input, harness } = await tracking(t)
+  const copy = 'openspec/specs/copy/spec.md'
+  await mkdir(join(root, copy, '..'))
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  await copyFile(join(root, spec), join(root, copy))
+  await catalog()
+  assert.deepEqual(await read(), { members: [spec], touched: [] })
+  await rename(join(root, spec), join(root, copy))
+  await copyFile(join(root, copy), join(root, spec))
+  await catalog()
+  assert.deepEqual(await read(), { members: [copy], touched: [] })
+  await rm(join(root, copy))
+  await catalog()
+  assert.deepEqual(await read(), { members: [], touched: [] })
+})
+
+test('clear drains pending edits, rejects stale scopes and failed writes, and permits fresh actions', async t => {
+  const { read, rows, harness, bb, input, root, environment } = await tracking(t)
+  const clear = () => harness.behavior.callRpc('clearSession', input)
+  const attach = () => harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' })
+  assert.equal(await attach(), 'saved')
+  Object.assign(environment, { path: '/other' })
+  assert.equal(await clear(), 'unavailable')
+  Object.assign(environment, { path: root })
+  const fail = t.mock.method(bb.storage.kv, 'set', async () => { throw new Error('private storage detail') })
+  assert.equal(await clear(), 'unavailable')
+  fail.mock.restore()
+  assert.deepEqual(await read(), { members: [spec], touched: [] })
+  rows.push(completion(1, { changes: [{ kind: 'update', path: design }] }))
+  assert.equal(await clear(), 'saved')
+  rows.push({ ...completion(2, {}), data: rows[0].data })
+  assert.deepEqual(await read(), { members: [], touched: [] })
+  assert.equal(await attach(), 'saved')
+  rows.push(completion(3, { changes: [{ kind: 'update', path: design }] }))
+  assert.deepEqual(await read(), { members: [spec, 'openspec/changes/edit'], touched: [design] })
+  await assert.rejects(harness.behavior.callRpc('clearSession', { ...input, path: spec }), { code: 'invalid_input' })
+})
+
+test('dismissed completions cannot replay beyond the recent window across reload', async t => {
+  const { rows, read, input, harness } = await tracking(t)
+  await read()
+  const original = completion(1, { changes: [{ kind: 'update', path: spec }] })
+  rows.push(original)
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'detach' }), 'saved')
+  for (let seq = 2; seq <= 258; seq++) {
+    rows.push(completion(seq, { changes: [{ kind: 'update', path: design }] }))
+  }
+  assert.equal(await harness.behavior.callRpc('clearSession', input), 'saved')
+  const next = await harness.lifecycle.reload(plugin)
+  t.after(() => next.harness.lifecycle.dispose())
+  const resume = () => next.harness.behavior.callRpc('session', input)
+  let page = [rows.at(-1)!]
+  next.harness.inspection.sdk.stub('threads.events.list', () => page)
+  const empty = { members: [], touched: [] }
+  assert.deepEqual(await resume(), empty)
+  page = [{ ...original, seq: 259 }, { ...rows[1], seq: 260 }]
+  assert.deepEqual(await resume(), empty)
+  page = [completion(261, { changes: [{ kind: 'update', path: spec }] })]
+  assert.deepEqual(await resume(), { members: [spec], touched: [spec] })
+})
+
+test('deleting a thread after reload retires every workspace and replay page only for that thread', async t => {
+  const { thread, rows, read, catalog, environment, harness, input } = await tracking(t)
+  const attach = (context: typeof input) =>
+    harness.behavior.callRpc('updateSession', { ...context, path: spec, action: 'attach' })
+  await read()
+  for (let seq = 1; seq <= 257; seq++) rows.push(completion(seq, { changes: [{ kind: 'add', path: spec }] }))
+  await read()
+  Object.assign(environment, { hostId: 'other-host' })
+  const otherHost = await catalog() as { scopeId: string }
+  assert.equal(await attach({ ...scope, scopeId: otherHost.scopeId }), 'saved')
+  const other = { ...scope, threadId: 'other-thread' }
+  Object.assign(thread, { id: other.threadId })
+  const otherThread = await catalog(other) as { scopeId: string }
+  const context = { ...other, scopeId: otherThread.scopeId }
+  assert.equal(await attach(context), 'saved')
+  Object.assign(thread, { id: scope.threadId })
+  const next = await harness.lifecycle.reload(plugin)
+  t.after(() => next.harness.lifecycle.dispose())
+  const keys = () => next.bb.storage.kv.list('session/')
+  assert.equal((await keys()).length, 4)
+  const { errors } = await next.harness.behavior.emitThreadEvent('thread.deleted', { thread })
+  assert.deepEqual(errors, [])
+  assert.equal((await keys()).length, 1)
+  Object.assign(thread, { id: other.threadId })
+  assert.deepEqual(await next.harness.behavior.callRpc('session', context), { members: [spec], touched: [] })
+})
+
+test('adopt earlier saved attachments on verified access and preserve them through thread archive', async t => {
+  const { bb, input, harness, thread, read } = await tracking(t)
+  const previous = 'session/' + input.scopeId
+  const snapshot = { members: [spec], touched: [spec] }
+  await bb.storage.kv.set(previous, { ...snapshot, recent: [] })
+  assert.deepEqual(await read(), snapshot)
+  assert.equal(await bb.storage.kv.get(previous), undefined)
+  await harness.behavior.emitThreadEvent('thread.archived', { thread })
+  assert.deepEqual(await read(), snapshot)
+  await harness.behavior.emitThreadEvent('thread.deleted', { thread })
+  assert.deepEqual(await bb.storage.kv.list('session/'), [])
+})
+
+test('deletion waits out a pending save without retaining the resulting session', async t => {
+  const { bb, input, harness, thread } = await tracking(t)
+  const set = bb.storage.kv.set.bind(bb.storage.kv)
+  let start!: () => void
+  let resume!: () => void
+  const started = new Promise<void>(resolve => { start = resolve })
+  const gate = new Promise<void>(resolve => { resume = resolve })
+  t.mock.method(bb.storage.kv, 'set', async (key: string, value: unknown) => {
+    start()
+    await gate
+    await set(key, value)
+  })
+  const saving = harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' })
+  await started
+  const deletion = harness.behavior.emitThreadEvent('thread.deleted', { thread })
+  resume()
+  await saving
+  await deletion
+  assert.deepEqual(await bb.storage.kv.list('session/'), [])
+})
+
+test('retry cleanup on a transient KV failure during thread deletion', async t => {
+  const { bb, input, harness, thread } = await tracking(t)
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  t.mock.method(bb.storage.kv, 'delete', async () => { throw new Error('private') }, { times: 1 })
+  await harness.behavior.emitThreadEvent('thread.deleted', { thread })
+  assert.deepEqual(await bb.storage.kv.list('session/'), [])
+})
+
+test('failed empty reconciliation reaches the catalog warning and remains retryable', async t => {
+  const { bb, read, root, catalog, query, input, harness } = await tracking(t)
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  await rm(join(root, 'openspec/specs/store'), { recursive: true })
+  await rm(join(root, 'openspec/changes/edit'), { recursive: true })
+  const fail = t.mock.method(bb.storage.kv, 'set', async () => { throw new Error('private storage failure') })
+  assert.equal(await query(), 'detected')
+  assert.equal((await catalog() as { sessionError: boolean }).sessionError, true)
+  assert.deepEqual(await read(), { members: [spec], touched: [] })
+  fail.mock.restore()
+  assert.equal(await query(), 'empty')
+  assert.deepEqual(await read(), { members: [], touched: [] })
+})
+
+test('discard a refresh when the host changes while loading saved membership', async t => {
+  const { root, bb, read, catalog, environment, harness, input } = await tracking(t)
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  await rm(join(root, spec))
+  const get = bb.storage.kv.get.bind(bb.storage.kv)
+  const move = t.mock.method(bb.storage.kv, 'get', async (key: string) => {
+    if (key.startsWith('session/')) Object.assign(environment, { hostId: 'other' })
+    return get(key)
+  })
+  assert.equal(await catalog(), 'unavailable')
+  move.mock.restore()
+  Object.assign(environment, { hostId: 'remote' })
+  assert.deepEqual(await read(), { members: [spec], touched: [] })
 })

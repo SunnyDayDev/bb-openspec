@@ -1112,3 +1112,43 @@ test('explain partial tracking and manual attachment only in Current session', a
     slot.lifecycle.unmount()
   }
 })
+
+test('clear a filtered session with retry and preserve search in All specs', async t => {
+  const { tab } = await registration()
+  let members = ['openspec/changes/edit', 'openspec/specs/alpha/spec.md']
+  let attempt = 0
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected', catalog: () => inventory, saveNavigation: () => 'saved',
+      session: () => ({ members, touched: [] }),
+      clearSession(raw) {
+        assert.equal(queries.clearSession.input.parse(raw).scopeId, initial.scopeId)
+        if (!attempt++) throw new Error('private failure')
+        members = []
+        return 'saved'
+      },
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByRole('button', { name: /Include change edit/, pressed: true })
+  const input = slot.getByRole('searchbox') as HTMLInputElement
+  fireEvent.input(input, { target: { value: 'alpha' } })
+  fireEvent.click(slot.getByText('Current session'))
+  const clear = slot.queryByRole('button', { name: 'Clear session' })
+  assert.ok(clear)
+  clear.focus()
+  assert.ok(document.activeElement === clear)
+  fireEvent.click(clear)
+  await slot.findByText('Could not update the current session. Try again.')
+  assert.ok(!slot.queryByText(/private failure/))
+  slot.getByText('alpha')
+  fireEvent.click(clear)
+  await slot.findByText('No specs in this session yet.')
+  assert.ok(!slot.queryByRole('button', { name: 'Clear session' }))
+  fireEvent.click(slot.getByText('All specs'))
+  assert.equal(input.value, 'alpha')
+  slot.getByRole('button', { name: /Include specification alpha/, pressed: false })
+  fireEvent.input(input, { target: { value: '' } })
+  slot.getByRole('button', { name: /Include change edit/, pressed: false })
+})

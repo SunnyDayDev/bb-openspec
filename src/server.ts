@@ -51,12 +51,18 @@ export default function plugin(bb: BbPluginApi): void {
   const sessions = trackSessions(bb, host, scoped, navigationKey)
   bb.rpc.register(queries, {
     activation(input, { experimental_signal: signal }) {
-      return scoped(input, signal, async (root, hostId) => {
-        const status = await host.call('probe', { root }, { hostId, signal })
-        if (status === 'empty' || status === 'detected') {
-          await sessions.start({ ...input, scopeId: navigationKey(input, root, hostId) }, signal)
-        }
-        return status
+      return sessions.serial(input.threadId, async () => {
+        const result = await scoped(input, signal, async (root, hostId) => {
+          const status = await host.call('probe', { root }, { hostId, signal })
+          const context = { ...input, scopeId: navigationKey(input, root, hostId) }
+          if (status === 'empty' || status === 'detected') await sessions.start(context, signal)
+          const commit = status === 'empty' ? await sessions.prepareRefresh(context, []) : undefined
+          return { status, commit }
+        })
+        if (result === 'unavailable') return result
+        // Mount the inventory on failure so it can retry and show a safe warning.
+        if (result.commit && !await result.commit().catch(() => false)) return 'detected' as const
+        return result.status
       })
     },
     document(input, { experimental_signal }) {
@@ -67,22 +73,34 @@ export default function plugin(bb: BbPluginApi): void {
       })
     },
     catalog(input, { experimental_signal: signal }) {
-      return scoped(input, signal, async (root, hostId) => {
-        const scopeId = navigationKey(input, root, hostId)
-        const scan = (paths?: string[]) => host.call('catalog', paths ? { root, paths } : { root }, { hostId, signal })
-        const result = await (monitors.catalog(input)?.read(scopeId, scan) ?? scan())
-        if (result === 'unavailable') return result
-        await writes.get(scopeId)
-        try {
-          const navigation = restoreNavigation(await bb.storage.kv.get(scopeId))
-          return { ...result, scopeId, navigation, storageError: false }
-        } catch {
-          return { ...result, scopeId, navigation: restoreNavigation(undefined), storageError: true }
-        }
+      return sessions.serial(input.threadId, async () => {
+        const catalog = await scoped(input, signal, async (root, hostId) => {
+          const scopeId = navigationKey(input, root, hostId)
+          const scan = (paths?: string[]) => host.call('catalog', { root, identities: true, ...paths && { paths } }, { hostId, signal })
+          const result = await (monitors.catalog(input)?.read(scopeId, scan) ?? scan())
+          if (result === 'unavailable') return result
+          const commit = result.partial ? undefined : await sessions.prepareRefresh({ ...input, scopeId }, result.documents)
+          const documents = result.documents.map(({ fileId, changeId, ...file }) => file)
+          const inventory = { scopeId, documents, partial: result.partial, commit }
+          await writes.get(scopeId)
+          try {
+            const navigation = restoreNavigation(await bb.storage.kv.get(scopeId))
+            return { ...inventory, navigation, storageError: false }
+          } catch {
+            return { ...inventory, navigation: restoreNavigation(undefined), storageError: true }
+          }
+        })
+        if (catalog === 'unavailable') return catalog
+        const { commit, ...inventory } = catalog
+        const failed = commit && !await commit().catch(() => false)
+        return { ...inventory, ...failed && { sessionError: true as const } }
       })
     },
     session(input, { experimental_signal: signal }) {
       return sessions.run(input, signal)
+    },
+    async clearSession(input, { experimental_signal: signal }) {
+      return await sessions.run(input, signal, { action: 'clear' }) === 'unavailable' ? 'unavailable' : 'saved'
     },
     async updateSession(input, { experimental_signal: signal }) {
       return await sessions.run(input, signal, input) === 'unavailable' ? 'unavailable' : 'saved'

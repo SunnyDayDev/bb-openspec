@@ -60,11 +60,11 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError, r
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
 
-  async function toggle(path: string, action: 'attach' | 'detach') {
+  async function mutate(save: () => Promise<'saved' | 'unavailable'>) {
     setPending(true)
     setFailed(false)
     try {
-      const result = await rpc.call('updateSession', { ...scope, path, action })
+      const result = await save()
       setFailed(result !== 'saved')
       await session.refetch()
     } catch {
@@ -97,7 +97,12 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError, r
         className: 'min-h-6 rounded px-1.5 hover:bg-accent focus-visible:outline aria-pressed:bg-accent aria-pressed:font-medium',
         onClick: () => { if (view !== value) void update({ ...choices, view: value }) },
       }, text.settings.views[value])),
-      refreshButton(reload, busy || session.isFetching)),
+      refreshButton(reload, busy || session.isFetching),
+      view === 'current' && !!membership?.members.length && createElement('button', {
+        type: 'button', disabled: pending,
+        className: 'min-h-6 rounded px-1.5 hover:bg-accent focus-visible:outline',
+        onClick: () => void mutate(() => rpc.call('clearSession', scope)),
+      }, text.catalog.clearSession)),
     unavailable && createElement('div', { className: 'col-span-full flex flex-wrap items-center gap-1 text-xs' },
       notice(text.catalog.sessionUnavailable),
       createElement('button', {
@@ -111,7 +116,8 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError, r
     warning && notice(text.catalog.storageError),
     createElement(CatalogTree, {
       view,
-      documents, choices, update, pending, toggle,
+      documents, choices, update, pending,
+      toggle: (path, action) => void mutate(() => rpc.call('updateSession', { ...scope, path, action })),
       session: membership,
       open(file) {
         setDeclined(!openDocument(panel, { ...input, scopeId, path: file.path }))
@@ -140,6 +146,7 @@ function Inventory({ input, probe }: { input: Scope, probe: () => Promise<void> 
   }
   return createElement(Fragment, null,
     !data.documents.length && title,
+    data.sessionError && notice(text.catalog.updateFailed),
     data.partial && notice(text.catalog.partial),
     !data.partial && !data.documents.length && notice(text.catalog.empty),
     data.documents.length > 0 && createElement(CatalogBrowser, {

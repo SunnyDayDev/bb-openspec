@@ -21,6 +21,7 @@ export const hostContract = defineRpcContract({
   catalog: {
     input: z.strictObject({
       root: z.string().min(1),
+      identities: z.literal(true).optional(),
       paths: z.array(z.string().refine(path => path !== 'openspec' && catalogHint(path))).optional(),
     }),
     output: catalog,

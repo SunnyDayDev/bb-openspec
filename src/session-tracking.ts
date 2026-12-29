@@ -1,30 +1,29 @@
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
+import { sessionStore } from './session-store.ts'
 import type { BbPluginApi, ExperimentalHostClient } from '@get-bb/plugin-sdk'
-import { membership, queries, type Scope } from './activation.ts'
+import { queries, type Scope } from './activation.ts'
 import { classify } from './catalog.ts'
 import type { hostContract, hostSignals } from './host-contract.ts'
+import type { HostDocument } from './catalog-cache.ts'
 import { Membership } from './session.ts'
 
 type Context = Scope & { scopeId: string }
-type Action = { path: string, action: 'attach' | 'detach' }
+type Action = { path: string, action: 'attach' | 'detach' } | { action: 'clear' }
 type Scoped = <T>(input: Scope, signal: AbortSignal,
   operation: (root: string, hostId: string, createdAt: number) => Promise<T>) => Promise<T | 'unavailable'>
 
-const replayWindow = 256
-const stored = membership.extend({
-  recent: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(replayWindow).optional(),
-})
-
 type EventRow = Awaited<ReturnType<BbPluginApi['sdk']['threads']['events']['list']>>[number]
 
-function collectEdit(row: EventRow, root: string, paths: Set<string>, recent: Set<string>) {
+type Candidates = Map<string, string[]>
+
+function collectEdit(row: EventRow, root: string, candidates: Candidates) {
   if (row.type !== 'item/completed') return
   const { item } = row.data
   if (item.type !== 'fileChange' || item.status !== 'completed' || item.error || item.approvalStatus || !item.id) return
   const identity = JSON.stringify([row.data.providerThreadId, row.scope, item.id])
   const token = createHash('sha256').update(identity).digest('hex')
-  if (recent.has(token)) return
+  if (candidates.has(token)) return
+  const paths: string[] = []
 
   const windows = /^[a-z]:[\\/]/i.test(root)
   const slash = (path: string) => windows ? path.replaceAll('\\', '/') : path
@@ -33,23 +32,21 @@ function collectEdit(row: EventRow, root: string, paths: Set<string>, recent: Se
     if (change.kind !== 'add' && change.kind !== 'update') continue
     const destination = slash(change.movePath ?? change.path)
     const path = destination.startsWith(prefix) ? destination.slice(prefix.length) : destination
-    if (classify(path)) {
-      recent.add(token)
-      paths.add(path)
-    }
+    if (classify(path)) paths.push(path)
   }
+  if (paths.length) candidates.set(token, paths)
 }
 
 async function edits(
   bb: BbPluginApi, threadId: string, root: string, signal: AbortSignal,
-  createdAt: number, recent: Set<string>, afterSeq?: number,
+  createdAt: number, afterSeq?: number,
 ) {
   const request = { threadId, types: ['item/completed'] as const, signal }
   const events = bb.sdk.threads.events
-  const paths = new Set<string>()
+  const candidates: Candidates = new Map()
   if (afterSeq === undefined) {
     const [head] = await events.list({ ...request, order: 'desc', limit: 1 })
-    return { seq: head?.seq ?? 0, paths }
+    return { seq: head?.seq ?? 0, candidates }
   }
   let seq = afterSeq
   let head
@@ -59,19 +56,20 @@ async function edits(
       if (!Number.isSafeInteger(row.seq) || row.seq <= seq) throw new Error()
       if (head && row.seq > head.seq) break
       seq = row.seq
-      if (row.threadId === threadId && row.createdAt > createdAt) collectEdit(row, root, paths, recent)
+      if (row.threadId === threadId && row.createdAt > createdAt) collectEdit(row, root, candidates)
     }
     if (rows.length < 100) break
     // Freeze the upper bound before fetching more pages in a busy thread.
     if (!head) [head] = await events.list({ ...request, order: 'desc', limit: 1 })
   } while (head && seq < head.seq)
-  return { seq, paths }
+  return { seq, candidates }
 }
 
 export function trackSessions(
   bb: BbPluginApi, host: ExperimentalHostClient<typeof hostContract, typeof hostSignals>,
   scoped: Scoped, workspaceKey: (input: Scope, root: string, hostId: string) => string,
 ) {
+  const store = sessionStore(bb.storage.kv)
   const active = new Map<string, Context & { seq?: number }>()
   const pending = new Map<string, Promise<unknown>>()
   const lifecycle = new AbortController()
@@ -98,35 +96,49 @@ export function trackSessions(
 
   async function reconcile(input: Context, signal: AbortSignal, update?: Action) {
     const { scopeId, threadId } = input
-    const key = 'session/' + scopeId
+    const storage = store.workspace(input)
     const current = active.get(threadId)
     const result = await scoped(input, signal, async (root, hostId, createdAt) => {
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
-      const saved = stored.optional().parse(await bb.storage.kv.get(key))
+      const saved = await storage.read()
       const session = Membership.restore(saved)
-      const recent = new Set(saved?.recent)
+      const recent = saved?.recent ?? []
+      const pages = saved?.pages ?? 0
       const cursor = current?.scopeId === scopeId ? current.seq : undefined
       let batch
       try {
         observeHistory()
-        batch = await edits(bb, threadId, root, signal, createdAt, recent, cursor)
+        batch = await edits(bb, threadId, root, signal, createdAt, cursor)
       } catch {
         // History cannot establish continuity. Start at a fresh head next time.
       }
-      const paths = batch?.paths ?? new Set<string>()
+      const candidates = batch?.candidates ?? new Map<string, string[]>()
+      await storage.filterReplay(candidates, recent, pages)
+      const paths = new Set<string>()
+      for (const [token, files] of candidates) {
+        recent.push(token)
+        for (const file of files) paths.add(file)
+      }
+      if (update?.action === 'clear') {
+        paths.clear()
+        session.clear()
+      }
       const targets = new Set(paths)
       if (update?.action === 'attach') targets.add(update.path)
+      let documents: HostDocument[] = []
       if (targets.size) {
-        const scan = await host.call('catalog', { root, paths: [...targets] }, { hostId, signal })
-        const verified = new Set(scan === 'unavailable' ? [] : scan.documents.map(file => file.path))
+        const scan = await host.call('catalog', { root, paths: [...targets], identities: true }, { hostId, signal })
+        documents = scan === 'unavailable' ? [] : scan.documents
+        const verified = new Set(documents.map(file => file.path))
         if (update?.action === 'attach' && !verified.has(update.path)) throw new Error()
         for (const path of paths) if (!verified.has(path)) paths.delete(path)
       }
       for (const path of paths) session.touch(path)
-      if (update) session[update.action](update.path)
+      if (update && update.action !== 'clear') session[update.action](update.path)
+      session.remember(documents)
       return {
-        snapshot: session.snapshot(), recent: [...recent].slice(-replayWindow),
-        seq: batch?.seq, changed: !!update || paths.size > 0,
+        session, recent, pages,
+        seq: batch?.seq, changed: !!update || candidates.size > 0,
       }
     })
     if (active.get(threadId) !== current || lifecycle.signal.aborted) return 'unavailable' as const
@@ -134,9 +146,8 @@ export function trackSessions(
       if (!signal.aborted && current?.scopeId === scopeId) active.set(threadId, { ...current, seq: undefined })
       return result
     }
-    if (result.changed) {
-      await bb.storage.kv.set(key, { ...result.snapshot, recent: result.recent })
-    }
+    if (result.changed) await storage.save(result.session, result.recent, result.pages)
+    const snapshot = result.session.snapshot()
     const unavailable = result.seq === undefined
     if (result.changed || (current && unavailable !== (current.seq === undefined))) {
       bb.rpc.experimental_invalidate(queries.session.tags(input))
@@ -144,20 +155,52 @@ export function trackSessions(
     if (active.get(threadId) === current) {
       active.set(threadId, { threadId, environmentId: input.environmentId, scopeId, seq: result.seq })
     }
-    return unavailable ? { ...result.snapshot, historyUnavailable: true as const } : result.snapshot
+    return unavailable ? { ...snapshot, historyUnavailable: true as const } : snapshot
   }
 
-  function run(input: Context, signal: AbortSignal, update?: Action) {
-    const { threadId } = input
+  function serial<T>(threadId: string, operation: () => Promise<T>) {
     const next = Promise.resolve(pending.get(threadId))
-      .then(() => reconcile(input, signal, update))
+      .then(operation)
       .catch(() => 'unavailable' as const)
       .finally(() => { if (pending.get(threadId) === next) pending.delete(threadId) })
     pending.set(threadId, next)
     return next
   }
 
-  bb.events.on('thread.deleted', ({ thread }) => { active.delete(thread.id) })
+  function run(input: Context, signal: AbortSignal, update?: Action) {
+    return serial(input.threadId, () => reconcile(input, signal, update))
+  }
+
+  // Prepare inside the verified read, then commit in the same queue after scope revalidation.
+  async function prepareRefresh(input: Context, documents: HostDocument[]) {
+    const storage = store.workspace(input)
+    try {
+      const saved = await storage.read()
+      if (!saved) return
+      const session = Membership.restore(saved)
+      if (!session.reconcile(documents)) return
+      return async () => {
+        await storage.save(session, saved.recent, saved.pages)
+        bb.rpc.experimental_invalidate(queries.session.tags(input))
+        return true
+      }
+    } catch {
+      return async () => false
+    }
+  }
+
+  bb.events.on('thread.deleted', async ({ thread }) => {
+    active.delete(thread.id)
+    await serial(thread.id, async () => {
+      active.delete(thread.id)
+      try {
+        await store.retire(thread.id)
+      } catch {
+        // Deleting by prefix is idempotent even after partial cleanup.
+        await store.retire(thread.id)
+      }
+    })
+  })
   bb.events.on('thread.archived', ({ thread }) => { active.delete(thread.id) })
   bb.events.on('experimental_thread.events', async ({ thread }) => {
     const context = active.get(thread.id)
@@ -173,9 +216,9 @@ export function trackSessions(
     }
   })
   return {
-    run,
+    run, serial, prepareRefresh,
     async start(input: Context, signal: AbortSignal) {
-      if (active.get(input.threadId)?.scopeId !== input.scopeId) await run(input, signal)
+      if (active.get(input.threadId)?.scopeId !== input.scopeId) await reconcile(input, signal)
     },
   }
 }

@@ -54,3 +54,19 @@ test('detach a whole group and reattach on new work without reviving old markers
   members.detach(canonical)
   assert.deepEqual(members.snapshot(), { members: ['openspec/changes/edit'], touched: [design] })
 })
+
+test('matching identities cannot move a canonical member into an active change', () => {
+  const members = new Membership()
+  members.touch(canonical)
+  members.remember([{ path: canonical, fileId: 'original' }])
+  members.reconcile([{ path: delta, fileId: 'original' }])
+  assert.deepEqual(members.snapshot(), { members: [], touched: [] })
+})
+
+test('ambiguous matches at new paths require fresh attachment', () => {
+  const members = new Membership()
+  members.touch(canonical)
+  members.remember([{ path: canonical, fileId: 'original' }])
+  members.reconcile(['one', 'two'].map(name => ({ path: 'openspec/specs/' + name + '/spec.md', fileId: 'original' })))
+  assert.deepEqual(members.snapshot(), { members: [], touched: [] })
+})

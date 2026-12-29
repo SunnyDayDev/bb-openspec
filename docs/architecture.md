@@ -57,7 +57,6 @@ The server returns navigation with the verified catalog. It derives an opaque ke
 
 ## Questions for exploration
 
-- How should renames and deletions affect existing session membership?
 - How should an annotation survive a changed document, and who receives it through which BB surface?
 
 Check the installed BB SDK before committing to APIs. Resolve questions in the relevant [change](../openspec/README.md) before implementation.
@@ -108,4 +107,8 @@ Only completed, successful file additions and updates from this thread can contr
 
 The checkpoint belongs to a continuous observation of one thread, environment, host and root. Drop it on a history rewrite, compaction, workspace transition, lost history access or restart. Start at the new head because old rows lack environment identity. A fork cannot import its initial history and events at or before thread creation are ineligible. Unsupported providers, shell edits and gaps need manual attachment.
 
-A private BB KV row per opaque scope stores relative member and touch paths and up to 256 recent completion identity digests for duplicate suppression. Sequence checks cover repeated notifications independently of this window. A reused path can still match saved membership. Corrupt or oversized rows can prevent a read or save. The panel offers safe feedback and retry. The catalog displays only members present in the current inventory.
+A private BB KV row per opaque scope stores relative member and touch paths, filesystem identity digests and up to 256 recent completion identity digests. Older completion digests spill into pages of 256. The main row publishes the page count after those writes succeed. Only candidate edits require looking through older pages. This adds reads in long sessions but protects both detach and Clear session from replays with new sequence numbers. Clear consumes pending edits and removes members and touches while leaving navigation, draft mentions and files alone. Corrupt or oversized rows can prevent a read or save. The panel offers safe feedback and retry. The catalog displays only members present in the current inventory.
+
+Complete inventories and confirmed empty activations reconcile saved membership in the thread queue. A partial result cannot establish deletion. A supported surviving sibling keeps its whole change attached. The host can supply private digests of device, inode and birth time for each file and active change directory. A unique identity takes precedence over a reused path. A touched file can follow a move within the same attached change and document role. Copies cannot claim a different path by matching content. Hard links, missing creation times and unreliable inode numbers prevent move detection. Ordinary same-path saves retain state. Separate refreshes cannot distinguish every unobserved deletion and replacement, and a move split across complete scans can require reattachment.
+
+[Session storage](../src/session-store.ts) groups all workspaces and replay pages under an opaque thread prefix. On BB deletion the plugin drops tracking, waits for queued work and removes that prefix, retrying once on transient failure. Archiving only stops tracking. Cleanup depends on event delivery and available storage. A scope-only row from an earlier development build migrates on first verified access. An unvisited legacy digest has no recoverable thread identifier.

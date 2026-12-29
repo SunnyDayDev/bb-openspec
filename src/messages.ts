@@ -25,6 +25,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       attach: 'Attach to current session',
       detach: 'Attached · Detach from current session',
       touched: 'Touched',
+      clearSession: 'Clear session',
       emptySession: 'No specs in this session yet.',
       browse: 'Browse All specs',
       trackingPartial: 'Some agent edits may be missed. Add specs manually in All specs.',
