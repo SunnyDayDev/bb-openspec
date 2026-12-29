@@ -1,5 +1,6 @@
 function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
   return {
+    activation: { title: 'OpenSpec' },
     settings: {
       defaultView: 'Default view',
       views: { current: 'Current session', all: 'All specs' },

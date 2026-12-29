@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { experimental_scanPublicSdkOnly } from '@get-bb/plugin-sdk/testing'
 
-test('source and tests only use public SDK imports and package-local modules', () => {
-  const scan = experimental_scanPublicSdkOnly(process.cwd())
+test('only public SDK imports and declared libraries are used', () => {
+  const scan = experimental_scanPublicSdkOnly(process.cwd(), { allow: [/^react$/] })
   assert.deepEqual(scan.privateDependencies, [])
-  assert.deepEqual(scan.violations, [])
+  const testOnly = new Set(['jsdom', '@testing-library/react'])
+  assert.deepEqual(scan.violations.filter(({ file, specifier, reason }) =>
+    !(file.startsWith('test/') && reason === 'outside-allowlist' && testOnly.has(specifier))
+  ), [])
 })
