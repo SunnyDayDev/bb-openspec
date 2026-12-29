@@ -61,3 +61,9 @@ The server returns navigation with the verified catalog. It derives an opaque ke
 - How should an annotation survive a changed document, and who receives it through which BB surface?
 
 Check the installed BB SDK before committing to APIs. Resolve questions in the relevant [change](../openspec/README.md) before implementation.
+
+## Document access
+
+The fixed catalog opens a native action tab keyed by its opaque scope and exact relative path. The launcher returns to the catalog. BB owns tab persistence and deduplication. Revalidate the parameters and current thread even for restored tabs.
+
+Only a visible [document tab](../src/document-tab.ts) requests a snapshot, on entry and every five seconds without overlapping calls. A change of context discards pending responses. The server verifies the scope around the request. The [host reader](../src/read-document.ts) checks directory identities, canonical paths and the opened regular file, using read-only flags and fatal UTF-8 decoding. It rejects observed replacements. Portable Node checks cannot guarantee an atomic snapshot of a concurrently changing directory tree. A content digest identifies the original bytes. The plugin imposes no file size threshold, so memory, runtime and BB transport limits apply.

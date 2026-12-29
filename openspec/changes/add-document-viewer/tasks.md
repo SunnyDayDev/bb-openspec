@@ -8,8 +8,8 @@
 
 ## 2. Native tabs
 
-- [ ] 2.1 Open keyed contextual tabs from catalog buttons and test refocus, launcher visibility and declined opens
-- [ ] 2.2 Show snapshots and document the boundary, testing stale replies, deletion and recovery in mounted tabs
+- [x] 2.1 Open keyed contextual tabs from catalog buttons and test refocus, launcher visibility and declined opens
+- [x] 2.2 Show snapshots and document the boundary, testing stale replies, deletion and recovery in mounted tabs
 
 ## 3. Reading
 
