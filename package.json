@@ -1,16 +1,44 @@
 {
-  "name": "bb-openspec",
+  "name": "bb-plugin-openspec",
+  "version": "0.1.0",
+  "type": "module",
   "private": true,
+  "engines": {
+    "bb": ">=0.52.1",
+    "bbPluginSdk": ">=0.6.343"
+  },
+  "bb": {
+    "name": "OpenSpec",
+    "description": "OpenSpec document review for BB.",
+    "branding": {
+      "icon": "BookOpen"
+    },
+    "server": "./src/server.ts",
+    "skills": [],
+    "app": "./src/app.ts"
+  },
+  "scripts": {
+    "spec:check": "openspec validate --all --strict --no-interactive",
+    "ci:check": "node --test .github/ci/scope.test.mjs",
+    "build": "bb plugin build"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.4.2",
+    "@get-bb/plugin-sdk": "0.6.343",
+    "@testing-library/react": "16.3.3",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "bb-app": "0.52.1",
+    "cron-parser": "5.12.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3"
+  },
   "overrides": {
     "@fission-ai/openspec": {
       "skills": "1.11.0"
     }
-  },
-  "devDependencies": {
-    "@fission-ai/openspec": "2.4.2"
-  },
-  "scripts": {
-    "spec:check": "openspec validate --all --strict --no-interactive",
-    "ci:check": "node --test .github/ci/scope.test.mjs"
   }
 }
