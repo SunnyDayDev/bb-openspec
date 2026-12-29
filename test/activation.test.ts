@@ -26,6 +26,7 @@ function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocume
     workspaceProvisionType: 'managed-worktree',
   } as const
   const calls: unknown[] = []
+  const watcher = { start: async () => true }
   const { bb, harness } = createFakePluginHost({
     pluginId: 'openspec',
     sdk: {
@@ -40,7 +41,7 @@ function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocume
       if (method === 'catalog' && realCatalog) {
         return host.experimental_call('catalog', input as { root: string, paths?: string[] })
       }
-      if (method === 'watch') return true
+      if (method === 'watch') return watcher.start()
       if (method === 'unwatch') return null
       if (method === 'document' && onDocument) return onDocument(signal!)
       if (method === 'document') return { source: 'body', revision: 'a'.repeat(64) }
@@ -51,7 +52,7 @@ function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocume
   const define = t.mock.method(bb.settings, 'define')
   plugin(bb)
   const settings = define.mock.calls[0]?.result
-  return { thread, environment, calls, harness, bb, settings,
+  return { thread, environment, calls, harness, bb, settings, watcher,
     catalog: (input: unknown = scope) => harness.behavior.callRpc('catalog', input),
     query: (input: unknown = scope) => harness.behavior.callRpc('activation', input) }
 }
@@ -216,6 +217,57 @@ test('read only the catalog scope and discard results on workspace changes', asy
 })
 
 const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('only confirmed monitoring can interrupt a pending document read', async t => {
+  let reading!: AbortSignal
+  let complete!: () => void
+  const { calls, catalog, harness, watcher } = setup(t, undefined, false, signal => {
+    reading = signal
+    return new Promise(resolve => { complete = () => resolve('missing') })
+  })
+  let confirm!: () => void
+  watcher.start = () => new Promise(resolve => { confirm = () => resolve(true) })
+  const { behavior, inspection } = harness
+  const { scopeId } = await catalog() as { scopeId: string }
+  const input = { ...scope, scopeId, path: 'openspec/specs/name/spec.md' }
+  const stop = behavior.experimental_watchRpc('document', { input })
+  await settle()
+  const { input: { id } } = calls[1] as { input: { id: string } }
+  const notify = () => behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'rescan-required' })
+  const read = behavior.callRpc('document', input)
+  await settle()
+  await notify()
+  assert.equal(reading.aborted, false)
+  assert.equal(inspection.experimental_rpcInvalidations.length, 0)
+  confirm()
+  await settle()
+  assert.equal(inspection.experimental_rpcInvalidations.length, 1)
+  await notify()
+  assert.equal(reading.aborted, true)
+  complete()
+  assert.equal(await read, 'unavailable')
+  stop()
+})
+
+test('declined or failed monitoring stays silent and allows a fresh check', async t => {
+  for (const failed of [false, true]) {
+    const { watcher, calls, harness, query } = setup(t)
+    watcher.start = async () => {
+      if (failed) throw new Error('private host details')
+      return false
+    }
+    const { behavior, inspection } = harness
+    const stop = behavior.experimental_watchRpc('activation', { input: scope })
+    await settle()
+    const { input: { id } } = calls[0] as { input: { id: string } }
+    await behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'watch-error' })
+    assert.equal(inspection.experimental_rpcInvalidations.length, 1)
+    stop()
+    await settle()
+    assert.deepEqual(calls.slice(1), failed ? [{ method: 'unwatch', input: { id }, hostId: 'remote' }] : [])
+    assert.equal(await query(), 'empty')
+  }
+})
 
 test('watch only verified reads and invalidate on authenticated events until the last release', async t => {
   const { calls, harness } = setup(t)
