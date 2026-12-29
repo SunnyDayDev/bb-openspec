@@ -1,11 +1,13 @@
 # bb-openspec
 
-A planned BB plugin for reading and reviewing OpenSpec documents. It should activate only in projects using OpenSpec, help reviewers annotate specs and pass along comments.
+A BB plugin for OpenSpec review. The native **OpenSpec** thread tab appears when the primary workspace contains an `openspec/` folder with at least one of these markers.
 
-- **Current session** will automatically show specs touched during the session.
-- **All specs** will list project specs by name or by modification date, newest first.
+- A regular `config.yaml` or `config.yml` file, even if the YAML is malformed
+- A `specs/` or `changes/` directory, even if empty
 
-The repository root is an installable BB plugin package. The server and app load without registering any review UI, commands or settings. They do not read or edit workspace files.
+BB checks the current worktree on its own host. Nested projects, symlinks in place of markers and installed tooling alone do not qualify. No OpenSpec CLI is required.
+
+The tab reports detection or empty directories. It does not list documents, read file contents or edit files. While BB evaluates tab visibility, checks repeat about five seconds after each response, including after initialization, removal or a connection failure. The tab stays hidden if eligibility cannot be confirmed.
 
 ## Quick start
 
@@ -18,7 +20,7 @@ npm run spec:check
 npm run ci:check
 ```
 
-OpenSpec 2.4.2 validates spec and change structure. An empty index has nothing to validate. The full check runs TypeScript, BB packaging checks, SDK and unit tests, CI selection tests and a build of both plugin bundles. The first build downloads the BB toolchain. No running BB instance is required.
+OpenSpec 2.4.2 validates spec and change structure. The full check runs TypeScript, BB packaging checks, SDK and unit tests, CI selection tests and a build of the server, host and app bundles. The first build downloads the BB toolchain. No running BB instance is required.
 
 Tasks live in local Beads. Use `bd where` to verify the database and `bd ready --json` to find work. For a fresh clone, follow [local setup](docs/development.md#local-beads).
 

@@ -1,4 +1,4 @@
-import { createElement, useEffect } from 'react'
+import { createElement, useEffect, useMemo, useState } from 'react'
 import {
   definePluginApp, experimental_useRpcQuery, type ExperimentalThreadTabProps,
 } from '@get-bb/plugin-sdk/app'
@@ -10,11 +10,24 @@ const labels = messages().activation
 function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
   const environmentId = environment?.id ?? ''
   const enabled = !!threadId && !!environmentId
-  const query = experimental_useRpcQuery({
-    contract: queries, method: 'activation', input: { threadId, environmentId }, enabled,
+  const input = useMemo(() => ({ threadId, environmentId }), [threadId, environmentId])
+  const { data, error, refetch, isFetching } = experimental_useRpcQuery({
+    contract: queries, method: 'activation', input, enabled,
   })
-  const status = !enabled || query.error ? 'unavailable' : query.data
-  return { status, enabled, refetch: query.refetch, fetching: query.isFetching }
+
+  // Even a fresh BB cache entry can predate a worktree switch.
+  const [verified, setVerified] = useState<typeof input>()
+  useEffect(() => {
+    if (!enabled) return
+    let current = true
+    void refetch().then(() => {
+      if (current) setVerified(input)
+    })
+    return () => { current = false }
+  }, [input, enabled, refetch])
+
+  const status = !enabled || error ? 'unavailable' : verified === input ? data : undefined
+  return { status, enabled, refetch, fetching: isFetching }
 }
 
 export default definePluginApp(app => {

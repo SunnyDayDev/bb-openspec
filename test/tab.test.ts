@@ -120,3 +120,41 @@ test('refresh while hidden, recover after errors and stop polling on unmount', a
   t.mock.timers.tick(15000)
   assert.equal(slot.inspection.rpcCalls.length, count)
 })
+
+test('ignore late replies and revalidate on return to a cached thread', async t => {
+  const tab = await registration()
+  function Surface(p: ExperimentalThreadTabProps) {
+    return createElement('div', null,
+      createElement('span', null, tab.useVisible!(p) ? 'visible' : 'hidden'),
+      createElement(tab.component, p),
+    )
+  }
+  let finish!: (value: 'detected') => void
+  const late = new Promise<'detected'>(resolve => { finish = resolve })
+  let removed = false
+  const slot = renderSlot({ component: Surface }, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: input => {
+      const { threadId, environmentId } = queries.activation.input.parse(input)
+      if (threadId === 'other') return late
+      return removed || environmentId !== 'e1' ? 'absent' : 'empty'
+    } },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const show = (next: ExperimentalThreadTabProps) => slot.lifecycle.rerender(createElement(Surface, next))
+  await slot.findByText('visible')
+  show({ ...props, threadId: 'other' })
+  slot.getByText('hidden')
+  slot.getByText('Checking for OpenSpec…')
+  show({ ...props, environment: { id: 'e2' } })
+  await slot.findByText('No OpenSpec workspace detected.')
+  await act(async () => finish('detected'))
+  slot.getByText('hidden')
+  slot.getByText('No OpenSpec workspace detected.')
+  show({ ...props, environment: null })
+  slot.getByText('OpenSpec is unavailable.')
+  removed = true
+  show(props)
+  slot.getByText('hidden')
+  await slot.findByText('No OpenSpec workspace detected.')
+})
