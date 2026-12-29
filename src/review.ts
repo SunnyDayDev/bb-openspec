@@ -1,3 +1,5 @@
+import { passages } from './reconcile.ts'
+import type { Run } from './document-find.ts'
 import { reviewMarks, reveal } from './document-find.ts'
 import type { sourceMap } from './selection.ts'
 import { annotate, withComment, type Annotation, type Passage, type ReviewScope } from './annotation.ts'
@@ -49,39 +51,42 @@ const action = 'inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-accent
 const primary = 'inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-primary-foreground'
 
 export function useReview(article: RefObject<HTMLElement | null>, map: ReturnType<typeof sourceMap>,
-  review?: Review, selection?: Passage, stale?: boolean) {
+  runs: Run[], review?: Review, selection?: Passage, stale?: boolean) {
+  const locations = useMemo(() => passages(map, runs), [map, runs])
+  const project = (note: Annotation) => locations.project(note, review?.scope.path ?? note.path)
   const memory = review?.memory
   const [local, setLocal] = useState<Annotation[]>(memory?.notes ?? [])
   const [position, setIndex] = useState(memory?.index ?? 0)
   const [draft, setDraft] = useState(memory?.draft)
   const notes = useMemo(() => local.concat(review?.pending ?? []), [local, review?.pending])
   const index = Math.min(position, Math.max(0, notes.length - 1))
-  const editing = draft?.note
+  const editing = draft && project(draft.note)
   useLayoutEffect(() => {
     if (memory) Object.assign(memory, { notes: local, index, draft })
   }, [memory, local, index, draft])
 
   const [conflict, setConflict] = useState(false)
-  const current = notes[index]
+  const current = notes[index] && project(notes[index])
   const inChat = index >= local.length
   const marks = useMemo(() => {
     const active = editing ?? current
     const passages = editing && !draft?.chat && editing.id !== current?.id ? [...notes, editing] : notes
-    return reviewMarks(passages.flatMap(note => {
-      if (note.revision !== map.revision) return []
-      const ranges = note.visible ?? [{ start: map.normalized(note.start), end: map.normalized(note.end) }]
+    return reviewMarks(passages.flatMap(item => {
+      const note = project(item)
+      if (!note.current && note.revision !== map.revision) return []
+      const ranges = note.visible ?? [{ start: map.normalized((note.current ?? note).start), end: map.normalized((note.current ?? note).end) }]
       if (!ranges.every(({ start, end }) => start >= 0 && start < end && end <= map.text.length)) return []
       return ranges.map(range => ({ ...range, selected: note.id === active.id }))
     }))
   }, [notes, current, editing, draft?.chat, map])
-  const earlier = (editing ?? current)?.revision !== map.revision
+  const earlier = !(editing ?? current)?.current && (editing ?? current)?.revision !== map.revision
   const canStart = review && !editing && !stale && selection?.quote.trim()
 
   function begin() {
     if (!review || !selection || !canStart) return
     const note = annotate(review.scope, selection)
     if (!note) return
-    setDraft({ note, text: '' })
+    setDraft({ note: locations.identify(note), text: '' })
     article.current?.ownerDocument.getSelection()?.removeAllRanges()
   }
 
@@ -96,9 +101,9 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   function move(delta: number) {
     const next = (index + delta + notes.length) % notes.length
     setIndex(next)
-    const note = notes[next]
-    if (note.revision !== map.revision) return
-    const span = article.current?.querySelector<HTMLElement>('[data-from="' + map.normalized(note.start) + '"]')
+    const note = project(notes[next])
+    if (!note.current && note.revision !== map.revision) return
+    const span = article.current?.querySelector<HTMLElement>('[data-from="' + map.normalized((note.current ?? note).start) + '"]')
     if (span) reveal(span, false)
   }
 
@@ -110,7 +115,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
         return setConflict(true)
       }
     } else {
-      setLocal(local.filter(note => note !== current))
+      setLocal(local.filter(note => note.id !== current.id))
     }
     setConflict(false)
     setIndex(Math.max(0, index - 1))
@@ -119,7 +124,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
 
   function keep(note: Annotation) {
     if (current?.id === note.id) {
-      setLocal(local.map(item => item === current ? note : item))
+      setLocal(local.map(item => item.id === current.id ? note : item))
     } else {
       setIndex(local.length)
       setLocal([...local, note])
@@ -138,7 +143,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     article.current?.focus({ preventScroll: true })
   }
 
-  const target = editing ?? selection ?? current
+  const target = editing?.current ?? editing ?? selection ?? current?.current ?? current
   const controls = (target || review?.retry) && h('div', {
     className: 'flex max-h-[50%] flex-wrap items-center gap-2 overflow-auto border-t bg-background py-1 text-xs',
   },
@@ -157,7 +162,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }),
   conflict && h('span', { role: 'alert' }, labels.conflict),
   draft && h(Editor, {
-    draft, insert: draft.chat || review?.insert ? saveToChat : undefined, blocked: !!stale || earlier,
+    draft: { ...draft, note: editing! }, insert: draft.chat || review?.insert ? saveToChat : undefined, blocked: !!stale || earlier,
     change: text => setDraft({ ...draft, text }), keep, finish,
   }),
   !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },

@@ -1225,7 +1225,7 @@ test('local annotations follow only a verified open document in the same thread 
   async function visit(input: typeof first, expected?: string, write?: string, changed = false) {
     const slot = renderSlot(tab, input, {
       experimental_rpcContract: queries,
-      rpc: { document: () => changed ? { ...snapshot, revision: 'c'.repeat(64) } : snapshot },
+      rpc: { document: () => changed ? { ...snapshot, source: 'Changed', revision: 'c'.repeat(64) } : snapshot },
     })
     try {
       assert.ok(!slot.queryByRole('textbox'))

@@ -75,7 +75,7 @@ test('failed insertion retains the exact input and stable annotation for retry',
   assert.ok(!view.queryByRole('textbox'))
   assert.equal(attempts.length, 3)
   for (const note of attempts) assert.deepEqual(note, {
-    ...scope, ...passage, id: attempts[0].id, comment: '  check\nthis',
+    ...scope, ...passage, unique: true, id: attempts[0].id, comment: '  check\nthis',
   })
 })
 
@@ -144,7 +144,7 @@ test('review across a fold highlights only visible text even after expansion', (
 test('stale and blank selections cannot start a review, and a new revision blocks an open insertion', () => {
   let calls = 0
   const review = { scope, memory: {}, copy: async () => true, insert: async () => { calls++; return true } }
-  const doc = (revision: string, stale = false) => h(Markdown, { revision, stale, source: 'a b', review })
+  const doc = (revision: string, stale = false) => h(Markdown, { revision, stale, source: revision === 'v2' ? 'gone' : 'a b', review })
   const view = render(doc('v1', true))
   const span = view.getByText('a b').firstChild!
   const select = (left: number) => {
@@ -164,4 +164,26 @@ test('stale and blank selections cannot start a review, and a new revision block
   assert.ok(view.getByRole('button', { name: 'Add to Chat' }).hasAttribute('disabled'))
   assert.equal(calls, 0)
   assert.ok(!view.getByRole('article').querySelector('[data-review]'))
+})
+
+test('shift a unique formatted quote and retain the original coordinates in an open editor', async () => {
+  const sent: Annotation[] = []
+  const review = { scope, memory: {}, copy: async () => true,
+    insert: async (note: Annotation) => { sent.push(note); return true } }
+  const doc = (revision: string, source: string) => h(Markdown, { revision, source, review })
+  const view = render(doc('old', 'Hello **world**'))
+  const first = view.getByText('Hello').firstChild!
+  const last = view.getByText('world').firstChild!
+  document.getSelection()!.setBaseAndExtent(first, 0, last, 5)
+  fireEvent(document, new window.Event('selectionchange'))
+  fireEvent.click(view.getByRole('button', { name: 'Add to Chat…' }))
+  view.rerender(doc('next', '# Topic\r\n😀 Hello **world**'))
+  const marked = view.getByRole('article').querySelectorAll('[data-review]')
+  assert.equal(Array.from(marked, node => node.textContent).join(''), 'Hello world')
+  view.getByText(/Line 2, column 4/)
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Add to Chat' })) })
+  assert.equal(sent[0].start.line, 1)
+  assert.deepEqual(sent[0].current, {
+    path: scope.path, start: { offset: 12, line: 2, column: 4 }, end: { offset: 25, line: 2, column: 17 },
+  })
 })
