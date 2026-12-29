@@ -5,7 +5,7 @@ import plugin from '../src/server.ts'
 
 const scope = { threadId: 'thread', environmentId: 'worktree' }
 
-function setup(t: TestContext) {
+function setup(t: TestContext, onProbe = () => {}) {
   const thread = makeThreadResponse({ id: scope.threadId, environmentId: scope.environmentId })
   const environment = {
     id: scope.environmentId, projectId: thread.projectId, path: '/linked', hostId: 'remote',
@@ -27,16 +27,41 @@ function setup(t: TestContext) {
     },
     experimental_callHostRpc({ hostId, method, input }) {
       calls.push({ hostId, method, input })
+      onProbe()
       return 'empty'
     },
   })
   t.after(() => harness.lifecycle.dispose())
   plugin(bb)
-  return { calls, query: (input: unknown = scope) => harness.behavior.callRpc('activation', input) }
+  return { thread, environment, calls, query: (input: unknown = scope) => harness.behavior.callRpc('activation', input) }
 }
 
 test('probe the explicit host and primary worktree, excluding additional paths', async t => {
   const { calls, query } = setup(t)
   assert.equal(await query(), 'empty')
   assert.deepEqual(calls, [{ method: 'probe', hostId: 'remote', input: { root: '/linked' } }])
+})
+
+test('reject forged inputs and stale, incomplete or unready contexts', async t => {
+  const { query, calls, environment } = setup(t)
+  for (const input of [{ ...scope, root: '/main' }, { ...scope, hostId: 'other' }, null]) {
+    await assert.rejects(query(input), { code: 'invalid_input' })
+  }
+  assert.equal(await query({ ...scope, environmentId: 'other' }), 'unavailable')
+  assert.equal(await query({ ...scope, threadId: 'other' }), 'unavailable')
+  for (const invalid of [
+    { status: 'creating' }, { hostLifecycle: 'removed' }, { lifecycle: { phase: 'retiring' } },
+    { hostId: ' ' }, { path: null }, { id: 'other' }, { projectId: 'other' },
+  ]) {
+    const saved = { ...environment }
+    Object.assign(environment, invalid)
+    assert.equal(await query(), 'unavailable')
+    Object.assign(environment, saved)
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('discard responses after the environment moves during a probe', async t => {
+  const { query, environment } = setup(t, () => { Object.assign(environment, { path: '/other' }) })
+  assert.equal(await query(), 'unavailable')
 })
