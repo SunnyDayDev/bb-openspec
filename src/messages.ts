@@ -8,6 +8,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
     },
     catalog: {
       partial: 'Some entries could not be checked. The list may be incomplete.',
+      sort: 'Sort by',
       collapse: 'Collapse all',
       changes: 'Changes',
       specifications: 'Specifications',
@@ -22,7 +23,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       defaultView: 'Default view',
       views: { current: 'Current session', all: 'All specs' },
       defaultSort: 'Default sort order',
-      sorts: { newest: 'Newest first', name: 'Name' },
+      sorts: { newest: 'Newest first', oldest: 'Oldest first', name: 'Name A–Z', reverseName: 'Name Z–A' },
       attachOnAgentEdit: 'Add specs to the current session on agent edits',
       attachOnReview: 'Add specs to the current session on review',
     },

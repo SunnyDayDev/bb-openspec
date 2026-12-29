@@ -9,7 +9,7 @@ import type { ExperimentalTabRegistration, ExperimentalThreadTabProps } from '@g
 import { loadPluginApp, renderSlot } from '@get-bb/plugin-sdk/testing/app'
 import { createElement } from 'react'
 import { JSDOM } from 'jsdom'
-import { act, waitFor } from '@testing-library/react'
+import { act, fireEvent, waitFor } from '@testing-library/react'
 import { queries } from '../src/activation.ts'
 
 const dom = new JSDOM()
@@ -261,4 +261,34 @@ test('discard cached and late catalogs on thread switches and hide private diagn
   assert.equal(slot.queryByText('t1'), null)
   assert.equal(slot.queryByText('other'), null)
   assert.equal(slot.queryByText(/private data/), null)
+})
+
+const inventory = {
+  documents: [
+    { path: 'openspec/changes/edit/design.md', mtimeMs: 1 },
+    { path: 'openspec/changes/edit/specs/cart/spec.md', mtimeMs: 2 },
+    { path: 'openspec/specs/alpha/spec.md', mtimeMs: 1 },
+    { path: 'openspec/specs/omega/spec.md', mtimeMs: 2 },
+  ],
+  partial: false,
+}
+
+test('sort control defaults to newest and keeps the disclosure state', async t => {
+  const { tab } = await registration()
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: () => inventory },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('alpha')
+  const sort = slot.getByRole('combobox', { name: 'Sort by' }) as HTMLSelectElement
+  assert.equal(sort.value, 'newest')
+  const names = () => slot.getByText('alpha').closest('ul')?.textContent
+  assert.equal(names(), 'omegaalpha')
+  act(() => slot.getByRole('button', { name: 'edit' }).click())
+  for (const [value, expected] of [['oldest', 'alphaomega'], ['reverseName', 'omegaalpha'], ['name', 'alphaomega']]) {
+    fireEvent.change(sort, { target: { value } })
+    assert.equal(names(), expected)
+    assert.equal(slot.queryByText('Design'), null)
+  }
 })

@@ -1,9 +1,9 @@
-import { createElement as h, Fragment, useMemo, useState, type ReactNode } from 'react'
+import { createElement as h, Fragment, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import { experimental_Icon as Icon } from '@get-bb/plugin-sdk/app'
-import { groupCatalog, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
+import { groupCatalog, sortOrders, type SortOrder, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
 import { messages } from './messages.ts'
 
-const labels = messages().catalog
+const { catalog: labels, settings } = messages()
 const icons = {
   proposal: 'FileText', design: 'Compass', tasks: 'ListChecks', delta: 'FileDiff', canonical: 'BookOpen',
 }
@@ -21,7 +21,8 @@ function documentRow(file: CatalogDocument) {
 }
 
 export function CatalogTree({ documents }: { documents: DocumentMetadata[] }) {
-  const { changes, specifications } = useMemo(() => groupCatalog(documents), [documents])
+  const [sort, setSort] = useState<SortOrder>('newest')
+  const { changes, specifications } = useMemo(() => groupCatalog(documents, sort), [documents, sort])
   const [collapsed, setCollapsed] = useState(new Set<string>())
 
   function group(id: string, title: string, children: () => ReactNode) {
@@ -48,6 +49,16 @@ export function CatalogTree({ documents }: { documents: DocumentMetadata[] }) {
         'changes', 'specifications', ...changes.flatMap(({ name }) => ['change/' + name, 'specs/' + name]),
       ])),
     }, icon('ChevronsDownUp')),
+    h('div', { className: 'col-span-full flex flex-wrap gap-1 text-xs' },
+      h('select', {
+        'aria-label': labels.sort, title: labels.sort, value: sort,
+        className: control + ' min-w-0 border border-border bg-background',
+        onChange(event: ChangeEvent<HTMLSelectElement>) {
+          const order = sortOrders.find(value => value === event.currentTarget.value)
+          if (order) setSort(order)
+        },
+      }, sortOrders.map(value => h('option', { key: value, value }, settings.sorts[value]))),
+    ),
     h('ul', { className: 'col-span-full min-w-0 text-xs' },
       changes.length > 0 && group('changes', labels.changes, () => changes.map(change =>
         group('change/' + change.name, change.name, () => [
