@@ -1,5 +1,6 @@
 import { createElement as h, Fragment, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import { experimental_Icon as Icon } from '@get-bb/plugin-sdk/app'
+import { reviewIcon } from './draft-review.ts'
 import { filterCatalog, groupCatalog, sortOrders, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
 import { changeKey, sessionCatalog, type Membership } from './session.ts'
 import type { Navigation } from './navigation.ts'
@@ -7,7 +8,7 @@ import { messages } from './messages.ts'
 
 const { catalog: labels, settings, progress } = messages()
 const icons = {
-  proposal: 'FileText', design: 'Compass', tasks: 'ListChecks', delta: 'FileDiff', canonical: 'BookOpen',
+  proposal: 'FileText', design: 'Layers', tasks: 'ListTodo', delta: 'FileDiff', canonical: reviewIcon,
 }
 const control = 'flex min-h-6 items-center gap-1 rounded px-1 hover:bg-accent focus-visible:outline focus-visible:outline-2'
 
@@ -116,7 +117,7 @@ export function CatalogTree({ documents, choices, update, open, session, toggle,
       type: 'button', title: labels.collapse, 'aria-label': labels.collapse,
       className: control + ' col-start-2 row-start-1 justify-self-end',
       onClick: collapseAll, disabled: !changes.length && !specifications.length,
-    }, icon('ChevronsDownUp')),
+    }, icon('ChevronsUp')),
     h('div', { className: 'col-span-full flex flex-wrap gap-1 text-xs' },
       h('input', {
         type: 'search', 'aria-label': labels.search, placeholder: labels.search, value: query,

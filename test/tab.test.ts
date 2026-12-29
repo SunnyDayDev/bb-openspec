@@ -215,6 +215,11 @@ test('browse the native hierarchy and collapse every level with focusable docume
     icons.add(icon)
   }
   assert.equal(icons.size, 5)
+  assert.deepEqual([...icons], ['FileText', 'Layers', 'ListTodo', 'FileDiff', 'openspec-review'])
+  for (const [label, expected] of [['Refresh', 'ArrowReloadHorizontal'], ['Collapse all', 'ChevronsUp']]) {
+    assert.equal(button(label).title, label)
+    assert.equal(button(label).querySelector('[data-icon]')?.getAttribute('data-icon'), expected)
+  }
   toggle('Specs')
   assert.ok(!slot.queryByText('cart/menu'))
   slot.getByText('store/menu')

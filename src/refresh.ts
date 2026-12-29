@@ -9,7 +9,7 @@ export function refreshButton(refresh: () => Promise<void>, busy: boolean) {
     type: 'button', title: label, 'aria-label': label, disabled: busy,
     onClick: () => void refresh(),
     className: 'inline-flex size-6 shrink-0 items-center justify-center rounded hover:bg-accent focus-visible:outline disabled:opacity-50',
-  }, h(Icon, { name: 'RefreshCw', 'aria-hidden': true, className: 'size-3.5' }))
+  }, h(Icon, { name: 'ArrowReloadHorizontal', 'aria-hidden': true, className: 'size-3.5' }))
 }
 
 export function useVerified(input: object, refetch: () => Promise<void>, enabled = true) {
