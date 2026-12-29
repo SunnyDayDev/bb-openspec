@@ -1745,7 +1745,7 @@ test('fixed tab draws the registered review book at host size', async t => {
   const view = render(createElement(icon.component, { className: 'size-4' }))
   t.after(view.unmount)
   const svg = view.container.querySelector('svg')
-  assert.ok(svg?.classList.contains('size-4'))
+  assert.ok(svg && svg.classList.contains('size-4'))
   assert.equal(svg.getAttribute('stroke'), 'currentColor')
 })
 
