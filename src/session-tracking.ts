@@ -5,6 +5,7 @@ import { queries, type Scope } from './activation.ts'
 import { classify } from './catalog.ts'
 import type { hostContract, hostSignals } from './host-contract.ts'
 import type { HostDocument } from './catalog-cache.ts'
+import type { definePreferences } from './bb-settings.ts'
 import { Membership } from './session.ts'
 
 type Context = Scope & { scopeId: string }
@@ -16,7 +17,7 @@ type EventRow = Awaited<ReturnType<BbPluginApi['sdk']['threads']['events']['list
 
 type Candidates = Map<string, string[]>
 
-function collectEdit(row: EventRow, root: string, candidates: Candidates) {
+function collectEdit(row: EventRow, root: string, candidates: Candidates, enabled: boolean) {
   if (row.type !== 'item/completed') return
   const { item } = row.data
   if (item.type !== 'fileChange' || item.status !== 'completed' || item.error || item.approvalStatus || !item.id) return
@@ -34,12 +35,13 @@ function collectEdit(row: EventRow, root: string, candidates: Candidates) {
     const path = destination.startsWith(prefix) ? destination.slice(prefix.length) : destination
     if (classify(path)) paths.push(path)
   }
-  if (paths.length) candidates.set(token, paths)
+  // Keep ignored identities so a replay with a later timestamp cannot attach them.
+  if (paths.length) candidates.set(token, enabled ? paths : [])
 }
 
 async function edits(
   bb: BbPluginApi, threadId: string, root: string, signal: AbortSignal,
-  createdAt: number, afterSeq?: number,
+  createdAt: number, enabledAfter: () => number, afterSeq?: number,
 ) {
   const request = { threadId, types: ['item/completed'] as const, signal }
   const events = bb.sdk.threads.events
@@ -56,7 +58,9 @@ async function edits(
       if (!Number.isSafeInteger(row.seq) || row.seq <= seq) throw new Error()
       if (head && row.seq > head.seq) break
       seq = row.seq
-      if (row.threadId === threadId && row.createdAt > createdAt) collectEdit(row, root, candidates)
+      if (row.threadId === threadId && row.createdAt > createdAt) {
+        collectEdit(row, root, candidates, row.createdAt > enabledAfter())
+      }
     }
     if (rows.length < 100) break
     // Freeze the upper bound before fetching more pages in a busy thread.
@@ -68,12 +72,19 @@ async function edits(
 export function trackSessions(
   bb: BbPluginApi, host: ExperimentalHostClient<typeof hostContract, typeof hostSignals>,
   scoped: Scoped, workspaceKey: (input: Scope, root: string, hostId: string) => string,
+  preferences: ReturnType<typeof definePreferences>,
 ) {
   const store = sessionStore(bb.storage.kv)
   const active = new Map<string, Context & { seq?: number }>()
   const pending = new Map<string, Promise<unknown>>()
   const lifecycle = new AbortController()
   bb.onDispose(() => lifecycle.abort())
+
+  let tracking = { enabled: true, resumedAt: 0 }
+  preferences.onTrackingChange(enabled => {
+    tracking = { enabled, resumedAt: enabled ? Date.now() : 0 }
+    for (const context of active.values()) bb.rpc.experimental_invalidate(queries.session.tags(context))
+  })
 
   let subscribed = false
   function observeHistory() {
@@ -100,6 +111,17 @@ export function trackSessions(
     const current = active.get(threadId)
     const result = await scoped(input, signal, async (root, hostId, createdAt) => {
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
+      const initial = tracking
+      const settings = await preferences.read()
+      // A settings change can land while a page of completions is in flight.
+      const enabledAfter = () => {
+        const enabled = initial === tracking ? settings?.attachOnAgentEdit : tracking.enabled
+        return settings && enabled ? tracking.resumedAt : Infinity
+      }
+      if (update?.action === 'review') {
+        if (!settings) return 'settings-unavailable' as const
+        if (!settings.attachOnReview) return 'skipped' as const
+      }
       const saved = await storage.read()
       const session = Membership.restore(saved)
       const recent = saved?.recent ?? []
@@ -108,7 +130,7 @@ export function trackSessions(
       let batch
       try {
         observeHistory()
-        batch = await edits(bb, threadId, root, signal, createdAt, cursor)
+        batch = await edits(bb, threadId, root, signal, createdAt, enabledAfter, cursor)
       } catch {
         // History cannot establish continuity. Start at a fresh head next time.
       }
@@ -139,11 +161,13 @@ export function trackSessions(
       else if (update && update.action !== 'clear') session[update.action](update.path)
       session.remember(documents)
       return {
-        session, recent, pages,
+        session, recent, pages, settingsUnavailable: !settings, trackingDisabled: enabledAfter() === Infinity,
         seq: batch?.seq, changed: !!update || candidates.size > 0,
       }
     })
     if (active.get(threadId) !== current || lifecycle.signal.aborted) return 'unavailable' as const
+    if (result === 'skipped') return result
+    if (result === 'settings-unavailable') return 'unavailable' as const
     if (result === 'unavailable') {
       if (!signal.aborted && current?.scopeId === scopeId) active.set(threadId, { ...current, seq: undefined })
       return result
@@ -157,6 +181,8 @@ export function trackSessions(
     if (active.get(threadId) === current) {
       active.set(threadId, { threadId, environmentId: input.environmentId, scopeId, seq: result.seq })
     }
+    if (result.settingsUnavailable) return { ...snapshot, settingsUnavailable: true as const }
+    if (result.trackingDisabled) return { ...snapshot, trackingDisabled: true as const }
     return unavailable ? { ...snapshot, historyUnavailable: true as const } : snapshot
   }
 

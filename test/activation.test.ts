@@ -48,8 +48,10 @@ function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocume
     },
   })
   t.after(() => harness.lifecycle.dispose())
+  const define = t.mock.method(bb.settings, 'define')
   plugin(bb)
-  return { thread, environment, calls, harness, bb,
+  const settings = define.mock.calls[0]?.result
+  return { thread, environment, calls, harness, bb, settings,
     catalog: (input: unknown = scope) => harness.behavior.callRpc('catalog', input),
     query: (input: unknown = scope) => harness.behavior.callRpc('activation', input) }
 }
@@ -107,6 +109,24 @@ test('discard catalogs after a host switch or a failed call', async t => {
 })
 
 const choices = { view: 'all', sort: 'oldest', collapsed: ['changes', 'specs/cart'] }
+
+test('global defaults apply on first use while scoped choices win independently', async t => {
+  const { harness, environment, bb, catalog } = setup(t)
+  const open = () => catalog() as Promise<{ scopeId: string, navigation: unknown, storageError: boolean }>
+  await harness.behavior.setSettings({ defaultView: 'all', defaultSort: 'name' })
+  const { scopeId, navigation } = await open()
+  assert.deepEqual(navigation, { view: 'all', sort: 'name', collapsed: [] })
+  await bb.storage.kv.set(scopeId, { ...choices, sort: 'invalid' })
+  await harness.behavior.setSettings({ defaultView: 'current', defaultSort: 'reverseName' })
+  assert.deepEqual((await open()).navigation, { ...choices, sort: 'reverseName' })
+  Object.assign(environment, { path: '/other' })
+  const fresh = { view: 'current', sort: 'reverseName', collapsed: [] }
+  assert.deepEqual((await open()).navigation, fresh)
+  t.mock.method(bb.storage.kv, 'get', async () => { throw new Error('private') })
+  const failed = await open()
+  assert.equal(failed.storageError, true)
+  assert.deepEqual(failed.navigation, fresh)
+})
 
 test('catalog restores saved navigation across plugin reloads without disclosing the root', async t => {
   const { harness, catalog } = setup(t)
@@ -480,6 +500,87 @@ async function tracking(t: TestContext, onProbe?: () => void) {
     notify: () => harness.behavior.emitThreadEvent('experimental_thread.events', { thread, sequence: rows.at(-1)!.seq }),
   }
 }
+
+test('settings outage preserves navigation and manual actions and pauses automatic attachments', async t => {
+  const { harness, input, read, rows, settings, catalog, bb } = await tracking(t)
+  const update = (action: string) => harness.behavior.callRpc('updateSession', { ...input, path: design, action })
+  await read()
+  assert.ok(settings)
+  const get = t.mock.method(settings, 'get', async () => { throw new Error('private settings detail') })
+  await bb.storage.kv.set(input.scopeId, { view: 'all' })
+  const inventory = await catalog() as { navigation: unknown, settingsUnavailable?: boolean }
+  assert.equal(inventory.settingsUnavailable, true)
+  assert.deepEqual(inventory.navigation, { view: 'all', sort: 'newest', collapsed: [] })
+  rows.push(completion(1, { changes: [{ path: spec, kind: 'add' }] }))
+  assert.equal(await update('attach'), 'saved')
+  assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [], settingsUnavailable: true })
+  assert.equal(await update('review'), 'unavailable')
+  get.mock.restore()
+  assert.equal(await update('review'), 'saved')
+  assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design] })
+})
+
+test('review settings failure does not discard fresh edits after recovery', async t => {
+  const { harness, input, read, rows, settings } = await tracking(t)
+  await read()
+  assert.ok(settings)
+  const get = t.mock.method(settings, 'get', async () => { throw new Error('offline') })
+  assert.equal(await harness.behavior.callRpc('updateSession', {
+    ...input, path: design, action: 'review',
+  }), 'unavailable')
+  get.mock.restore()
+  rows.push(completion(1, { changes: [{ path: spec, kind: 'add' }] }))
+  assert.deepEqual(await read(), { members: [spec], touched: [spec] })
+})
+
+test('agent edit opt-out retains members and allows manual and review actions', async t => {
+  const { harness, input, read, rows, notify, calls } = await tracking(t)
+  const update = (path: string, action: string) =>
+    harness.behavior.callRpc('updateSession', { ...input, path, action })
+  assert.equal(await update(spec, 'attach'), 'saved')
+  await harness.behavior.setSettings({ attachOnAgentEdit: false })
+  const before = calls.length
+  rows.push(completion(1, { changes: [spec, design].map(path => ({ path, kind: 'update' })) }))
+  await notify()
+  assert.deepEqual(await read(), { members: [spec], touched: [], trackingDisabled: true })
+  assert.equal(calls.length, before)
+  assert.equal(await update(spec, 'detach'), 'saved')
+  assert.equal(await update(design, 'review'), 'saved')
+  assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design], trackingDisabled: true })
+})
+
+test('a pending history read respects opt-out before a new edit arrives', async t => {
+  const { harness, read } = await tracking(t)
+  await read()
+  harness.inspection.sdk.stub('threads.events.list', async () => {
+    await harness.behavior.setSettings({ attachOnAgentEdit: false })
+    return [completion(1, { changes: [{ path: spec, kind: 'add' }] })]
+  })
+  const snapshot = await read()
+  assert.deepEqual(snapshot, { members: [], touched: [], trackingDisabled: true })
+})
+
+test('re-enable refreshes session hints and excludes delayed and replayed disabled edits', async t => {
+  const { harness, read, rows } = await tracking(t)
+  const edit = (seq: number, path: string, id = String(seq)) =>
+    completion(seq, { id, changes: [{ path, kind: 'update' }] })
+  await read()
+  await harness.behavior.setSettings({ attachOnAgentEdit: false })
+  rows.push(edit(1, spec))
+  await read()
+  rows.push(edit(2, spec))
+  const before = harness.inspection.experimental_rpcInvalidations.length
+  const clock = t.mock.method(Date, 'now', () => 3)
+  await harness.behavior.setSettings({ attachOnAgentEdit: true })
+  clock.mock.restore()
+  rows.push(edit(4, design), edit(5, spec, '1'))
+  const expected = { members: ['openspec/changes/edit'], touched: [design] }
+  const refreshed = harness.inspection.experimental_rpcInvalidations.length > before
+  assert.deepEqual(await read(), expected)
+  assert.ok(refreshed)
+  rows.push(edit(6, spec, '2'))
+  assert.deepEqual(await read(), expected)
+})
 
 test('live completed edits verify new and dirty targets and invalidate the session', async t => {
   const { root, rows, query, notify, read, harness, calls } = await tracking(t)
@@ -869,6 +970,26 @@ test('discard a refresh when the host changes while loading saved membership', a
   move.mock.restore()
   Object.assign(environment, { hostId: 'remote' })
   assert.deepEqual(await read(), { members: [spec], touched: [] })
+})
+
+test('review opt-out skips session storage and leaves agent edits enabled', async t => {
+  const { harness, input, read, rows, bb } = await tracking(t)
+  const review = (scopeId = input.scopeId) =>
+    harness.behavior.callRpc('updateSession', { ...input, scopeId, path: design, action: 'review' })
+  await read()
+  await harness.behavior.setSettings({ attachOnReview: false })
+  rows.push(completion(1, { changes: [{ path: spec, kind: 'add' }] }))
+  const previous = { members: [spec], touched: [spec] }
+  assert.deepEqual(await read(), previous)
+  const get = t.mock.method(bb.storage.kv, 'get', async () => { throw new Error('offline') })
+  assert.equal(await review(), 'saved')
+  assert.equal(await review('9'.repeat(64)), 'unavailable')
+  assert.equal(get.mock.callCount(), 0)
+  get.mock.restore()
+  await harness.behavior.setSettings({ attachOnReview: true })
+  assert.deepEqual(await read(), previous)
+  assert.equal(await review(), 'saved')
+  assert.deepEqual(await read(), { members: [spec, 'openspec/changes/edit'], touched: [spec, design] })
 })
 
 test('review attaches a verified spec or entire change once and touches only reviewed files', async t => {

@@ -62,6 +62,33 @@ The native panel SHALL provide a compact accessible All specs hierarchy with col
 - **THEN** the panel announces loading without showing another thread's documents
 - **AND** a complete scan with no supported documents explains what belongs in the catalog
 
+### Requirement: Configure global catalog preferences
+
+The plugin SHALL offer global settings in BB for the initial view and sort and independent automatic attachment on agent edits and reviews. Saving settings SHALL affect subsequent actions across projects without editing workspace files or clearing session state.
+
+#### Scenario: First use
+
+- **WHEN** a reviewer opens OpenSpec settings in BB for the first time
+- **THEN** Current session and Newest first are selected and both switches are on
+- **AND** All specs and each other catalog order are available with readable labels
+
+#### Scenario: Apply saved defaults
+
+- **WHEN** a reviewer saves All specs and a different order and opens a fresh catalog
+- **THEN** the new defaults apply without a plugin restart
+- **AND** valid navigation choices saved for a thread and workspace still take precedence independently
+
+#### Scenario: Incomplete or invalid preferences
+
+- **WHEN** individual settings are missing or invalid
+- **THEN** only those settings return to their first-use defaults
+
+#### Scenario: Settings read failure
+
+- **WHEN** BB cannot supply the settings
+- **THEN** saved navigation and manual session actions remain usable with safe feedback and built-in navigation defaults where needed
+- **AND** automatic attachments pause and a review stays in the draft with a retry option
+
 ### Requirement: Navigate a catalog
 
 The panel SHALL let reviewers order changes, canonical specifications and each change's deltas by date or name in either direction, keeping artifact roles in their fixed order.
@@ -223,7 +250,7 @@ The native catalog SHALL offer Current session by default and All specs in one p
 
 ### Requirement: Attribute confirmed agent edits
 
-Current session SHALL automatically attach only supported documents with a verified new agent creation or edit in the same BB thread and primary workspace.
+With agent edit attachment enabled, Current session SHALL automatically attach only supported documents with a verified new agent creation or edit in the same BB thread and primary workspace.
 
 #### Scenario: Confirm an addition or update
 
@@ -245,9 +272,20 @@ Current session SHALL automatically attach only supported documents with a verif
 
 #### Scenario: Partial coverage
 
-- **WHEN** the reviewer opens Current session
+- **WHEN** the reviewer opens Current session with agent edit attachment enabled
 - **THEN** a compact accessible message explains that automatic tracking can miss edits and points to manual attachment in All specs
 - **AND** unavailable event history leaves confirmed membership and manual actions usable without exposing diagnostics
+
+#### Scenario: Disable agent edit attachment
+
+- **WHEN** the reviewer switches off automatic attachment on agent edits
+- **THEN** Current session explains that it is off and points to manual attachment
+- **AND** new edits create no membership or touches while existing members, manual actions and enabled review attachment remain available
+
+#### Scenario: Resume agent edit attachment
+
+- **WHEN** the reviewer switches agent edit attachment back on
+- **THEN** new verified edits qualify again without backfilling edits from the disabled interval, even after delayed notifications
 
 ### Requirement: Restore current session
 
@@ -331,7 +369,7 @@ The plugin SHALL discard saved attachment and replay state for every workspace o
 
 ### Requirement: Attach on explicit review
 
-Current session SHALL include a specification or entire active change after successful Add to Chat and mark the exact reviewed document as touched.
+With review attachment enabled, Current session SHALL include a specification or entire active change after successful Add to Chat and mark the exact reviewed document as touched.
 
 #### Scenario: Review from All specs
 
@@ -348,3 +386,9 @@ Current session SHALL include a specification or entire active change after succ
 
 - **WHEN** the session cannot save after draft insertion
 - **THEN** the review stays in the draft and the viewer reports the separate failure with a recovery action
+
+#### Scenario: Disable review attachment
+
+- **WHEN** a reviewer confirms Add to Chat with review attachment off
+- **THEN** the draft receives the review without an attachment error, new membership or a review touch
+- **AND** existing membership and enabled agent edit attachment remain intact and turning review attachment back on affects future reviews only

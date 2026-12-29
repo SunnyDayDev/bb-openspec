@@ -28,6 +28,8 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       clearSession: 'Clear session',
       emptySession: 'No specs in this session yet.',
       browse: 'Browse All specs',
+      settingsUnavailable: 'OpenSpec settings unavailable. Refresh to try again.',
+      trackingDisabled: 'Agent edits are not added automatically. Add specs manually in All specs.',
       trackingPartial: 'Some agent edits may be missed. Add specs manually in All specs.',
       historyUnavailable: 'Edit history unavailable. Add specs manually in All specs.',
       sessionUnavailable: 'Current session is unavailable.',

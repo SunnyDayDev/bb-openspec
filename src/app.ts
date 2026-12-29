@@ -45,11 +45,12 @@ interface BrowserProps {
   documents: DocumentMetadata[]
   navigation: Navigation
   storageError: boolean
+  settingsUnavailable?: boolean
   refresh: () => Promise<void>
   busy: boolean
 }
 
-function CatalogBrowser({ input, scopeId, documents, navigation, storageError, refresh, busy }: BrowserProps) {
+function CatalogBrowser({ input, scopeId, documents, navigation, storageError, settingsUnavailable, refresh, busy }: BrowserProps) {
   const rpc = useRpc<typeof queries>()
   const panel = experimental_useAppPanel()
   const [declined, setDeclined] = useState(false)
@@ -111,7 +112,9 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError, r
         type: 'button', className: 'min-h-6 rounded px-1 underline hover:bg-accent focus-visible:outline',
         onClick: () => void session.refetch(), disabled: session.isFetching,
       }, text.catalog.retrySession)),
-    view === 'current' && membership && notice(
+    (settingsUnavailable || membership?.settingsUnavailable) && notice(text.catalog.settingsUnavailable),
+    view === 'current' && membership && !membership.settingsUnavailable && notice(
+      membership.trackingDisabled ? text.catalog.trackingDisabled :
       membership.historyUnavailable ? text.catalog.historyUnavailable : text.catalog.trackingPartial),
     failed && notice(text.catalog.updateFailed),
     declined && notice(text.viewer.declined),

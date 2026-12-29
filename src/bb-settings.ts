@@ -3,7 +3,6 @@ import type { BbPluginApi } from '@get-bb/plugin-sdk'
 import { messages } from './messages.ts'
 import { defaults, effectiveSettings } from './preferences.ts'
 
-// Register only when the plugin implements the corresponding actions.
 export function definePreferences(settings: BbPluginApi['settings'], locale?: string) {
   const labels = messages(locale).settings
   const handle = settings.define({
@@ -22,5 +21,19 @@ export function definePreferences(settings: BbPluginApi['settings'], locale?: st
       type: 'boolean', label: labels.attachOnReview, default: defaults.attachOnReview,
     },
   })
-  return async () => effectiveSettings(await handle.get())
+  return {
+    async read() {
+      try {
+        return effectiveSettings(await handle.get())
+      } catch {
+        return undefined
+      }
+    },
+    onTrackingChange(listener: (enabled: boolean) => void) {
+      handle.onChange((next, previous) => {
+        const enabled = effectiveSettings(next).attachOnAgentEdit
+        if (enabled !== effectiveSettings(previous).attachOnAgentEdit) listener(enabled)
+      })
+    },
+  }
 }

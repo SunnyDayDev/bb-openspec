@@ -1,3 +1,4 @@
+import { definePreferences } from './bb-settings.ts'
 import { reviewProvider } from './review-marker.ts'
 import { createHash } from 'node:crypto'
 import { restoreNavigation } from './navigation.ts'
@@ -27,6 +28,7 @@ function navigationKey(input: { threadId: string, environmentId: string }, root:
 }
 
 export default function plugin(bb: BbPluginApi): void {
+  const preferences = definePreferences(bb.settings)
   bb.ui.registerMentionProvider(reviewProvider)
   const host = bb.hosts.experimental_client({ contract: hostContract, experimental_signals: hostSignals })
   const writes = new Map<string, Promise<'saved' | 'unavailable'>>()
@@ -50,7 +52,7 @@ export default function plugin(bb: BbPluginApi): void {
     }
   }
 
-  const sessions = trackSessions(bb, host, scoped, navigationKey)
+  const sessions = trackSessions(bb, host, scoped, navigationKey, preferences)
   bb.rpc.register(queries, {
     activation(input, { experimental_signal: signal }) {
       return sessions.serial(input.threadId, async () => {
@@ -86,13 +88,17 @@ export default function plugin(bb: BbPluginApi): void {
           if (result === 'unavailable') return result
           const commit = result.partial ? undefined : await sessions.prepareRefresh({ ...input, scopeId }, result.documents)
           const documents = result.documents.map(({ fileId, changeId, ...file }) => file)
-          const inventory = { scopeId, documents, partial: result.partial, commit }
           await writes.get(scopeId)
+          const settings = await preferences.read()
+          const inventory = {
+            scopeId, documents, partial: result.partial, commit,
+            ...!settings && { settingsUnavailable: true as const },
+          }
           try {
-            const navigation = restoreNavigation(await bb.storage.kv.get(scopeId))
+            const navigation = restoreNavigation(await bb.storage.kv.get(scopeId), settings)
             return { ...inventory, navigation, storageError: false }
           } catch {
-            return { ...inventory, navigation: restoreNavigation(undefined), storageError: true }
+            return { ...inventory, navigation: restoreNavigation(undefined, settings), storageError: true }
           }
         })
         if (catalog === 'unavailable') return catalog
@@ -101,8 +107,9 @@ export default function plugin(bb: BbPluginApi): void {
         return { ...inventory, ...failed && { sessionError: true as const } }
       })
     },
-    session(input, { experimental_signal: signal }) {
-      return sessions.run(input, signal)
+    async session(input, { experimental_signal: signal }) {
+      const result = await sessions.run(input, signal)
+      return result === 'skipped' ? 'unavailable' : result
     },
     async clearSession(input, { experimental_signal: signal }) {
       return await sessions.run(input, signal, { action: 'clear' }) === 'unavailable' ? 'unavailable' : 'saved'
