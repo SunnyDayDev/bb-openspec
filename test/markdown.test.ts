@@ -159,3 +159,22 @@ test('group and select across nested scenarios', () => {
     end: { line: 6, column: 6, offset: source.lastIndexOf('repeat') + 3 },
   })
 })
+
+test('ordinary headings close groups and examples stay ordinary', () => {
+  const view = show([
+    '#### Scenario: Orphan', '### Requirement:   ###', '### Requirement: Valid',
+    '#### Scenario:', '#### Scenario: Example', '##### Detail', 'inside',
+    '#### Notes', 'outside', '### More', '#### Scenario: Another orphan',
+    '> ### Requirement: Quoted', '', '~~~', '### Requirement: Code', '~~~',
+  ].join('\n'))
+  const requirement = view.getByRole('group', { name: 'Requirement: Valid' })
+  const scenario = view.getByRole('group', { name: 'Scenario: Example' })
+  assert.equal(view.getAllByRole('group').length, 2)
+  assert.ok(scenario.contains(view.getByText('inside')))
+  assert.ok(!scenario.contains(view.getByText('outside')))
+  assert.ok(requirement.contains(view.getByText('outside')))
+  assert.ok(!requirement.contains(view.getByText('More')))
+  view.getByRole('heading', { name: 'Scenario: Another orphan' })
+  view.getByRole('heading', { name: 'Requirement: Quoted' })
+  view.getByText('### Requirement: Code')
+})

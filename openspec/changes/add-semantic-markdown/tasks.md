@@ -3,7 +3,7 @@
 ## 1. Structure
 
 - [x] 1.1 Group requirements and scenarios, checking accessible names and cross-scenario selections in DOM tests.
-- [ ] 1.2 Preserve ordinary sections, test group boundaries and examples and document the recognition rules.
+- [x] 1.2 Preserve ordinary sections, test group boundaries and examples and document the recognition rules.
 
 ## 2. Emphasis
 

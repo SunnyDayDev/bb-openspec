@@ -61,29 +61,35 @@ function render(source: string, prefix: string) {
 
   function documentBlocks(root: SyntaxNode) {
     const result: ReactNode[] = []
-    let requirement: ReactNode[] | undefined
-    let scenario: ReactNode[] | undefined
+    const groups: { level: number, id: string, children: ReactNode[] }[] = []
+    const target = () => groups.at(-1)?.children ?? result
+
+    function closeGroups(level: number) {
+      while (groups.length && groups.at(-1)!.level >= level) {
+        const group = groups.pop()!
+        const className = group.level === 3
+          ? 'my-2 rounded-md border border-border px-2 pb-1'
+          : 'my-2 border-s-2 border-border ps-2'
+        target().push(h('section', {
+          key: group.id, role: 'group', 'aria-labelledby': group.id, className,
+        }, group.children))
+      }
+    }
+
     for (let node = root.firstChild; node; node = node.nextSibling) {
       const current = heading(node)
-      if (current) {
-        const { level, label, title, id } = current
-        if (level <= 4) scenario = undefined
-        if (level <= 3) requirement = undefined
-        const props = { key: node.from, role: 'group', 'aria-labelledby': id }
-        if (level === 3 && label.startsWith('Requirement:')) {
-          requirement = [title]
-          result.push(h('section', { ...props, className: 'my-2 rounded-md border border-border px-2 pb-1' }, requirement))
-          continue
-        }
-        if (level === 4 && requirement && label.startsWith('Scenario:')) {
-          scenario = [title]
-          requirement.push(h('section', { ...props, className: 'my-2 border-s-2 border-border ps-2' }, scenario))
-          continue
-        }
+      if (!current) {
+        target().push(element(node))
+        continue
       }
-      const target = scenario ?? requirement ?? result
-      target.push(current?.title ?? element(node))
+      const { level, label, title, id } = current
+      closeGroups(level)
+      const requirement = level === 3 && /^Requirement:\s+\S/.test(label)
+      const scenario = level === 4 && groups.length && /^Scenario:\s+\S/.test(label)
+      if (requirement || scenario) groups.push({ level, id, children: [] })
+      target().push(title)
     }
+    closeGroups(0)
     return result
   }
 
