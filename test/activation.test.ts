@@ -608,3 +608,13 @@ test('history failure leaves saved membership and manual actions available with 
   harness.inspection.sdk.stub('threads.events.list', () => rows)
   assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [] })
 })
+
+test('a live update from a different environment breaks continuity for the original workspace', async t => {
+  const { rows, read, harness, thread } = await tracking(t)
+  await read()
+  rows.push(completion(1, { changes: [{ kind: 'add', path: spec }] }))
+  await harness.behavior.emitThreadEvent('experimental_thread.events', {
+    thread: { ...thread, environmentId: 'other' }, sequence: 1,
+  })
+  assert.deepEqual(await read(), { members: [], touched: [] })
+})

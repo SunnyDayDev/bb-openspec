@@ -149,7 +149,13 @@ export function trackSessions(
   bb.events.on('thread.archived', ({ thread }) => { active.delete(thread.id) })
   bb.events.on('experimental_thread.events', async ({ thread }) => {
     const context = active.get(thread.id)
-    if (context && context.environmentId === thread.environmentId) await run(context, lifecycle.signal)
+    if (!context) return
+    if (context.environmentId !== thread.environmentId) {
+      active.delete(thread.id)
+      bb.rpc.experimental_invalidate(queries.session.tags(context))
+      return
+    }
+    await run(context, lifecycle.signal)
   })
   return {
     run,
