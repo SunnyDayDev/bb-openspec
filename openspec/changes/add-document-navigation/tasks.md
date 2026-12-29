@@ -3,7 +3,7 @@
 ## 1. Outline
 
 - [x] 1.1 Test and implement individual and bulk folding, nested jump and focus.
-- [ ] 1.2 Verify duplicate and example headings with DOM tests and document outline behavior.
+- [x] 1.2 Verify duplicate and example headings with DOM tests and document outline behavior.
 
 ## 2. Find
 

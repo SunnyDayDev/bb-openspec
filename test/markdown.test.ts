@@ -292,3 +292,11 @@ test('fold sections and jump into a nested section while keeping peers closed', 
   fireEvent.click(view.getByRole('button', { name: 'Expand all' }))
   assert.ok(Array.from(sections).every(section => section.open))
 })
+
+test('duplicate outline entries use rendered labels and skip quotes and code', () => {
+  const view = show('## **Same**\n> ### Ignore\n\n~~~\n# Ignore\n~~~\n\nSame\n----')
+  const outline = view.getByRole('combobox') as HTMLSelectElement
+  assert.deepEqual(Array.from(outline.options, option => option.text.trim()), ['Document outline', '1. Same', '2. Same'])
+  fireEvent.change(outline, { target: { value: '1' } })
+  assert.equal(document.activeElement, view.getAllByRole('heading', { name: 'Same' })[1])
+})

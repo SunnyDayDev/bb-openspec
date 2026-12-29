@@ -85,3 +85,7 @@ The [counter](../src/task-progress.ts) visits GFM task markers outside block quo
 The viewer reuses its parsed tree and places read-only meters outside the heading text. Selection mapping skips these labels. Percentages round to the nearest whole number. Empty groups and checklists have no meter.
 
 For the catalog the host reads only discovered active Tasks paths through the confined document reader and sends optional counts. A failed read or parse suppresses just that summary. The shared tree keeps change counts during name filtering, including when a matching sibling hides Tasks. The visible inventory refreshes after five idle seconds. This adds a metadata scan and sequential checklist reads per refresh, so large projects may see a longer delay. No task text or counts go into navigation storage.
+
+## Document navigation
+
+The viewer uses native disclosures for document headings, keeping requirement and scenario borders and accessible names. The numbered outline uses rendered labels and excludes headings in quotes and lists. Select a heading to open its ancestors and focus it. Use the disclosure or the bulk controls to fold and expand sections.

@@ -24,9 +24,15 @@ function meter(value: TaskCounts, label: string, key: string) {
 
 function render(source: string, prefix: string, tasks: boolean) {
   const outline: { id: string, label: string, level: number }[] = []
-  function text(from: number, to: number) {
+  const runs: { from: number, value: string }[] = []
+  function text(from: number, to: number, keyword = false) {
     if (from >= to) return null
-    return h('span', { key: from, 'data-from': from }, source.slice(from, to))
+    const value = source.slice(from, to)
+    runs.push({ from, value })
+    return h(keyword ? 'mark' : 'span', {
+      key: from, 'data-from': from,
+      className: keyword ? 'rounded bg-accent font-semibold text-accent-foreground' : undefined,
+    }, value)
   }
 
   // Lezer leaves ordinary inline text in gaps between syntax nodes.
@@ -42,9 +48,7 @@ function render(source: string, prefix: string, tasks: boolean) {
       const start = offset
       for (const match of source.slice(start, end).matchAll(keywords)) {
         const index = start + match.index
-        result.push(text(offset, index), h('mark', {
-          key: index, 'data-from': index, className: 'rounded bg-accent font-semibold text-accent-foreground',
-        }, match[0]))
+        result.push(text(offset, index), text(index, index + match[0].length, true))
         offset = index + match[0].length
       }
       result.push(text(offset, end))
@@ -119,6 +123,7 @@ function render(source: string, prefix: string, tasks: boolean) {
     }
 
     for (let node = root.firstChild; node; node = node.nextSibling) {
+      const firstRun = runs.length
       const current = heading(node)
       if (!current) {
         target().push(element(node))
@@ -128,7 +133,7 @@ function render(source: string, prefix: string, tasks: boolean) {
       closeGroups(level)
       const requirement = level === 3 && /^Requirement:\s+\S/.test(label)
       const scenario = level === 4 && groups.at(-1)?.grouped && /^Scenario:\s+\S/.test(label)
-      outline.push({ level, id, label })
+      outline.push({ level, id, label: runs.slice(firstRun).map(run => run.value).join('') })
       groups.push({ level, id, grouped: requirement || !!scenario, children: [
         h('summary', { key: id, className: 'cursor-pointer' }, title),
       ] })
