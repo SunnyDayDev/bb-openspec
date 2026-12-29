@@ -10,7 +10,7 @@
 
 - [x] 2.1 Add scoped clearing. Verify pending events, stale requests, retry, saved state and fresh actions with the SDK harness.
 - [x] 2.2 Protect dismissals beyond the recent window. Verify replay across restart and document storage.
-- [ ] 2.3 Expose localized Clear session. Exercise search, errors, retry and attachment controls in the panel harness.
+- [x] 2.3 Expose localized Clear session. Exercise search, errors, retry and attachment controls in the panel harness.
 
 ## 3. Retirement
 
