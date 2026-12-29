@@ -1469,3 +1469,24 @@ test('attach only after review insertion and recover separately from session fai
   click('Delete')
   assert.deepEqual(updates, [action, action])
 })
+
+test('moving a local note to a recovered composer leaves just the draft review', async t => {
+  const tab = await documentTab()
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', experimental_rpcContract: queries,
+    rpc: { document: () => snapshot, updateSession: () => 'saved' },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  selectPassage((await slot.findByText(snapshot.source)).firstChild!)
+  const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
+  click('Add to Chat…')
+  click('Keep locally')
+  await slot.behavior.setComposerScope(chatScope)
+  click('Edit')
+  await act(async () => { click('Add to Chat') })
+  assert.equal(slot.inspection.composer.draft.mentions.length, 1)
+  assert.ok(!slot.queryByText('Unsent · 2'))
+  click('Delete')
+  assert.equal(slot.inspection.composer.text, '')
+  assert.ok(!slot.queryByText(/Unsent/))
+})

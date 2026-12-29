@@ -126,6 +126,13 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     }
   }
 
+  async function saveToChat(note: Annotation) {
+    if (draft?.chat) return !!review?.update?.(draft.note, note)
+    if (!await review?.insert?.(note)) return false
+    setLocal(items => items.filter(item => item.id !== note.id))
+    return true
+  }
+
   function finish() {
     setDraft(undefined)
     article.current?.focus({ preventScroll: true })
@@ -150,7 +157,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }),
   conflict && h('span', { role: 'alert' }, labels.conflict),
   draft && h(Editor, {
-    draft, insert: draft.chat ? async note => !!review?.update?.(draft.note, note) : review?.insert, blocked: !!stale || earlier,
+    draft, insert: draft.chat || review?.insert ? saveToChat : undefined, blocked: !!stale || earlier,
     change: text => setDraft({ ...draft, text }), keep, finish,
   }),
   !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
