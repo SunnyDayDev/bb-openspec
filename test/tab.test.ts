@@ -198,19 +198,19 @@ test('browse the native hierarchy and collapse every level with focusable docume
   const group = button(name)
   assert.equal(group.title, name)
   group.focus()
-  assert.equal(document.activeElement, group)
+  assert.ok(document.activeElement === group)
   assert.equal(group.parentElement?.textContent, name + 'ProposalDesignTasksSpecscart/menu')
   const icons = new Set<string>()
   for (const label of ['Proposal', 'Design', 'Tasks', 'cart/menu', 'store/menu']) {
     const row = slot.getByTitle(label)
-    assert.equal(row, button(label))
+    assert.ok(row === button(label))
     const icon = row.querySelector('[data-icon]')?.getAttribute('data-icon')
     assert.ok(icon)
     icons.add(icon)
   }
   assert.equal(icons.size, 5)
   toggle('Specs')
-  assert.equal(slot.queryByText('cart/menu'), null)
+  assert.ok(!slot.queryByText('cart/menu'))
   slot.getByText('store/menu')
   toggle('Specs')
   toggle('Collapse all')
@@ -234,7 +234,7 @@ test('partial listings warn even without rows and keep verified documents visibl
     })
     try {
       await slot.findByText('Some entries could not be checked. The list may be incomplete.')
-      assert.equal(slot.queryByText(empty), null)
+      assert.ok(!slot.queryByText(empty))
       if (documents.length) slot.getByText('kept')
     } finally {
       slot.lifecycle.unmount()
@@ -259,16 +259,16 @@ test('discard cached and late catalogs on thread switches and hide private diagn
   t.after(() => slot.lifecycle.unmount())
   await slot.findByText('t1')
   slot.lifecycle.rerender(createElement(tab.component, { ...props, threadId: 'other' }))
-  assert.equal(slot.queryByText('t1'), null)
+  assert.ok(!slot.queryByText('t1'))
   await slot.findByText('Loading specs…')
   failed = true
   slot.lifecycle.rerender(createElement(tab.component, props))
-  assert.equal(slot.queryByText('t1'), null)
+  assert.ok(!slot.queryByText('t1'))
   await slot.findByText('OpenSpec is unavailable.')
   await act(async () => finish())
-  assert.equal(slot.queryByText('t1'), null)
-  assert.equal(slot.queryByText('other'), null)
-  assert.equal(slot.queryByText(/private data/), null)
+  assert.ok(!slot.queryByText('t1'))
+  assert.ok(!slot.queryByText('other'))
+  assert.ok(!slot.queryByText(/private data/))
 })
 
 const inventory = {
@@ -298,7 +298,7 @@ test('sort control defaults to newest and keeps the disclosure state', async t =
   for (const [value, expected] of [['oldest', 'alphaomega'], ['reverseName', 'omegaalpha'], ['name', 'alphaomega']]) {
     fireEvent.change(sort, { target: { value } })
     assert.equal(names(), expected)
-    assert.equal(slot.queryByText('Design'), null)
+    assert.ok(!slot.queryByText('Design'))
   }
 })
 
@@ -317,7 +317,7 @@ test('search expands matches temporarily and clearing restores nested disclosure
   const search = (value: string) => fireEvent.input(input, { target: { value } })
   search('CART')
   slot.getByText('cart')
-  assert.equal(slot.queryByText('Design'), null)
+  assert.ok(!slot.queryByText('Design'))
   toggle('Collapse all')
   search('edit')
   slot.getByText('cart')
@@ -326,10 +326,10 @@ test('search expands matches temporarily and clearing restores nested disclosure
   assert.equal(slot.getByRole('status').textContent, 'No matching specs.')
   search(' ')
   slot.getByText('alpha')
-  assert.equal(slot.queryByText('edit'), null)
+  assert.ok(!slot.queryByText('edit'))
   toggle('Changes')
   slot.getByText('Design')
-  assert.equal(slot.queryByText('cart'), null)
+  assert.ok(!slot.queryByText('cart'))
 })
 
 test('returning to the tab restores choices without saving search or replacing the preferred view', async t => {
@@ -373,8 +373,8 @@ test('returning to the tab restores choices without saving search or replacing t
   await next.findByText('edit')
   assert.equal((next.getByRole('combobox') as HTMLSelectElement).value, 'name')
   assert.equal((next.getByRole('searchbox') as HTMLInputElement).value, '')
-  assert.equal(next.queryByText('cart'), null)
-  assert.equal(next.queryByText('omega'), null)
+  assert.ok(!next.queryByText('cart'))
+  assert.ok(!next.queryByText('omega'))
 })
 
 test('storage warnings preserve local navigation and clear after a successful retry', async t => {
@@ -535,7 +535,7 @@ test('ignore malformed parameters, hidden tabs and late results after a thread s
   }
   await slot.findByText('Document unavailable.')
   await act(async () => finish(snapshot))
-  assert.equal(slot.queryByText(snapshot.source), null)
+  assert.ok(!slot.queryByText(snapshot.source))
   assert.equal(slot.inspection.rpcCalls.length, 2)
 })
 
@@ -642,11 +642,11 @@ test('show progress in full and scoped trees through disclosure and sibling sear
       assert.equal(!!slot.queryByText('alpha'), view === 'all')
       fireEvent.click(group)
       assert.equal(group.getAttribute('aria-expanded'), 'false')
-      assert.equal(slot.queryByText('2/3'), null)
+      assert.ok(!slot.queryByText('2/3'))
       const search = slot.getByRole('searchbox')
       fireEvent.input(search, { target: { value: 'cart' } })
       slot.getByRole('button', { name: 'edit 67%' })
-      assert.equal(slot.queryByText('2/3'), null)
+      assert.ok(!slot.queryByText('2/3'))
       fireEvent.input(search, { target: { value: '67%' } })
       slot.getByText('No matching specs.')
     } finally {
@@ -687,19 +687,19 @@ test('refresh catalog counts after saves without losing search or leaking timers
   await slot.behavior.experimental_invalidateRpc(queries.catalog.tags({ threadId: 't1', environmentId: 'e1' }))
   await slot.findByText('100%')
   assert.equal(search.value, 'edit')
-  assert.equal(slot.queryByText('Tasks'), null)
+  assert.ok(!slot.queryByText('Tasks'))
   fireEvent.click(slot.getByText('edit'))
   slot.getByText('1/1')
   await rm(path)
   await slot.behavior.experimental_invalidateRpc(queries.catalog.tags({ threadId: 't1', environmentId: 'e1' }))
   await slot.findByRole('button', { name: 'edit' })
-  assert.equal(slot.queryByText('Tasks'), null)
+  assert.ok(!slot.queryByText('Tasks'))
   await writeFile(path, '- [ ] open')
   fireEvent.click(slot.getByRole('button', { name: 'Refresh' }))
   await slot.findByText('0/1')
   slot.lifecycle.rerender(createElement(tab.component, { ...props, threadId: 'other' }))
   await slot.findByText('alpha')
-  assert.equal(slot.queryByText('0/1'), null)
+  assert.ok(!slot.queryByText('0/1'))
   const calls = slot.inspection.rpcCalls.length
   slot.lifecycle.unmount()
   await act(async () => t.mock.timers.tick(5000))

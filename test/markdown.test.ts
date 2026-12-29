@@ -42,7 +42,7 @@ test('HTML, image sources, script links and unfamiliar syntax stay inert', () =>
     '![alt](https://invalid.test/x) [**label**](javascript:danger())', '',
     '<https://invalid.test> and \\*plain*', '', ':::unusual',
   ].join('\n'))
-  assert.equal(view.container.querySelector('script,img,a,iframe,style,[src],[href],[contenteditable]'), null)
+  assert.ok(!view.container.querySelector('script,img,a,iframe,style,[src],[href],[contenteditable]'))
   view.getByText('<script>danger()</script>')
   view.getByText('alt')
   assert.equal(view.container.querySelector('strong')?.textContent, 'label')
@@ -55,7 +55,7 @@ test('parser failure falls back to readable literal text', t => {
   const raw = '# still readable\n<img src="x">'
   const view = show(raw)
   assert.equal(view.container.querySelector('pre')?.textContent, raw)
-  assert.equal(view.container.querySelector('img'), null)
+  assert.ok(!view.container.querySelector('img'))
 })
 
 function select(article: HTMLElement, source: string, start: Node, from: number, end = start, to = from + 4) {
@@ -121,7 +121,7 @@ test('show live coordinates for a backward selection and clear on revision chang
   fireEvent(document, new window.Event('selectionchange'))
   assert.equal(view.getByRole('status').textContent, 'Line 3, column 3 – line 3, column 8')
   view.rerender(createElement(Markdown, { source: 'other', revision: 'v2' }))
-  assert.equal(view.queryByRole('status'), null)
+  assert.ok(!view.queryByRole('status'))
 })
 
 test('empty table cells keep each value under its original heading', () => {
@@ -144,13 +144,13 @@ test('group and select across nested scenarios', () => {
   const article = view.getByRole('article')
   const group = view.getByRole('group', { name: /Requirement: Read/ })
   const label = document.getElementById(group.getAttribute('aria-labelledby')!)
-  assert.equal(label, group.querySelector('h3'))
+  assert.ok(label === group.querySelector('h3'))
   assert.equal(label?.textContent, 'Requirement: Read text')
   const first = view.getByRole('group', { name: 'Scenario: First' })
   const second = view.getByRole('group', { name: 'Scenario: Second' })
-  assert.equal(first.parentElement, group)
-  assert.equal(second.parentElement, group)
-  assert.equal(view.getByRole('group', { name: 'Requirement: Next' }).parentElement, article)
+  assert.ok(first.parentElement === group)
+  assert.ok(second.parentElement === group)
+  assert.ok(view.getByRole('group', { name: 'Requirement: Next' }).parentElement === article)
   assert.equal(group.textContent, 'Requirement: Read textIntroScenario: FirstrepeatScenario: Secondrepeat')
   assert.deepEqual(select(article, source, first.querySelector('p span')!.firstChild!, 2,
     second.querySelector('strong span')!.firstChild!, 3), {
@@ -286,7 +286,7 @@ test('fold sections and jump into a nested section while keeping peers closed', 
   assert.deepEqual(Array.from(sections, section => section.open), [false, false, false])
   fireEvent.change(outline, { target: { value: '1' } })
   assert.deepEqual(Array.from(sections, section => section.open), [true, true, false])
-  assert.equal(document.activeElement, view.getByRole('heading', { name: 'Child' }))
+  assert.ok(document.activeElement === view.getByRole('heading', { name: 'Child' }))
   fireEvent.click(sections[1].querySelector('summary')!)
   assert.equal(sections[1].open, false)
   fireEvent.click(view.getByRole('button', { name: 'Expand all' }))
@@ -298,7 +298,7 @@ test('duplicate outline entries use rendered labels and skip quotes and code', (
   const outline = view.getByRole('combobox') as HTMLSelectElement
   assert.deepEqual(Array.from(outline.options, option => option.text.trim()), ['Document outline', '1. Same', '2. Same'])
   fireEvent.change(outline, { target: { value: '1' } })
-  assert.equal(document.activeElement, view.getAllByRole('heading', { name: 'Same' })[1])
+  assert.ok(document.activeElement === view.getAllByRole('heading', { name: 'Same' })[1])
 })
 
 test('find literal rendered phrases, reveal folds, wrap and preserve selection offsets', () => {
@@ -310,7 +310,7 @@ test('find literal rendered phrases, reveal folds, wrap and preserve selection o
   assert.equal(fireEvent.keyDown(article, { key: 'f', metaKey: true }), false)
   const search = view.getByRole('searchbox', { name: 'Find in document' })
   fireEvent.input(search, { target: { value: 'see a.b' } })
-  assert.equal(document.activeElement, search)
+  assert.ok(document.activeElement === search)
   const active = () => article.querySelector('[aria-current="true"]')!
   assert.equal(active().closest('details')?.open, true)
   assert.equal(view.getByRole('status').textContent, '1 of 2')
@@ -318,16 +318,16 @@ test('find literal rendered phrases, reveal folds, wrap and preserve selection o
   assert.equal(marks.length, 3)
   assert.equal(select(article, source, marks[0].firstChild!, 0, marks[1].firstChild!, 3)?.quote, 'See a.b')
   fireEvent.keyDown(search, { key: 'Enter', shiftKey: true })
-  assert.equal(active(), marks[2])
+  assert.ok(active() === marks[2])
   assert.equal(active().closest('details')?.open, true)
   assert.equal(select(article, source, marks[2].firstChild!, 0)?.start.offset, source.indexOf('see'))
   fireEvent.keyDown(search, { key: 'Enter' })
-  assert.equal(active(), marks[0])
+  assert.ok(active() === marks[0])
   fireEvent.click(view.getByRole('button', { name: 'Next match' }))
-  assert.equal(active(), marks[2])
+  assert.ok(active() === marks[2])
   fireEvent.click(view.getByRole('button', { name: 'Previous match' }))
-  assert.equal(active(), marks[0])
-  assert.equal(document.activeElement, search)
+  assert.ok(active() === marks[0])
+  assert.ok(document.activeElement === search)
 })
 
 test('keep native shortcuts outside the viewer and clear misses and dismissed searches', () => {
@@ -343,20 +343,20 @@ test('keep native shortcuts outside the viewer and clear misses and dismissed se
   for (const extra of [{ shiftKey: true }, { altKey: true }, { metaKey: true }]) {
     assert.equal(fireEvent.keyDown(article, { key: 'f', ctrlKey: true, ...extra }), true)
   }
-  assert.equal(view.queryByRole('searchbox'), null)
+  assert.ok(!view.queryByRole('searchbox'))
   fireEvent.keyDown(article, { key: 'f', ctrlKey: true })
   const input = view.getByRole('searchbox')
   for (const value of ['missing', '']) {
     fireEvent.input(input, { target: { value: 'hello' } })
     fireEvent.input(input, { target: { value } })
     assert.equal(view.getByRole('status').textContent, value ? 'No matches.' : '')
-    assert.equal(article.querySelector('mark'), null)
+    assert.ok(!article.querySelector('mark'))
   }
   fireEvent.input(input, { target: { value: 'hello' } })
   fireEvent.keyDown(input, { key: 'Escape' })
-  assert.equal(view.queryByRole('searchbox'), null)
-  assert.equal(article.querySelector('mark'), null)
-  assert.equal(document.activeElement, article)
+  assert.ok(!view.queryByRole('searchbox'))
+  assert.ok(!article.querySelector('mark'))
+  assert.ok(document.activeElement === article)
 })
 
 test('local anchor reveals repeated formatted heading and reports missing fragment', () => {
@@ -365,8 +365,8 @@ test('local anchor reveals repeated formatted heading and reports missing fragme
   fireEvent.click(view.getByRole('link', { name: 'Gone' }))
   assert.equal(view.getByRole('status').textContent, 'Heading not found.')
   fireEvent.click(view.getByRole('link', { name: 'Jump' }))
-  assert.equal(view.queryByRole('status'), null)
-  assert.equal(document.activeElement, view.getByRole('heading', { level: 2 }))
+  assert.ok(!view.queryByRole('status'))
+  assert.ok(document.activeElement === view.getByRole('heading', { level: 2 }))
   assert.ok(Array.from(view.container.querySelectorAll('details')).every(section => section.open))
 })
 
@@ -388,7 +388,7 @@ test('unsafe references are refused without opening a tab or leaking destination
     fireEvent.click(link)
     assert.equal(view.getByRole('status').textContent, 'This link is not a supported OpenSpec destination.')
   }
-  assert.equal(view.container.querySelector('[href],[src]'), null)
+  assert.ok(!view.container.querySelector('[href],[src]'))
 })
 
 test('recover nearby text after insertions and clamp when a shorter revision removes it', t => {
