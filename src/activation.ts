@@ -1,3 +1,4 @@
+import { classify } from './catalog.ts'
 import { z } from 'zod'
 
 export const activation = z.enum(['absent', 'empty', 'detected', 'unavailable'])
@@ -6,7 +7,7 @@ export const catalog = z.union([
   z.literal('unavailable'),
   z.strictObject({
     partial: z.boolean(),
-    documents: z.array(z.strictObject({ path: z.string(), mtimeMs: z.number() })),
+    documents: z.array(z.strictObject({ path: z.string().refine(path => !!classify(path)), mtimeMs: z.number() })),
   }),
 ])
 

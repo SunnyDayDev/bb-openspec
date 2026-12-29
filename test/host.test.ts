@@ -101,3 +101,23 @@ test('catalog returns only metadata, including a change with just a delta', asyn
     assert.deepEqual(result.documents.sort((a, b) => a.path.localeCompare(b.path)), expected)
   }
 })
+
+test('exclude archive, other projects and links to internal and external targets', async t => {
+  const { root, path, catalog } = await workspace(t)
+  const other = await workspace(t)
+  const keep = await document(root, 'openspec/specs/keep/spec.md')
+  await document(other.root, 'openspec/specs/external/spec.md')
+  await document(root, 'openspec/changes/archive/old/specs/nested/spec.md')
+  await document(root, 'openspec/changes/archive/tasks.md')
+  await document(root, 'openspec/changes/current/extra.md')
+  await document(root, 'openspec/changes/current/sub/design.md')
+  await document(root, 'openspec/config.yaml')
+  await document(root, 'pkg/openspec/specs/other/spec.md')
+  await symlink(join(other.path, 'specs'), join(path, 'specs', 'outside'))
+  await symlink(join(path, 'specs', 'keep'), join(path, 'specs', 'inside'))
+  await symlink(join(root, keep.path), join(path, 'changes', 'current', 'tasks.md'))
+  assert.deepEqual(await catalog(), { documents: [keep], partial: false })
+  const linked = await workspace(t)
+  await symlink(path, linked.path)
+  assert.equal(await linked.catalog(), 'unavailable')
+})
