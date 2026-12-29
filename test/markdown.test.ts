@@ -254,3 +254,17 @@ test('summarize Tasks once per item without changing selections across groups', 
   assert.equal(range?.start.offset, source.lastIndexOf('same'))
   assert.equal(range?.end.offset, source.indexOf('last') + 4)
 })
+
+test('ignore empty groups and example checklists but show zero percent for real work', () => {
+  const source = [
+    '## Examples', 'Prose [x] and `- [ ] inline`', '- [y] invalid', '',
+    '> - [x] quoted', '', '    - [x] indented', '', '~~~md', '- [X] fenced', '~~~',
+  ].join('\n')
+  const view = render(createElement(Markdown, { source, revision: 'v1', tasks: true }))
+  assert.equal(view.queryAllByRole('meter').length, 0)
+  view.rerender(createElement(Markdown, {
+    source: source + '\n## Pending\n- [ ] real', revision: 'v2', tasks: true,
+  }))
+  assert.deepEqual(view.getAllByRole('meter').map(node => node.textContent),
+    ['0/1 done · 0%', '0/1 done · 0%'])
+})

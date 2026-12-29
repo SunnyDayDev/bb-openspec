@@ -77,3 +77,9 @@ Each text span records its start in LF-normalized input. The [selection adapter]
 Only document-level, named `### Requirement:` and nested `#### Scenario:` headings open groups. The reader closes each group on a peer or higher heading. Quoted and fenced examples cannot change that structure. The group references the original heading through a viewer-local ID, so repeated names stay distinct without duplicating text.
 
 Delta headings keep their text and use the BB diff, warning and timeline accent colors for a leading rule. Standalone uppercase keywords in prose use the BB accent background and foreground. Each highlighted word has its own source offset. The matcher works within individual Markdown text runs, leaves code alone and treats Unicode letters, marks, numbers and connector punctuation as parts of words.
+
+## Task progress
+
+The [counter](../src/task-progress.ts) visits GFM task markers outside block quotes. Nested items count individually. Fenced and indented code do not produce markers. A document-level second-level heading starts a group that includes deeper subsections until another first- or second-level heading. Positions distinguish repeated titles. Tasks outside groups still count toward the document total.
+
+The viewer reuses its parsed tree and places read-only meters outside the heading text. Selection mapping skips these labels. Percentages round to the nearest whole number. Empty groups and checklists have no meter.

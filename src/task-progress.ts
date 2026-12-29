@@ -15,6 +15,7 @@ export function taskProgress(source: string, tree: Tree = markdown.parse(source)
 
   tree.iterate({
     enter(node) {
+      if (node.name === 'Blockquote') return false
       if (/^(ATX|Setext)Heading[12]$/.test(node.name) && node.node.parent?.name === 'Document') {
         group = node.name.endsWith('2') ? node.from : undefined
       }
