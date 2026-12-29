@@ -38,6 +38,21 @@ The worker reported peak RSS of 230,992 KiB through the last sample, including N
 - **Lifecycle.** In 32 cycles across four thread IDs the fake server paired all 96 watch IDs with releases. It made no extra host calls over 15 simulated idle seconds per cycle or after disposal. The single history subscription returned to zero on unload. The host harness separately checks native disposal, including late startup. Tab tests check unsupported project idleness and match 16 installed selection listeners to their removals across switches and unmount.
 - **Retention risks.** [Tracking](../src/session-tracking.ts) can retain a cursor per active thread. [Replay pages](../src/session-store.ts) grow with edit history. Bookmarks and review text depend on BB delivering the tab close hook or app reload. The SDK owns its query cache. The checks establish specific lifetimes and bounds only. Large files, structurally dense Markdown, many open tabs and long histories can still increase memory or latency. Fixture sizes impose no plugin limits.
 
-## Live BB verification still required
+## BB Web observations
 
-Measure the same actions through the visible result in BB, including worker startup, IPC, catalog rendering, search input, native tab reuse, composer and session updates. Capture the watcher delay separately from signal delivery (100 ms debounce and 500 ms maximum wait requested). Check idle filesystem activity in supported and unsupported projects, unrelated sibling edits, and watch counts and settled memory before and after repeated switches, explicit closes and unload. Record host, runtime, cache conditions and any overrun. In-process results cannot establish native paint times, daemon cleanup or absence of leaks.
+A separate run at `7d07f40` used BB 0.52.1 in Linux arm64 Docker (1.5 CPUs, 2 GiB) and Chromium 141 (1 CPU, 1 GiB). These are isolated samples, including visible UI work. They cannot establish latency distributions.
+
+| Operation | Target (ms) | Observed (ms) |
+| --- | ---: | ---: |
+| Warm All specs render, 500 documents | 1,000 | 116 |
+| Fill the search field and filter | 100 | 85 |
+| Open 200 KB through the visible last paragraph | 500 | 205 |
+| Cached open via native tab reuse, 200 KB | 100 | **123** |
+| Native review insertion through viewer confirmation | 300 | 58–67 |
+| File write through visible outdated warning, excluding Docker CLI startup | 1,000 | 326 |
+
+**Cached open exceeded the target by 23 ms.** The in-process remount above omits native tab reuse. The write measurement includes watcher delay and does not isolate it (100 ms debounce and 500 ms maximum wait requested). Project detection and provider event latency have SDK measurements only.
+
+Across 12 tab cycles, aggregate inotify entries in the BB container went from 1 to 514 during switching and back to 1 after browser exit. Summed process RSS, including shared pages, was 2,058 MiB before and 1,800 MiB after settling. Container stats showed 1.126 GiB settled. There was no out-of-memory event. These aggregate samples do not isolate plugin memory, idle filesystem activity, cleanup on individual closes or plugin unload, or long-term leaks.
+
+The same BB Web check used a synthetic project and linked worktree, clean and modified documents, catalog search, task progress, keyboard navigation, folding, themes and the book icon. It exercised draft insertion, change attachment, stale quote recovery, deletion, session clearing and a settings toggle via the BB CLI. No message was sent. Provider edits and submission failures were simulated in the SDK.

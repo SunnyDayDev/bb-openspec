@@ -6,8 +6,9 @@ context: |
   Keep OpenSpec structural headings and SHALL/MUST keywords in English.
   Write artifacts, project files and commits in English. Use Russian in user conversations by default.
   Follow AGENTS.md, docs/architecture.md, docs/development.md and openspec/README.md.
-  bb-openspec is a planned BB plugin for reviewing and annotating specs in OpenSpec projects.
-  Current session means specs touched in the active session. All specs is the project-wide view.
+  bb-openspec is a BB plugin for reviewing and annotating specs in OpenSpec projects.
+  Current session contains attached specs and changes for a thread and workspace.
+  All specs lists supported documents in the primary workspace.
   Keep product rules independent of BB, storage, filesystem, rendering and delivery adapters.
   Cover all customer-visible product logic. Specify scenarios before changing behavior, including
   plugin activation, CLI, UI, API, observable adapter behavior, edge cases and errors.
