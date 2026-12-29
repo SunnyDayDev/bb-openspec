@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { classify, filterCatalog, groupCatalog } from '../src/catalog.ts'
+import { CatalogCache } from '../src/catalog-cache.ts'
 
 test('reject unsafe or unsupported workspace-relative identities', () => {
   for (const path of [
@@ -91,4 +92,25 @@ test('search a view by Unicode names without changing group dates or including u
   assert.deepEqual(find('spec.md').changes, matches.changes)
   assert.deepEqual(find('openspec/'), { changes: [], specifications: [] })
   assert.equal(find('  '), view)
+})
+
+test('coalesce hints up to the catalog cache limit and discard overflow', async () => {
+  const cache = new CatalogCache()
+  const hints = Array.from({ length: 1024 }, (_, i) => `openspec/specs/item-${i}/spec.md`)
+  const scans: (number | undefined)[] = []
+  const scan = async (paths?: string[]) => {
+    scans.push(paths?.length)
+    return { partial: false, documents: [] }
+  }
+  await cache.read('first', scan)
+  cache.invalidate([hints[0], hints[0]])
+  await cache.read('first', scan)
+  cache.invalidate(hints)
+  await cache.read('first', scan)
+  cache.invalidate(hints)
+  cache.invalidate(['openspec/specs/extra/spec.md'])
+  await cache.read('first', scan)
+  cache.invalidate([hints[0]])
+  await cache.read('second', scan)
+  assert.deepEqual(scans, [undefined, 1, 1024, undefined, undefined])
 })

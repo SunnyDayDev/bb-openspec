@@ -1791,3 +1791,35 @@ test('catalog retains full names and visible focus with little space', async t =
     assert.match(control.className, /focus-visible:outline-2/)
   }
 })
+
+test('release selection listeners on repeated document switches and unmount', async t => {
+  const tab = await documentTab()
+  // Let React install its own document listeners before counting viewer listeners.
+  const slot = renderSlot(tab, { ...props, params: {} }, {
+    experimental_rpcContract: queries, rpc: { document: () => snapshot },
+  })
+  const added = t.mock.method(document, 'addEventListener')
+  const removed = t.mock.method(document, 'removeEventListener')
+  const listeners = (calls: typeof added.mock.calls) =>
+    calls.filter(call => call.arguments[0] === 'selectionchange').map(call => call.arguments[1])
+  try {
+    for (let i = 0; i < 16; i++) {
+      const current = {
+        ...props, threadId: 'viewer-' + i % 4,
+        params: { ...params, path: `openspec/specs/item-${i}/spec.md` },
+      }
+      slot.lifecycle.rerender(createElement(tab.component, current))
+      await slot.findByText(snapshot.source)
+      assert.equal(listeners(added.mock.calls).length, i + 1)
+      assert.equal(listeners(removed.mock.calls).length, i)
+      await tab.onClose!(current)
+    }
+  } finally {
+    slot.lifecycle.unmount()
+  }
+  const installed = listeners(added.mock.calls)
+  const released = listeners(removed.mock.calls)
+  assert.equal(installed.length, 16)
+  assert.equal(released.length, 16)
+  assert.ok(installed.every((listener, index) => listener === released[index]))
+})

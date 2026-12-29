@@ -1083,3 +1083,43 @@ test('review attaches a verified spec or entire change once and touches only rev
   for (const path of [spec, design, spec, design]) assert.equal(await review(path), 'saved')
   assert.deepEqual(await read(), { members: [spec, 'openspec/changes/edit'], touched: [spec, design] })
 })
+
+test('release watches across repeated thread and tab switches and unload', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const { thread, environment, harness, query, catalog, calls } = setup(t)
+  const { behavior, inspection } = harness
+  const ids = (method: string) => calls.filter(call => call.method === method)
+    .map(call => (call.input as { id: string }).id).sort()
+  let subscriptions = 0
+  inspection.sdk.stub('subscribe', () => {
+    subscriptions++
+    return () => { subscriptions-- }
+  })
+  for (let i = 0; i < 32; i++) {
+    thread.id = 'switch-' + i % 4
+    const input = { threadId: thread.id, environmentId: environment.id }
+    assert.equal(await query(input), 'empty')
+    assert.equal(subscriptions, 1)
+    const { scopeId } = await catalog(input) as { scopeId: string }
+    calls.length = 0
+    const stop = [
+      behavior.experimental_watchRpc('activation', { input }),
+      behavior.experimental_watchRpc('catalog', { input }),
+      behavior.experimental_watchRpc('document', { input: { ...input, scopeId, path: spec } }),
+    ]
+    await settle()
+    const watches = ids('watch')
+    assert.equal(new Set(watches).size, 3)
+    t.mock.timers.tick(15000)
+    await settle()
+    assert.equal(calls.length, 3)
+    for (const release of stop) release()
+    await settle()
+    assert.deepEqual(ids('unwatch'), watches)
+  }
+  await harness.lifecycle.dispose()
+  assert.equal(subscriptions, 0)
+  t.mock.timers.tick(15000)
+  await settle()
+  assert.equal(calls.length, 6)
+})
