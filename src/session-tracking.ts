@@ -147,14 +147,34 @@ export function trackSessions(
     return unavailable ? { ...result.snapshot, historyUnavailable: true as const } : result.snapshot
   }
 
-  function run(input: Context, signal: AbortSignal, update?: Action) {
-    const { threadId } = input
+  function serial<T>(threadId: string, operation: () => Promise<T>) {
     const next = Promise.resolve(pending.get(threadId))
-      .then(() => reconcile(input, signal, update))
+      .then(operation)
       .catch(() => 'unavailable' as const)
       .finally(() => { if (pending.get(threadId) === next) pending.delete(threadId) })
     pending.set(threadId, next)
     return next
+  }
+
+  function run(input: Context, signal: AbortSignal, update?: Action) {
+    return serial(input.threadId, () => reconcile(input, signal, update))
+  }
+
+  // Called in the same queue as the scan, after the workspace has been rechecked.
+  async function refresh(input: Context, documents: { path: string }[]) {
+    const key = 'session/' + input.scopeId
+    try {
+      const saved = stored.optional().parse(await bb.storage.kv.get(key))
+      if (!saved) return true
+      const session = Membership.restore(saved)
+      if (session.reconcile(documents)) {
+        await bb.storage.kv.set(key, { ...saved, ...session.snapshot() })
+        bb.rpc.experimental_invalidate(queries.session.tags(input))
+      }
+      return true
+    } catch {
+      return false
+    }
   }
 
   bb.events.on('thread.deleted', ({ thread }) => { active.delete(thread.id) })
@@ -173,7 +193,7 @@ export function trackSessions(
     }
   })
   return {
-    run,
+    run, serial, refresh,
     async start(input: Context, signal: AbortSignal) {
       if (active.get(input.threadId)?.scopeId !== input.scopeId) await run(input, signal)
     },

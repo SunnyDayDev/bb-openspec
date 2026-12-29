@@ -46,7 +46,7 @@ export const queries = {
   catalog: {
     tags: (scope: Scope) => [readTag('catalog', scope)],
     input,
-    output: z.union([unavailable, inventory.extend({ scopeId, navigation, storageError: z.boolean() })]),
+    output: z.union([unavailable, inventory.extend({ scopeId, navigation, storageError: z.boolean(), sessionError: z.literal(true).optional() })]),
   },
   session: {
     input: input.extend({ scopeId }),

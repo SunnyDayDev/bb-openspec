@@ -67,18 +67,23 @@ export default function plugin(bb: BbPluginApi): void {
       })
     },
     catalog(input, { experimental_signal: signal }) {
-      return scoped(input, signal, async (root, hostId) => {
-        const scopeId = navigationKey(input, root, hostId)
-        const scan = (paths?: string[]) => host.call('catalog', paths ? { root, paths } : { root }, { hostId, signal })
-        const result = await (monitors.catalog(input)?.read(scopeId, scan) ?? scan())
-        if (result === 'unavailable') return result
-        await writes.get(scopeId)
-        try {
-          const navigation = restoreNavigation(await bb.storage.kv.get(scopeId))
-          return { ...result, scopeId, navigation, storageError: false }
-        } catch {
-          return { ...result, scopeId, navigation: restoreNavigation(undefined), storageError: true }
-        }
+      return sessions.serial(input.threadId, async () => {
+        const catalog = await scoped(input, signal, async (root, hostId) => {
+          const scopeId = navigationKey(input, root, hostId)
+          const scan = (paths?: string[]) => host.call('catalog', paths ? { root, paths } : { root }, { hostId, signal })
+          const result = await (monitors.catalog(input)?.read(scopeId, scan) ?? scan())
+          if (result === 'unavailable') return result
+          await writes.get(scopeId)
+          try {
+            const navigation = restoreNavigation(await bb.storage.kv.get(scopeId))
+            return { ...result, scopeId, navigation, storageError: false }
+          } catch {
+            return { ...result, scopeId, navigation: restoreNavigation(undefined), storageError: true }
+          }
+        })
+        if (catalog === 'unavailable' || catalog.partial) return catalog
+        const saved = await sessions.refresh({ ...input, scopeId: catalog.scopeId }, catalog.documents)
+        return saved ? catalog : { ...catalog, sessionError: true as const }
       })
     },
     session(input, { experimental_signal: signal }) {

@@ -140,6 +140,7 @@ function Inventory({ input, probe }: { input: Scope, probe: () => Promise<void> 
   }
   return createElement(Fragment, null,
     !data.documents.length && title,
+    data.sessionError && notice(text.catalog.updateFailed),
     data.partial && notice(text.catalog.partial),
     !data.partial && !data.documents.length && notice(text.catalog.empty),
     data.documents.length > 0 && createElement(CatalogBrowser, {

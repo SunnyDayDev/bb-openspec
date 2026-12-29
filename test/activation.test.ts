@@ -639,3 +639,22 @@ test('notify an open session on failed live persistence and retry the same edit'
   fail.mock.restore()
   assert.deepEqual(await read(), { members: [spec], touched: [spec] })
 })
+
+test('complete refresh prunes missing touches, deleted specs and archived groups before path reuse', async t => {
+  const { root, read, catalog, rows } = await tracking(t)
+  await read()
+  rows.push(completion(1, { changes: [spec, design].map(path => ({ kind: 'update', path })) }))
+  await read()
+  const group = 'openspec/changes/edit'
+  await writeFile(join(root, group, 'proposal.md'), 'new')
+  await rm(join(root, design))
+  await rm(join(root, spec))
+  await catalog()
+  assert.deepEqual(await read(), { members: [group], touched: [] })
+  await rename(join(root, group), join(root, 'openspec/changes/archive'))
+  await catalog()
+  await writeFile(join(root, spec), 'different')
+  await rename(join(root, 'openspec/changes/archive'), join(root, group))
+  await catalog()
+  assert.deepEqual(await read(), { members: [], touched: [] })
+})

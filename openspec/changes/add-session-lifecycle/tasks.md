@@ -2,7 +2,7 @@
 
 ## 1. Reconcile membership
 
-- [ ] 1.1 Prune missing members and markers on verified refresh. Test deletion, archive, siblings and path reuse with a real host.
+- [x] 1.1 Prune missing members and markers on verified refresh. Test deletion, archive, siblings and path reuse with a real host.
 - [ ] 1.2 Cover empty activation and incomplete or stale results with server tests.
 - [ ] 1.3 Follow unique moves with private metadata. Test canonical, change and touch renames, copies and ambiguity. Document identity limits.
 

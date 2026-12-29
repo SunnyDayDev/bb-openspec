@@ -48,6 +48,25 @@ export class Membership {
     this.ensure(path)?.add(path)
   }
 
+  reconcile(documents: { path: string }[]) {
+    const paths = new Set(documents.map(file => file.path))
+    const keys = new Set(documents.map(file => memberKey(file.path)))
+    let changed = false
+    for (const [key, touches] of this.members) {
+      if (!keys.has(key)) {
+        this.members.delete(key)
+        changed = true
+      }
+      for (const path of touches) {
+        if (!paths.has(path)) {
+          touches.delete(path)
+          changed = true
+        }
+      }
+    }
+    return changed
+  }
+
   snapshot() {
     return {
       members: [...this.members.keys()],
