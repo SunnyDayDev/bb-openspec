@@ -88,3 +88,12 @@ The plugin SHALL use native host notifications while the thread context is obser
 
 - **WHEN** monitoring fails to start or stops delivering reliably
 - **THEN** the plugin still checks eligibility on entry and lets reviewers refresh an open panel manually without exposing diagnostics
+
+### Requirement: Display English interface text
+
+The plugin SHALL present English interface messages and preserve embedded document text.
+
+#### Scenario: Missing language
+
+- **WHEN** a requested locale is invalid or its language is unsupported
+- **THEN** the plugin falls back to English without changing Unicode names or OpenSpec keywords
