@@ -765,3 +765,35 @@ test('report declined references and panel errors without disclosing diagnostics
     }
   }
 })
+
+test('restore reading position and folds across switches, isolate scope and forget on close', async t => {
+  const tab = await documentTab()
+  const file = { scopeId: initial.scopeId, path: 'openspec/specs/reading/spec.md' }
+  const metrics = dom.window.HTMLElement.prototype
+  t.mock.getter(metrics, 'scrollHeight', () => 600)
+  t.mock.getter(metrics, 'clientHeight', () => 100)
+  async function check(threadId: string, scopeId: string, expected: number, save = false) {
+    const slot = renderSlot(tab, { ...props, threadId, params: { ...file, scopeId } }, {
+      experimental_rpcContract: queries,
+      rpc: { document: () => ({ ...snapshot, source: '# One\ncontent\n# Two' }) },
+    })
+    try {
+      const article = await slot.findByRole('article')
+      assert.equal(article.scrollTop, expected)
+      assert.equal(article.querySelector('details')?.open, expected === 0)
+      if (save) {
+        fireEvent.click(article.querySelector('summary')!)
+        article.scrollTop = 241
+        fireEvent.scroll(article)
+      }
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+  await check('t1', file.scopeId, 0, true)
+  await check('t2', file.scopeId, 0)
+  await check('t1', 'c'.repeat(64), 0)
+  await check('t1', file.scopeId, 241)
+  await tab.onClose!({ ...props, params: file })
+  await check('t1', file.scopeId, 0)
+})

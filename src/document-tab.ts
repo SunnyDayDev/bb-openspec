@@ -1,3 +1,4 @@
+import type { Bookmark } from './reading-position.ts'
 import { Markdown } from './markdown.ts'
 import { classify } from './catalog.ts'
 import { createElement as h, useEffect, useState } from 'react'
@@ -8,6 +9,7 @@ import { messages } from './messages.ts'
 
 const { viewer: labels, catalog } = messages()
 export const documentTab = { id: 'document', context: { kind: 'thread' }, availability: 'action' } as const
+const bookmarks = new Map<string, Bookmark>()
 const fragments = new Map<string, string>()
 type Input = z.infer<typeof queries.document.input>
 type Result = z.infer<typeof queries.document.output>
@@ -35,6 +37,14 @@ export function openDocument(panel: ReturnType<typeof experimental_useAppPanel>,
   return false
 }
 
+export function closeDocument({ threadId, environment, params }: ExperimentalThreadActionTabProps) {
+  const parsed = documentParams.safeParse(params)
+  if (!parsed.success || !environment) return
+  const id = identity({ threadId, environmentId: environment.id, ...parsed.data })
+  bookmarks.delete(id)
+  fragments.delete(id)
+}
+
 function status(message: string) {
   return h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, message)
 }
@@ -42,9 +52,11 @@ function status(message: string) {
 function Reader({ threadId, environmentId, path, scopeId }: Input) {
   const panel = experimental_useAppPanel()
   const id = identity({ threadId, environmentId, scopeId, path })
+  const [bookmark] = useState<Bookmark>(() => bookmarks.get(id) ?? {})
   const rpc = useRpc<typeof queries>()
   const [result, setResult] = useState<Result>()
   useEffect(() => {
+    bookmarks.set(id, bookmark)
     let active = true
     let pending = false
     async function refresh() {
@@ -65,11 +77,11 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
       active = false
       clearInterval(timer)
     }
-  }, [rpc, threadId, environmentId, path, scopeId])
+  }, [bookmark, id, rpc, threadId, environmentId, path, scopeId])
   if (!result) return status(labels.loading)
   if (result === 'unavailable') return status(labels.unavailable)
   return h(Markdown, {
-    ...result, path, tasks: classify(path)?.kind === 'tasks',
+    ...result, path, bookmark, tasks: classify(path)?.kind === 'tasks',
     openDocument: (path, fragment) => openDocument(panel, { threadId, environmentId, scopeId, path }, fragment),
     takeFragment() {
       const fragment = fragments.get(id)

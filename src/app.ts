@@ -1,4 +1,4 @@
-import { DocumentTab, documentTab, openDocument } from './document-tab.ts'
+import { closeDocument, DocumentTab, documentTab, openDocument } from './document-tab.ts'
 import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   definePluginApp, experimental_useAppPanel, experimental_useRpcQuery, experimental_useTabVisible,
@@ -150,5 +150,6 @@ export default definePluginApp(app => {
       panel.openTab({ tab: catalogTab })
     },
     component: DocumentTab,
+    onClose: closeDocument,
   })
 })

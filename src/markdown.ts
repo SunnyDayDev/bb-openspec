@@ -1,5 +1,6 @@
 import { createContext, createElement as h, useContext, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Highlights, PassageText, reveal, useDocumentFind, type Run } from './document-find.ts'
+import { useReadingPosition, type Bookmark } from './reading-position.ts'
 import { destination, headingIndex } from './document-link.ts'
 import { locateSelection, sourceMap } from './selection.ts'
 import { messages } from './messages.ts'
@@ -229,15 +230,17 @@ function render(source: string, prefix: string, tasks: boolean) {
 
 type Snapshot = {
   source: string, revision: string, tasks?: boolean, path?: string
+  bookmark?: Bookmark
   takeFragment?: () => string | undefined
   openDocument?: (path: string, fragment: string) => boolean
 }
 
-function Passage({ source, revision, tasks = false, path, openDocument, takeFragment }: Snapshot) {
+function Passage({ source, revision, tasks = false, path, openDocument, takeFragment, bookmark }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
   const prefix = useId()
   const { body, outline, runs } = useMemo(() => render(map.text, prefix, tasks), [map, prefix, tasks])
+  useReadingPosition(ref, revision, bookmark)
   const find = useDocumentFind(runs, ref)
   const [error, setError] = useState<string>()
   const [selection, setSelection] = useState<ReturnType<typeof locateSelection>>()
