@@ -242,3 +242,38 @@ test('isolate missing, empty, invalid and unparseable checklists in the catalog'
   assert.ok(result !== 'unavailable' && !result.partial)
   assert.deepEqual(result.documents.sort((a, b) => a.path.localeCompare(b.path)), expected)
 })
+
+test('native watch coalesces OpenSpec hints and releases subscriptions', async t => {
+  const { root } = await workspace(t)
+  let send!: import('@get-bb/plugin-sdk').ExperimentalHostWatchListener
+  let disposed = 0
+  const host = experimental_createHostEntryHarness(entry, {
+    experimental_watch(options, listener) {
+      assert.equal(options.rootPath, root)
+      assert.ok(options.ignoredPaths?.includes('openspec/changes/archive'))
+      assert.ok(options.debounceMs && options.maxWaitMs)
+      send = listener
+      return { async dispose() { disposed++ } }
+    },
+  })
+  const id = 'one'
+  assert.equal(await host.experimental_call('watch', { root, id }), true)
+  const path = 'openspec/changes/a/tasks.md'
+  await send({ kind: 'changed', changes: [
+    path, path, 'openspec', 'openspec/changes/archive/old/tasks.md', '../openspec/specs/spec.md',
+    'pkg/openspec/config.yml', 'openspec/random.txt',
+  ].map(name => ({ path: join(root, name), type: 'update' })) })
+  await send({ kind: 'rescan-required' })
+  await send({ kind: 'watch-error', message: 'private' })
+  assert.deepEqual(host.experimental_getSignals().map(event => event.payload), [
+    { id, kind: 'changed', paths: [path, 'openspec'] },
+    { id, kind: 'rescan-required' }, { id, kind: 'watch-error' },
+  ])
+  await host.experimental_call('unwatch', { id })
+  await send({ kind: 'rescan-required' })
+  assert.equal(host.experimental_getSignals().length, 3)
+  assert.equal(disposed, 1)
+  await host.experimental_call('watch', { root, id: 'two' })
+  await host.experimental_dispose()
+  assert.equal(disposed, 2)
+})
