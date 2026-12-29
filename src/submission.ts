@@ -1,69 +1,71 @@
 import type { PluginComposerApi } from '@get-bb/plugin-sdk/app'
-import { useLayoutEffect, useReducer, useRef } from 'react'
+import { useLayoutEffect, useMemo, useReducer, useRef } from 'react'
 import type { Annotation } from './annotation.ts'
 
 type Composer = Pick<PluginComposerApi, 'key' | 'isSubmitting' | 'onSubmitted'>
-type Attempt = { key: string, notes: Annotation[] }
-export type SubmissionMemory = { attempt?: Attempt, recovery?: Attempt }
+type Pending = { attempt?: Annotation[], recovery: Annotation[] }
+export type SubmissionMemory = { submissions?: Map<string, Pending> }
 
 export function useSubmission(memory: SubmissionMemory, composer?: Composer, live: Annotation[] = []) {
   const [, refresh] = useReducer(value => value + 1, 0)
-  const previous = useRef<Attempt | undefined>(undefined)
-  const recent = useRef<Attempt | undefined>(undefined)
   const key = composer?.key
   const submitting = composer?.isSubmitting
-  const attempt = memory.attempt?.key === key ? memory.attempt : undefined
-  const recovery = memory.recovery?.key === key ? memory.recovery : undefined
+  const state = useMemo<Pending>(() => key && memory.submissions?.get(key) || { recovery: [] }, [memory, key])
+  const previous = useRef<Annotation[]>([])
+  const recent = useRef<Annotation[]>([])
+  const { attempt, recovery } = state
 
   useLayoutEffect(() => {
+    previous.current = []
+    recent.current = []
     if (!composer || !key) return
-    return composer.onSubmitted(() => {
-      if (composer.key !== key) return
-      // Keep an empty attempt until BB also clears isSubmitting.
-      if (memory.attempt?.key === key) memory.attempt = { key, notes: [] }
-      else if (memory.recovery?.key === key && recent.current?.key === key) {
-        const sent = new Set(recent.current.notes)
-        memory.recovery.notes = memory.recovery.notes.filter(note => !sent.has(note))
+    const submissions = memory.submissions ??= new Map()
+    submissions.set(key, state)
+    let active = true
+    const dispose = composer.onSubmitted(() => {
+      if (!active || composer.key !== key) return
+      // An empty attempt prevents recapture while BB still reports isSubmitting.
+      if (state.attempt) state.attempt = []
+      else {
+        const sent = new Set(recent.current)
+        state.recovery = state.recovery.filter(note => !sent.has(note))
       }
-      recent.current = undefined
+      recent.current = []
       refresh()
     })
-  }, [composer, key, memory])
-
-  function absent(notes: Annotation[]) {
-    const ids = new Set(live.map(note => note.id))
-    return notes.filter(note => !ids.has(note.id))
-  }
-
-  useLayoutEffect(() => {
-    if (!key) {
-      previous.current = undefined
-      return
+    return () => {
+      active = false
+      dispose()
+      if (!state.attempt?.length && !state.recovery.length) submissions.delete(key)
     }
+  }, [composer, key, memory, state])
+
+  const ids = new Set(live.map(note => note.id))
+  const absent = (note: Annotation) => !ids.has(note.id)
+  useLayoutEffect(() => {
+    if (!key) return
     if (submitting && !attempt) {
-      const notes = live.length || previous.current?.key !== key ? live : previous.current.notes
-      recent.current = undefined
-      memory.attempt = { key, notes }
+      recent.current = []
+      state.attempt = live.length ? live : previous.current
       refresh()
     }
     if (!submitting) {
-      previous.current = { key, notes: live }
-      const lost = absent([...(recovery?.notes ?? []), ...(attempt?.notes ?? [])])
-      if (attempt || lost.length !== (recovery?.notes.length ?? 0)) {
-        recent.current = attempt
-        delete memory.attempt
-        memory.recovery = lost.length ? { key, notes: lost } : undefined
+      previous.current = live
+      const lost = [...recovery, ...attempt ?? []].filter(absent)
+      if (attempt || lost.length !== recovery.length) {
+        recent.current = attempt ?? []
+        delete state.attempt
+        state.recovery = lost
         refresh()
       }
     }
-  }, [live, key, submitting, attempt, recovery, memory])
+  }, [live, key, submitting, attempt, recovery, state])
 
   return {
     submitting,
-    recovering: absent([...(recovery?.notes ?? []), ...(attempt?.notes ?? [])]),
+    recovering: [...recovery, ...attempt ?? []].filter(absent),
     dismiss(id: string) {
-      if (!recovery || memory.recovery !== recovery) return
-      recovery.notes = recovery.notes.filter(note => note.id !== id)
+      state.recovery = state.recovery.filter(note => note.id !== id)
       refresh()
     },
   }

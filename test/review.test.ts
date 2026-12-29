@@ -265,3 +265,38 @@ test('local acceptance including queueing retires only the attempted reviews and
   hook.unmount()
   assert.ok(!accepted)
 })
+
+test('navigation isolates pending sends and ignores obsolete completion callbacks', async () => {
+  const { useSubmission } = await import('../src/submission.ts')
+  const { renderHook } = await import('@testing-library/react')
+  const memory = {}
+  const first = annotate(scope, passage)!
+  const second = annotate(scope, passage)!
+  const events: (() => void)[] = []
+  function composer(key: string) {
+    return { key, isSubmitting: true, onSubmitted(listener: () => void) {
+      events.push(listener)
+      return () => {}
+    } }
+  }
+  const a = composer('first')
+  const b = composer('second')
+  let current = a
+  let live = [first]
+  const hook = renderHook(() => useSubmission(memory, current, live))
+  current = b
+  live = [second]
+  hook.rerender()
+  live = []
+  hook.rerender()
+  act(() => events[0]())
+  assert.deepEqual(hook.result.current.recovering, [second])
+  current = a
+  a.isSubmitting = false
+  hook.rerender()
+  act(() => events[0]())
+  assert.deepEqual(hook.result.current.recovering, [first])
+  current = b
+  hook.rerender()
+  assert.deepEqual(hook.result.current.recovering, [second])
+})
