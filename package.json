@@ -19,8 +19,10 @@
   },
   "scripts": {
     "spec:check": "openspec validate --all --strict --no-interactive",
-    "ci:check": "node --test .github/ci/scope.test.mjs",
-    "build": "bb plugin build"
+    "ci:check": "npm run typecheck && bb plugin doctor && npm test && npm run build",
+    "build": "bb plugin build",
+    "test": "node --test .github/ci/scope.test.mjs \"test/**/*.test.ts\"",
+    "typecheck": "tsc"
   },
   "devDependencies": {
     "@fission-ai/openspec": "2.4.2",
