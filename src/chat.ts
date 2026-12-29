@@ -3,7 +3,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { queries } from './activation.ts'
 import { useComposer, useRpc } from '@get-bb/plugin-sdk/app'
 import { reviewPath, type Annotation, type ReviewScope } from './annotation.ts'
-import { draftReviews, marker, inline, rewrite } from './draft-review.ts'
+import { inline } from './review-line.ts'
+import { draftReviews, marker, matchesReview, rewrite } from './draft-review.ts'
 
 export function useChat(input: ReviewScope, memory: SubmissionMemory, revision?: string, fileId?: string) {
   const composer = useComposer()
@@ -69,7 +70,7 @@ export function useChat(input: ReviewScope, memory: SubmissionMemory, revision?:
         if (fresh !== 'missing' || !note.outdated) return false
       } else if (typeof fresh !== 'object' || fresh.revision !== revision || fresh.fileId !== fileId) return false
       const pill = marker(note)
-      if (composer.draft.mentions.some(m => m.kind === 'plugin' && m.id === pill.id)) return false
+      if (composer.draft.mentions.some(m => matchesReview(m, note.id))) return false
       composer.insert([composer.text && !composer.text.endsWith('\n') ? '\n' : '', pill, inline(note), '\n'], { at: 'end' })
       if (revision !== 'missing') void attach()
       return true

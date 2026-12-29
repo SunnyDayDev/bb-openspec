@@ -8,6 +8,7 @@ import entry from '../src/host.ts'
 import type { ExperimentalTabRegistration, ExperimentalThreadTabProps } from '@get-bb/plugin-sdk/app'
 import { createElement } from 'react'
 import { JSDOM } from 'jsdom'
+import { draftReviews } from '../src/draft-review.ts'
 import { queries } from '../src/activation.ts'
 import { restoreNavigation } from '../src/navigation.ts'
 
@@ -1306,11 +1307,13 @@ test('append an icon and visible review to the native draft without replacing co
       assert.equal(marker.icon, 'openspec-review')
       assert.equal(marker.label, 'OpenSpec · Hello 😀')
       assert.equal(draft.text.slice(0, marker.from), before.text + '\n')
-      assert.deepEqual(JSON.parse(draft.text.slice(marker.to)), {
-        path: chatTab.params.path, section: 'Topic', quote: snapshot.source,
-        start: { line: 2, column: 1, offset: 9 }, end: { line: 2, column: 9, offset: 17 },
-        ...comment && { comment },
-      })
+      assert.equal(draft.text.slice(marker.to),
+        ' "openspec/specs/chat/spec.md" 2:1–2:9 · Section: "Topic" · Quote: "Hello 😀"' +
+        (comment ? ' · Comment: ' + JSON.stringify(comment) : '') + '\n')
+      const [entry] = draftReviews(draft, { ...chatScope, ...chatTab.params })
+      assert.deepEqual(entry.start, { line: 2, column: 1, offset: 9 })
+      assert.deepEqual(entry.end, { line: 2, column: 9, offset: 17 })
+      assert.equal(entry.comment, comment || undefined)
       assert.ok(!slot.queryByRole('textbox'))
     } finally {
       slot.lifecycle.unmount()
@@ -1567,16 +1570,16 @@ test('shift draft highlights and include current coordinates alongside the origi
   const article = await slot.findByRole('article')
   assert.equal(article.querySelector('[data-review]')?.textContent, snapshot.source)
   const { composer } = slot.inspection
-  const body = () => JSON.parse(composer.text.slice(draft.mentions[0].to))
+  const body = () => draftReviews(composer.draft, { ...chatScope, ...chatTab.params })[0]
   assert.equal(body().start.line, 1)
-  assert.equal(body().current.start.line, 3)
-  assert.equal(body().current.start.offset, 9)
-  assert.equal(body().current.end.offset, 17)
+  assert.equal(body().current!.start.line, 3)
+  assert.equal(body().current!.start.offset, 9)
+  assert.equal(body().current!.end.offset, 17)
   fireEvent.click(slot.getByRole('button', { name: 'Edit' }))
   fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Updated' } })
   await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Update draft' })) })
   assert.equal(body().comment, 'Updated')
-  assert.equal(body().current.start.line, 3)
+  assert.equal(body().current!.start.line, 3)
 })
 
 test('open a verified rename with local and draft feedback but ignore copies and foreign scopes', async () => {
@@ -1611,8 +1614,8 @@ test('open a verified rename with local and draft feedback but ignore copies and
       if (match) {
         moved.getByText('Unsent · 2')
         moved.getByText('Local')
-        const body = JSON.parse(moved.inspection.composer.text.slice(draft.mentions[0].to))
-        assert.equal(body.current.path, path)
+        const body = draftReviews(moved.inspection.composer.draft, { ...chatScope, ...target.params })[0]
+        assert.equal(body.current?.path, path)
         assert.equal(body.path, chatTab.params.path)
       }
     } finally {
@@ -1634,7 +1637,9 @@ test('warn about changed or repeated quotes and mark the original draft context 
     try {
       const article = await slot.findByRole('article')
       assert.ok(!article.querySelector('[data-review]'))
-      const body = JSON.parse(slot.inspection.composer.text.slice(draft.mentions[0].to))
+      assert.equal(slot.inspection.composer.text.slice(draft.mentions[0].to),
+        ' Outdated · "openspec/specs/chat/spec.md" 1:1–1:9 · Quote: "Hello 😀" · Comment: "Draft note"\n')
+      const [body] = draftReviews(slot.inspection.composer.draft, { ...chatScope, ...chatTab.params })
       assert.equal(body.outdated, true)
       assert.equal(body.current, undefined)
       assert.equal(body.start.line, 1)
@@ -1673,7 +1678,7 @@ test('deleted documents keep the editor and allow verified outdated handoff afte
   result = 'missing'
   await act(async () => { click('Add outdated quote to Chat') })
   const { draft } = slot.inspection.composer
-  const payload = JSON.parse(draft.text.slice(draft.mentions[0].to))
+  const [payload] = draftReviews(draft, { ...chatScope, ...chatTab.params })
   assert.equal(payload.outdated, true)
   assert.equal(payload.path, chatTab.params.path)
   assert.equal(payload.comment, 'Save me')
@@ -1720,7 +1725,7 @@ test('a renamed file with a changed quote permits handoff of the outdated origin
   await act(async () => { fireEvent.click(moved.getByRole('button', { name: 'Add outdated quote to Chat' })) })
   const { draft } = moved.inspection.composer
   assert.equal(draft.mentions.length, 1)
-  const body = JSON.parse(draft.text.slice(draft.mentions[0].to))
+  const [body] = draftReviews(draft, { ...chatScope, ...target.params })
   assert.equal(body.path, chatTab.params.path)
   assert.equal(body.movedTo, target.params.path)
   assert.equal(body.outdated, true)
