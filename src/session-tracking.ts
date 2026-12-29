@@ -1,0 +1,95 @@
+import type { BbPluginApi, ExperimentalHostClient } from '@get-bb/plugin-sdk'
+import { membership, queries, type Scope } from './activation.ts'
+import { classify } from './catalog.ts'
+import type { hostContract, hostSignals } from './host-contract.ts'
+import { Membership } from './session.ts'
+
+type Context = Scope & { scopeId: string }
+type Action = { path: string, action: 'attach' | 'detach' }
+type Scoped = <T>(input: Scope, signal: AbortSignal,
+  operation: (root: string, hostId: string) => Promise<T>) => Promise<T | 'unavailable'>
+
+async function edits(bb: BbPluginApi, threadId: string, root: string, signal: AbortSignal, afterSeq?: number) {
+  const request = { threadId, types: ['item/completed'] as const, signal }
+  const events = bb.sdk.threads.events
+  const paths = new Set<string>()
+  if (afterSeq === undefined) {
+    const [head] = await events.list({ ...request, order: 'desc', limit: 1 })
+    return { seq: head?.seq ?? 0, paths }
+  }
+  const rows = await events.list({ ...request, order: 'asc', afterSeq, limit: 100 })
+  const prefix = root.endsWith('/') ? root : root + '/'
+  for (const row of rows) {
+    if (row.type !== 'item/completed' || row.threadId !== threadId) continue
+    const { item } = row.data
+    if (item.type !== 'fileChange' || item.status !== 'completed') continue
+    for (const change of item.changes) {
+      if (change.kind !== 'add' && change.kind !== 'update') continue
+      const path = change.path.startsWith(prefix) ? change.path.slice(prefix.length) : change.path
+      if (classify(path)) paths.add(path)
+    }
+  }
+  return { seq: rows.at(-1)?.seq ?? afterSeq, paths }
+}
+
+export function trackSessions(
+  bb: BbPluginApi, host: ExperimentalHostClient<typeof hostContract, typeof hostSignals>,
+  scoped: Scoped, workspaceKey: (input: Scope, root: string, hostId: string) => string,
+) {
+  const active = new Map<string, Context & { seq?: number }>()
+  const pending = new Map<string, Promise<unknown>>()
+  const lifecycle = new AbortController()
+  bb.onDispose(() => lifecycle.abort())
+
+  async function process(input: Context, signal: AbortSignal, update?: Action) {
+    const { scopeId, threadId } = input
+    const key = 'session/' + scopeId
+    const result = await scoped(input, signal, async (root, hostId) => {
+      if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
+      const current = active.get(threadId)
+      const batch = await edits(bb, threadId, root, signal, current?.scopeId === scopeId ? current.seq : undefined)
+        .catch(() => undefined)
+      const paths = batch?.paths ?? new Set<string>()
+      const targets = new Set(paths)
+      if (update?.action === 'attach') targets.add(update.path)
+      if (targets.size) {
+        const scan = await host.call('catalog', { root, paths: [...targets] }, { hostId, signal })
+        const verified = new Set(scan === 'unavailable' ? [] : scan.documents.map(file => file.path))
+        if (update?.action === 'attach' && !verified.has(update.path)) throw new Error()
+        for (const path of paths) if (!verified.has(path)) paths.delete(path)
+      }
+      const session = Membership.restore(membership.optional().parse(await bb.storage.kv.get(key)))
+      for (const path of paths) session.touch(path)
+      if (update) session[update.action](update.path)
+      return { snapshot: session.snapshot(), seq: batch?.seq, changed: !!update || paths.size > 0 }
+    })
+    if (result === 'unavailable') return result
+    if (result.changed) {
+      await bb.storage.kv.set(key, result.snapshot)
+      bb.rpc.experimental_invalidate(queries.session.tags(input))
+    }
+    active.set(threadId, { threadId, environmentId: input.environmentId, scopeId, seq: result.seq })
+    return result.snapshot
+  }
+
+  function run(input: Context, signal: AbortSignal, update?: Action) {
+    const { threadId } = input
+    const next = Promise.resolve(pending.get(threadId))
+      .then(() => process(input, signal, update))
+      .catch(() => 'unavailable' as const)
+      .finally(() => { if (pending.get(threadId) === next) pending.delete(threadId) })
+    pending.set(threadId, next)
+    return next
+  }
+
+  bb.events.on('experimental_thread.events', async ({ thread }) => {
+    const context = active.get(thread.id)
+    if (context && context.environmentId === thread.environmentId) await run(context, lifecycle.signal)
+  })
+  return {
+    run,
+    async start(input: Context) {
+      if (active.get(input.threadId)?.scopeId !== input.scopeId) await run(input, lifecycle.signal)
+    },
+  }
+}

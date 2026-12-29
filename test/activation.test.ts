@@ -436,3 +436,50 @@ test('reject invalid session data and fail closed on storage errors until retry'
   assert.equal(await detach(), 'saved')
   assert.deepEqual(await read(), { members: [], touched: [] })
 })
+
+const spec = 'openspec/specs/store/spec.md'
+const design = 'openspec/changes/edit/design.md'
+
+function completion(seq: number, item: object) {
+  return {
+    id: 'event-' + seq, seq, threadId: scope.threadId, type: 'item/completed',
+    data: { item: { type: 'fileChange', id: 'item-' + seq, status: 'completed', approvalStatus: null, ...item } },
+  }
+}
+
+async function tracking(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'tracking-'))
+  t.after(() => rm(root, { force: true, recursive: true }))
+  for (const path of [spec, design]) {
+    await mkdir(join(root, path, '..'), { recursive: true })
+    await writeFile(join(root, path), 'already dirty')
+  }
+  const fixture = setup(t, undefined, true)
+  const { environment, catalog, harness, thread } = fixture
+  Object.assign(environment, { path: root })
+  const rows: ReturnType<typeof completion>[] = []
+  harness.inspection.sdk.stub('threads.events.list', ({ order, afterSeq = 0, limit = 100 }: {
+    order: string, afterSeq?: number, limit?: number,
+  }) => {
+    const matches = rows.filter(row => row.seq > afterSeq)
+    return (order === 'desc' ? matches.reverse() : matches).slice(0, limit)
+  })
+  const { scopeId } = await catalog() as { scopeId: string }
+  const input = { ...scope, scopeId }
+  return { ...fixture, root, rows, input,
+    read: () => harness.behavior.callRpc('session', input),
+    notify: () => harness.behavior.emitThreadEvent('experimental_thread.events', { thread, sequence: rows.at(-1)!.seq }),
+  }
+}
+
+test('live completed edits verify new and dirty targets and invalidate the session', async t => {
+  const { root, rows, query, notify, read, harness, calls } = await tracking(t)
+  await query()
+  rows.push(completion(1, { changes: [
+    { kind: 'add', path: spec }, { kind: 'update', path: join(root, design) },
+  ] }))
+  await notify()
+  assert.equal(harness.inspection.experimental_rpcInvalidations.length, 1)
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [spec, design] } })
+  assert.deepEqual(await read(), { members: [spec, 'openspec/changes/edit'], touched: [spec, design] })
+})
