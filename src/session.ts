@@ -12,15 +12,24 @@ function memberKey(path: string) {
 export class Membership {
   private members = new Map<string, Set<string>>()
 
-  attach(path: string) {
+  private ensure(path: string) {
     const key = memberKey(path)
     if (!key) return
     if (!this.members.has(key)) this.members.set(key, new Set())
     return this.members.get(key)
   }
 
+  attach(path: string) {
+    this.ensure(path)
+  }
+
+  detach(path: string) {
+    const key = memberKey(path)
+    if (key) this.members.delete(key)
+  }
+
   touch(path: string) {
-    this.attach(path)?.add(path)
+    this.ensure(path)?.add(path)
   }
 
   snapshot() {

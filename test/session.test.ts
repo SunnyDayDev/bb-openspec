@@ -43,3 +43,14 @@ test('merge manual and confirmed sources without promoting siblings to touched',
     members: ['openspec/changes/edit', canonical], touched: [delta, canonical],
   })
 })
+
+test('detach a whole group and reattach on new work without reviving old markers', () => {
+  const members = new Membership()
+  members.touch(canonical)
+  members.touch(delta)
+  members.detach(design)
+  assert.deepEqual(members.snapshot(), { members: [canonical], touched: [canonical] })
+  members.touch(design)
+  members.detach(canonical)
+  assert.deepEqual(members.snapshot(), { members: ['openspec/changes/edit'], touched: [design] })
+})
