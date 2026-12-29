@@ -1,0 +1,20 @@
+# Capability index
+
+This index covers the plugin's customer-visible behavior. There are no implemented capabilities or active product scenarios at initialization. The [product outline](../docs/architecture.md) records intent only.
+
+| Capability | Canonical spec | Behavioral checks |
+| --- | --- | --- |
+
+## Coverage
+
+Cover all product logic delivered to users. Specify new or changed scenarios before implementation, including plugin behavior, UI, CLI, API, observable adapter outcomes and errors. Group requirements in `openspec/specs/<capability>/spec.md`. Add a row linking to the spec and real checks when a capability lands.
+
+Keep development workflows, CI, maintenance, helper scripts, tooling, weights, model choices and configuration details in [documentation](../docs/README.md). For mixed changes specify only the effects a user can observe.
+
+## Gaps and changes
+
+Activation, session tracking, project-wide sorting and annotations are planned. No application tests exist yet. For uncovered behavior encountered later, inspect code and tests or reproduce with synthetic data. Capture the current path and directly related cases in the baseline first. Describe the requested change separately in its delta.
+
+From the repository root, run `npx --no-install openspec list` to find [active changes](changes/), and `npx --no-install openspec list --specs` for [canonical specs](specs/). Completed changes live in the [archive](changes/archive/).
+
+Run `npm run spec:check` for strict structural validation. It cannot establish behavioral coverage. Follow the [development guide](../docs/development.md) to verify, sync and archive.

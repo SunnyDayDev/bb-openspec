@@ -1,0 +1,16 @@
+{
+  "name": "bb-openspec",
+  "private": true,
+  "overrides": {
+    "@fission-ai/openspec": {
+      "skills": "1.11.0"
+    }
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.4.2"
+  },
+  "scripts": {
+    "spec:check": "openspec validate --all --strict --no-interactive",
+    "ci:check": "node --test .github/ci/scope.test.mjs"
+  }
+}
