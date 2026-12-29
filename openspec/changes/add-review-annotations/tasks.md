@@ -5,7 +5,7 @@
 - [x] 1.2 Reject invalid selections with boundary tests.
 
 ## 2. Selection actions
-- [ ] 2.1 Verify plain text copying through the BB app harness.
+- [x] 2.1 Verify plain text copying through the BB app harness.
 - [ ] 2.2 Verify safe clipboard failure and retry.
 - [ ] 2.3 Test keyboard preparation and local quote-only confirmation on Tasks.
 - [ ] 2.4 Exercise insertion failure and retry with a test adapter.

@@ -1152,3 +1152,23 @@ test('clear a filtered session with retry and preserve search in All specs', asy
   fireEvent.input(input, { target: { value: '' } })
   slot.getByRole('button', { name: /Include change edit/, pressed: false })
 })
+
+function selectPassage(start: Node, left = 0, end = start, right = end.textContent!.length) {
+  document.getSelection()!.setBaseAndExtent(start, left, end, right)
+  fireEvent(document, new window.Event('selectionchange'))
+}
+
+test('copy a formatted selection through BB as plain text', async t => {
+  const tab = await documentTab()
+  const slot = renderSlot(tab, { ...props, params }, {
+    experimental_rpcContract: queries,
+    rpc: { document: () => ({ ...snapshot, source: 'Hello **😀**' }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const article = await slot.findByRole('article')
+  selectPassage(article.querySelector('span')!.firstChild!, 1, article.querySelector('strong span')!.firstChild!)
+  assert.ok(fireEvent.keyDown(article, { key: 'c', metaKey: true }))
+  fireEvent.click(slot.getByRole('button', { name: 'Copy' }))
+  await slot.findByText('Copied.')
+  assert.deepEqual(slot.inspection.experimental_clipboardWrites, [{ text: 'ello 😀' }])
+})

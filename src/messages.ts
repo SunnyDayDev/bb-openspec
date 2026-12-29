@@ -48,6 +48,10 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       loading: 'Loading specs…',
       empty: 'No supported documents. Add an active change or a specification under the openspec directory.',
     },
+    review: {
+      copy: 'Copy',
+      copied: 'Copied.',
+    },
     viewer: {
       unsupportedLink: 'This link is not a supported OpenSpec destination.',
       missingHeading: 'Heading not found.',

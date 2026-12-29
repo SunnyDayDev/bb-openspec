@@ -3,7 +3,7 @@ import type { Bookmark } from './reading-position.ts'
 import { Markdown } from './markdown.ts'
 import { classify } from './catalog.ts'
 import { createElement as h, useEffect, useMemo, useState } from 'react'
-import { experimental_useAppPanel, experimental_useTabVisible, experimental_useRpcQuery, type ExperimentalThreadActionTabProps } from '@get-bb/plugin-sdk/app'
+import { experimental_copyToClipboard, experimental_useAppPanel, experimental_useTabVisible, experimental_useRpcQuery, type ExperimentalThreadActionTabProps } from '@get-bb/plugin-sdk/app'
 import type { z } from 'zod'
 import { documentParams, queries } from './activation.ts'
 import { messages } from './messages.ts'
@@ -70,7 +70,7 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
     return h('div', { className: 'flex items-center gap-1 p-2' }, status(message), refresh)
   }
   return h(Markdown, {
-    refresh, stale: result === 'temporary',
+    refresh, copy: experimental_copyToClipboard, stale: result === 'temporary',
     ...snapshot, path, bookmark, tasks: classify(path)?.kind === 'tasks',
     openDocument: (path, fragment) => openDocument(panel, { threadId, environmentId, scopeId, path }, fragment),
     takeFragment() {
