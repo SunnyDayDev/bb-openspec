@@ -400,3 +400,21 @@ test('reject forged touches, absent documents and a workspace move during attach
   assert.deepEqual(await harness.behavior.callRpc('session', input), { members: [], touched: [] })
   assert.equal(harness.inspection.experimental_rpcInvalidations.length, 0)
 })
+
+test('restore manually attached changes after plugin restart', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'restore-'))
+  t.after(() => rm(root, { force: true, recursive: true }))
+  const path = 'openspec/changes/edit/design.md'
+  await mkdir(join(root, 'openspec/changes/edit'), { recursive: true })
+  await writeFile(join(root, path), 'original')
+  const { harness, environment, catalog } = setup(t, undefined, true)
+  Object.assign(environment, { path: root })
+  const { scopeId } = await catalog() as { scopeId: string }
+  const input = { ...scope, scopeId }
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path, action: 'attach' }), 'saved')
+  const next = await harness.lifecycle.reload(plugin)
+  t.after(() => next.harness.lifecycle.dispose())
+  assert.deepEqual(await next.harness.behavior.callRpc('session', input), {
+    members: ['openspec/changes/edit'], touched: [],
+  })
+})

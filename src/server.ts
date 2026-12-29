@@ -27,7 +27,10 @@ function navigationKey(input: { threadId: string, environmentId: string }, root:
 
 export default function plugin(bb: BbPluginApi): void {
   const host = bb.hosts.experimental_client({ contract: hostContract, experimental_signals: hostSignals })
-  const sessions = new Map<string, Membership>()
+  async function load(scopeId: string) {
+    return Membership.restore(await bb.storage.kv.get('session/' + scopeId))
+  }
+
   const writes = new Map<string, Promise<'saved' | 'unavailable'>>()
 
   async function scoped<T>(
@@ -78,7 +81,7 @@ export default function plugin(bb: BbPluginApi): void {
     session(input, { experimental_signal: signal }) {
       return scoped(input, signal, async (root, hostId) => {
         if (navigationKey(input, root, hostId) !== input.scopeId) return 'unavailable' as const
-        return (sessions.get(input.scopeId) ?? new Membership()).snapshot()
+        return (await load(input.scopeId)).snapshot()
       })
     },
     async updateSession(input, { experimental_signal: signal }) {
@@ -90,9 +93,9 @@ export default function plugin(bb: BbPluginApi): void {
         return result !== 'unavailable' && result.documents.some(file => file.path === path)
       })
       if (verified !== true) return 'unavailable'
-      const session = sessions.get(scopeId) ?? new Membership()
+      const session = await load(scopeId)
       session[action](path)
-      sessions.set(scopeId, session)
+      await bb.storage.kv.set('session/' + scopeId, session.snapshot())
       bb.rpc.experimental_invalidate(queries.session.tags(input))
       return 'saved'
     },

@@ -12,6 +12,15 @@ function memberKey(path: string) {
 export class Membership {
   private members = new Map<string, Set<string>>()
 
+  static restore(saved?: ReturnType<Membership['snapshot']>) {
+    const session = new Membership()
+    if (saved) {
+      for (const key of saved.members) session.members.set(key, new Set())
+      for (const path of saved.touched) session.touch(path)
+    }
+    return session
+  }
+
   private ensure(path: string) {
     const key = memberKey(path)
     if (!key) return
