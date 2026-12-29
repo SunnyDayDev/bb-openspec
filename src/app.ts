@@ -5,7 +5,8 @@ import {
 import { queries } from './activation.ts'
 import { messages } from './messages.ts'
 
-const labels = messages().activation
+const text = messages()
+const labels = text.activation
 
 function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
   const environmentId = environment?.id ?? ''
@@ -27,7 +28,24 @@ function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
   }, [input, enabled, refetch])
 
   const status = !enabled || error ? 'unavailable' : verified === input ? data : undefined
-  return { status, enabled, refetch, fetching: isFetching }
+  return { status, input, enabled, refetch, fetching: isFetching }
+}
+
+function notice(message: string) {
+  return createElement('div', { role: 'status', className: 'text-muted-foreground text-xs' }, message)
+}
+
+function Inventory({ input }: { input: ReturnType<typeof useActivation>['input'] }) {
+  const { data, error, refetch } = experimental_useRpcQuery({ contract: queries, method: 'catalog', input })
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let current = true
+    void refetch().then(() => { if (current) setReady(true) })
+    return () => { current = false }
+  }, [refetch])
+  if (!ready) return notice(text.catalog.loading)
+  if (error || !data || data === 'unavailable') return notice(labels.unavailable)
+  return data.documents.length ? null : notice(text.catalog.empty)
 }
 
 export default definePluginApp(app => {
@@ -48,8 +66,13 @@ export default definePluginApp(app => {
       return status === 'empty' || status === 'detected'
     },
     component: function OpenSpecPanel(props: ExperimentalThreadTabProps) {
-      const { status } = useActivation(props)
-      return createElement('div', { role: 'status' }, labels[status ?? 'loading'])
+      const { status, input } = useActivation(props)
+      if (status !== 'empty' && status !== 'detected') return notice(labels[status ?? 'loading'])
+      return createElement('section', { className: 'space-y-2 text-sm' },
+        createElement('h2', { className: 'font-medium' }, text.settings.views.all),
+        status === 'empty' ? notice(text.catalog.empty) :
+          createElement(Inventory, { key: JSON.stringify(input), input }),
+      )
     },
   })
 })

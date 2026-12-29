@@ -5,8 +5,10 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       loading: 'Checking for OpenSpec…',
       unavailable: 'OpenSpec is unavailable.',
       absent: 'No OpenSpec workspace detected.',
-      empty: 'No entries in specs or changes.',
-      detected: 'OpenSpec detected.',
+    },
+    catalog: {
+      loading: 'Loading specs…',
+      empty: 'No supported documents. Add an active change or a specification under the openspec directory.',
     },
     settings: {
       defaultView: 'Default view',
