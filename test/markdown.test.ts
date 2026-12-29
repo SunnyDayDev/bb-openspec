@@ -134,3 +134,104 @@ test('empty table cells keep each value under its original heading', () => {
   assert.equal(selected?.quote, 'one\t\tthree')
   assert.equal(selected?.end.column, 15)
 })
+
+test('group and select across nested scenarios', () => {
+  const source = [
+    '### Requirement: Read *text*', 'Intro', '#### Scenario: First', 'repeat',
+    '#### Scenario: Second', '**repeat**', '### Requirement: Next', 'End',
+  ].join('\r\n')
+  const view = show(source)
+  const article = view.getByRole('article')
+  const group = view.getByRole('group', { name: /Requirement: Read/ })
+  const label = document.getElementById(group.getAttribute('aria-labelledby')!)
+  assert.equal(label, group.querySelector('h3'))
+  assert.equal(label?.textContent, 'Requirement: Read text')
+  const first = view.getByRole('group', { name: 'Scenario: First' })
+  const second = view.getByRole('group', { name: 'Scenario: Second' })
+  assert.equal(first.parentElement, group)
+  assert.equal(second.parentElement, group)
+  assert.equal(view.getByRole('group', { name: 'Requirement: Next' }).parentElement, article)
+  assert.equal(group.textContent, 'Requirement: Read textIntroScenario: FirstrepeatScenario: Secondrepeat')
+  assert.deepEqual(select(article, source, first.querySelector('p span')!.firstChild!, 2,
+    second.querySelector('strong span')!.firstChild!, 3), {
+    quote: 'peat\nScenario: Second\nrep', section: 'Scenario: First', revision: 'v1',
+    start: { line: 4, column: 3, offset: source.indexOf('repeat') + 2 },
+    end: { line: 6, column: 6, offset: source.lastIndexOf('repeat') + 3 },
+  })
+})
+
+test('ordinary headings close groups and examples stay ordinary', () => {
+  const view = show([
+    '#### Scenario: Orphan', '### Requirement:   ###', '### Requirement: Valid',
+    '#### Scenario:', '#### Scenario: Example', '##### Detail', 'inside',
+    '#### Notes', 'outside', '### More', '#### Scenario: Another orphan',
+    '> ### Requirement: Quoted', '', '~~~', '### Requirement: Code', '~~~',
+  ].join('\n'))
+  const requirement = view.getByRole('group', { name: 'Requirement: Valid' })
+  const scenario = view.getByRole('group', { name: 'Scenario: Example' })
+  assert.equal(view.getAllByRole('group').length, 2)
+  assert.ok(scenario.contains(view.getByText('inside')))
+  assert.ok(!scenario.contains(view.getByText('outside')))
+  assert.ok(requirement.contains(view.getByText('outside')))
+  assert.ok(!requirement.contains(view.getByText('More')))
+  view.getByRole('heading', { name: 'Scenario: Another orphan' })
+  view.getByRole('heading', { name: 'Requirement: Quoted' })
+  view.getByText('### Requirement: Code')
+})
+
+test('delta headings pair theme accents with selectable labels', () => {
+  const accents = [
+    ['ADDED', 'diff-added'], ['MODIFIED', 'warning'],
+    ['REMOVED', 'diff-removed'], ['RENAMED', 'timeline-accent'],
+  ]
+  const source = accents.map(([operation]) => '## ' + operation + ' Requirements').join('\n')
+  const view = show(source)
+  for (const [operation, token] of accents) {
+    const name = operation + ' Requirements'
+    const title = view.getByRole('heading', { name, level: 2 })
+    assert.ok(title.classList.contains('border-s-4'))
+    assert.ok(title.className.includes('var(--' + token + ')'))
+    const selection = select(view.getByRole('article'), source, title, 0, title, 1)
+    assert.equal(selection?.quote, name)
+    assert.equal(selection?.start.offset, source.indexOf(name))
+  }
+})
+
+test('delta accents skip prose and example headings', () => {
+  const article = show([
+    'ADDED Requirements', '', '### MODIFIED Requirements',
+    '## REMOVED Requirements in another project', '> ## RENAMED Requirements',
+    '', '- ## ADDED Requirements',
+  ].join('\n')).getByRole('article')
+  assert.equal(article.querySelectorAll('h2,h3').length, 4)
+  assert.equal(article.querySelectorAll('.border-s-4').length, 0)
+})
+
+test('keyword highlights preserve selections through formatted steps', () => {
+  const source = [
+    '### Requirement: Read', 'It SHALL work, MUST persist.', '#### Scenario: Save',
+    '- **GIVEN** input', '- WHEN ready', '- *THEN* save AND exit',
+  ].join('\r\n')
+  const article = show(source).getByRole('article')
+  const marks = Array.from(article.querySelectorAll('mark'))
+  assert.deepEqual(marks.map(mark => mark.textContent), ['SHALL', 'MUST', 'GIVEN', 'WHEN', 'THEN', 'AND'])
+  assert.ok(marks.every(mark => mark.classList.contains('bg-accent')))
+  assert.equal(article.querySelector('p')?.textContent, 'It SHALL work, MUST persist.')
+  assert.deepEqual(select(article, source, marks[0].firstChild!, 1, marks[5].firstChild!, 2), {
+    quote: 'HALL work, MUST persist.\nScenario: Save\nGIVEN input\nWHEN ready\nTHEN save AN',
+    section: 'Requirement: Read', revision: 'v1',
+    start: { line: 2, column: 5, offset: source.indexOf('SHALL') + 1 },
+    end: { line: 6, column: 17, offset: source.indexOf('AND') + 2 },
+  })
+})
+
+test('code and words containing keywords keep their literal text', () => {
+  const source = [
+    'shall Must CANDY SHALL2 GIVEN_name WHENé 北THEN AND\u0301',
+    '', '`MUST AND`', '', '    WHEN THEN', '', '~~~md', '**SHALL** GIVEN', '~~~',
+  ].join('\n')
+  const article = show(source).getByRole('article')
+  assert.deepEqual(Array.from(article.querySelectorAll('code'), code => code.textContent),
+    ['MUST AND', 'WHEN THEN', '**SHALL** GIVEN'])
+  assert.deepEqual(Array.from(article.querySelectorAll('mark'), mark => mark.textContent), [])
+})

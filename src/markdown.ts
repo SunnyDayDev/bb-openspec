@@ -1,12 +1,19 @@
-import { createElement as h, Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createElement as h, Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { locateSelection, sourceMap } from './selection.ts'
 import { messages } from './messages.ts'
 import { parser, GFM } from '@lezer/markdown'
 import type { SyntaxNode } from '@lezer/common'
 
 const markdown = parser.configure(GFM)
+const keywords = /(?<![\p{L}\p{M}\p{N}\p{Pc}])(?:SHALL|MUST|GIVEN|WHEN|THEN|AND)(?![\p{L}\p{M}\p{N}\p{Pc}])/gu
+const deltaAccents = new Map([
+  ['ADDED Requirements', 'border-[color:var(--diff-added)]'],
+  ['MODIFIED Requirements', 'border-[color:var(--warning)]'],
+  ['REMOVED Requirements', 'border-[color:var(--diff-removed)]'],
+  ['RENAMED Requirements', 'border-[color:var(--timeline-accent)]'],
+])
 
-function render(source: string) {
+function render(source: string, prefix: string) {
   function text(from: number, to: number) {
     if (from >= to) return null
     return h('span', { key: from, 'data-from': from }, source.slice(from, to))
@@ -16,12 +23,30 @@ function render(source: string) {
   function inline(node: SyntaxNode, from = node.from, to = node.to) {
     const result: ReactNode[] = []
     let offset = from
+    function prose(end: number) {
+      if (offset >= end) return
+      if (node.name === 'InlineCode') {
+        result.push(text(offset, end))
+        return
+      }
+      const start = offset
+      for (const match of source.slice(start, end).matchAll(keywords)) {
+        const index = start + match.index
+        result.push(text(offset, index), h('mark', {
+          key: index, 'data-from': index, className: 'rounded bg-accent font-semibold text-accent-foreground',
+        }, match[0]))
+        offset = index + match[0].length
+      }
+      result.push(text(offset, end))
+    }
+
     for (let child = node.firstChild; child && child.from < to; child = child.nextSibling) {
       if (child.to <= from) continue
-      result.push(text(offset, child.from), element(child))
+      prose(child.from)
+      result.push(element(child))
       offset = child.to
     }
-    result.push(text(offset, to))
+    prose(to)
     return result
   }
 
@@ -46,17 +71,62 @@ function render(source: string) {
     return h('tr', { key: node.from }, cells)
   }
 
+  function heading(node: SyntaxNode) {
+    if (!/^(ATX|Setext)Heading[1-6]$/.test(node.name)) return
+    const level = Number(node.name.at(-1))
+    const start = node.name.startsWith('ATX') ? node.firstChild!.to : node.from
+    const end = node.lastChild?.name === 'HeaderMark' && node.lastChild.from >= start ? node.lastChild.from : node.to
+    const raw = source.slice(start, end)
+    const label = raw.trim()
+    const accent = level === 2 && node.parent?.name === 'Document' && deltaAccents.get(label)
+    const size = level === 1 ? 'text-lg' : 'text-base'
+    const id = prefix + '-' + node.from
+    const title = h('h' + level, {
+      id, key: node.from,
+      className: 'mt-3 mb-1 font-semibold ' + size + (accent ? ' border-s-4 ps-2 ' + accent : ''),
+    }, inline(node, end - raw.trimStart().length, start + raw.trimEnd().length))
+    return { level, id, title, label }
+  }
+
+  function documentBlocks(root: SyntaxNode) {
+    const result: ReactNode[] = []
+    const groups: { level: number, id: string, children: ReactNode[] }[] = []
+    const target = () => groups.at(-1)?.children ?? result
+
+    function closeGroups(level: number) {
+      while (groups.length && groups.at(-1)!.level >= level) {
+        const group = groups.pop()!
+        const className = group.level === 3
+          ? 'my-2 rounded-md border border-border px-2 pb-1'
+          : 'my-2 border-s-2 border-border ps-2'
+        target().push(h('section', {
+          key: group.id, role: 'group', 'aria-labelledby': group.id, className,
+        }, group.children))
+      }
+    }
+
+    for (let node = root.firstChild; node; node = node.nextSibling) {
+      const current = heading(node)
+      if (!current) {
+        target().push(element(node))
+        continue
+      }
+      const { level, label, title, id } = current
+      closeGroups(level)
+      const requirement = level === 3 && /^Requirement:\s+\S/.test(label)
+      const scenario = level === 4 && groups.length && /^Scenario:\s+\S/.test(label)
+      if (requirement || scenario) groups.push({ level, id, children: [] })
+      target().push(title)
+    }
+    closeGroups(0)
+    return result
+  }
+
   function element(node: SyntaxNode): ReactNode {
     const { from, to, name } = node
     const key = from
-    if (/^(ATX|Setext)Heading[1-6]$/.test(name)) {
-      const start = name.startsWith('ATX') ? node.firstChild!.to : from
-      const end = node.lastChild?.name === 'HeaderMark' && node.lastChild.from >= start ? node.lastChild.from : to
-      const raw = source.slice(start, end)
-      return h('h' + name.at(-1), {
-        key, className: 'mt-3 mb-1 font-semibold ' + (name.endsWith('1') ? 'text-lg' : 'text-base'),
-      }, inline(node, end - raw.trimStart().length, start + raw.trimEnd().length))
-    }
+    const current = heading(node)
+    if (current) return current.title
     switch (name) {
       case 'Escape': return text(from + 1, to)
       case 'Link':
@@ -108,7 +178,7 @@ function render(source: string) {
   }
 
   try {
-    return blocks(markdown.parse(source).topNode)
+    return documentBlocks(markdown.parse(source).topNode)
   } catch {
     return h('pre', { className: 'whitespace-pre-wrap' }, text(0, source.length))
   }
@@ -120,7 +190,8 @@ type Snapshot = { source: string, revision: string }
 function Passage({ source, revision }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
-  const body = useMemo(() => render(map.text), [map])
+  const prefix = useId()
+  const body = useMemo(() => render(map.text, prefix), [map, prefix])
   const [selection, setSelection] = useState<ReturnType<typeof locateSelection>>()
 
   useEffect(() => {
