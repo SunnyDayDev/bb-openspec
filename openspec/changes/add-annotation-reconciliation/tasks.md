@@ -4,7 +4,7 @@
 
 - [x] 1.1 Test and map unique rendered quotes to shifted UTF-16 ranges for local notes and open editors.
 - [x] 1.2 Verify the native draft gains current coordinates and retains the original.
-- [ ] 1.3 Test filesystem move evidence and reject hard links.
+- [x] 1.3 Test filesystem move evidence and reject hard links.
 - [ ] 1.4 Exercise renamed destinations, copies and scope isolation in the viewer and document the identity boundary.
 
 ## 2. Outdated context

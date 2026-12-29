@@ -43,6 +43,9 @@ export async function readDocument(workspace: string, path: string, signal: Abor
       if (!await sameDirectory(path, stats)) return 'unavailable'
     }
     return {
+      ...before.nlink === 1n && before.ino > 0n && before.birthtimeNs > 0n && {
+        fileId: createHash('sha256').update([before.dev, before.ino, before.birthtimeNs].join('/')).digest('hex'),
+      },
       source: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
       revision: createHash('sha256').update(bytes).digest('hex'),
     }

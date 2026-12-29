@@ -71,7 +71,10 @@ export default function plugin(bb: BbPluginApi): void {
       const signal = monitors.document(input, experimental_signal)
       return scoped(input, signal, async (root, hostId) => {
         if (navigationKey(input, root, hostId) !== input.scopeId) return 'unavailable' as const
-        return host.call('document', { root, path: input.path }, { hostId, signal })
+        const result = await host.call('document', { root, path: input.path }, { hostId, signal })
+        if (typeof result === 'string' || !result.fileId) return result
+        const fileId = createHash('sha256').update(input.scopeId + result.fileId).digest('hex')
+        return { ...result, fileId }
       })
     },
     catalog(input, { experimental_signal: signal }) {

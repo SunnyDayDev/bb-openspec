@@ -21,7 +21,7 @@ export const catalog = z.union([unavailable, inventory.extend({
   documents: z.array(file.extend({ fileId: digest.optional(), changeId: digest.optional() }).refine(validProgress)),
 })])
 const scopeId = digest
-export const documentResult = z.union([unavailable, z.enum(['missing', 'temporary']), z.strictObject({ source: z.string(), revision: digest })])
+export const documentResult = z.union([unavailable, z.enum(['missing', 'temporary']), z.strictObject({ source: z.string(), revision: digest, fileId: digest.optional() })])
 
 const input = z.strictObject({ threadId: z.string().min(1), environmentId: z.string().min(1) })
 
