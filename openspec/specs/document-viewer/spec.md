@@ -1,10 +1,10 @@
-# Spec Delta
+# document-viewer Specification
 
 ## Purpose
 
 Let reviewers read a verified OpenSpec document in BB and identify selected passages in its original source.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Open native document tabs
 
@@ -20,7 +20,6 @@ The plugin SHALL open one closable native BB tab per supported file in a thread 
 
 - **WHEN** a reviewer invokes the document launcher in a qualifying workspace
 - **THEN** it brings up the catalog to choose a file and is hidden when the workspace does not qualify
-
 
 #### Scenario: Opening fails
 
