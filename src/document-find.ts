@@ -1,4 +1,4 @@
-import { iconButton } from './controls.ts'
+import { field, iconButton } from './controls.ts'
 import { createContext, createElement as h, useContext, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { messages } from './messages.ts'
 
@@ -159,10 +159,10 @@ export function useDocumentFind(runs: Run[], article: RefObject<HTMLElement | nu
 
   const controls = query === undefined
     ? iconButton(labels.find, 'Search', open)
-    : h('div', { className: 'flex min-w-0 flex-wrap items-center gap-2' },
+    : h('div', { className: 'flex min-w-0 grow basis-64 flex-wrap items-center gap-1' },
       h('input', {
         type: 'search', ref: input, autoFocus: true, 'aria-label': labels.find, placeholder: labels.find,
-        className: 'min-w-0 flex-1 rounded border bg-background px-1',
+        className: field + ' grow basis-24',
         value: query,
         onInput: (event: React.FormEvent<HTMLInputElement>) => {
           setQuery(event.currentTarget.value)
@@ -175,10 +175,12 @@ export function useDocumentFind(runs: Run[], article: RefObject<HTMLElement | nu
           }
         },
       }),
-      h('span', { role: 'status' }, query && (count ? labels.matches(active + 1, count) : labels.noMatches)),
-      h('button', { type: 'button', disabled: !count, onClick: () => move(-1) }, labels.previous),
-      h('button', { type: 'button', disabled: !count, onClick: () => move(1) }, labels.next),
-      h('button', { type: 'button', onClick: close, 'aria-label': labels.closeFind }, '×'))
+      h('span', { role: 'status', className: 'tabular-nums text-muted-foreground' },
+        query && (count ? labels.matches(active + 1, count) : labels.noMatches)),
+      h('div', { className: 'ms-auto flex' },
+        iconButton(labels.previous, 'ChevronUp', () => move(-1), !count),
+        iconButton(labels.next, 'ChevronDown', () => move(1), !count),
+        iconButton(labels.closeFind, 'X', close)))
 
   return { controls, onKeyDown, highlights }
 }

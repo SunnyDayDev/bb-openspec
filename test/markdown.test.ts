@@ -425,7 +425,7 @@ test('next reveals the only result again after folding', () => {
   fireEvent.click(view.getByRole('button', { name: 'Find in document' }))
   fireEvent.input(view.getByRole('searchbox'), { target: { value: 'solo' } })
   fireEvent.click(view.getByRole('button', { name: 'Collapse all' }))
-  fireEvent.click(view.getByText('Next match'))
+  fireEvent.click(view.getByRole('button', { name: 'Next match' }))
   assert.equal(view.container.querySelector('details')?.open, true)
 })
 
@@ -456,4 +456,24 @@ test('group named document tools and show keyboard focus through the article', (
     assert.ok(document.activeElement === target)
     assert.match(target.className, /focus-visible:outline-2/)
   }
+})
+
+test('find without headings keeps named navigation and a keyboard return on a miss', () => {
+  const view = show('точка 😀')
+  assert.ok(!view.queryByRole('combobox'))
+  fireEvent.click(view.getByRole('button', { name: 'Find in document' }))
+  const input = view.getByRole('searchbox')
+  assert.ok(document.activeElement === input)
+  fireEvent.input(input, { target: { value: 'ТОЧКА 😀' } })
+  assert.equal(view.getByRole('status').textContent, '1 of 1')
+  fireEvent.input(input, { target: { value: '別' } })
+  assert.equal(view.getByRole('status').textContent, 'No matches.')
+  for (const name of ['Previous match', 'Next match', 'Close find']) {
+    const button = view.getByRole('button', { name })
+    assert.equal(button.title, name)
+    assert.equal(button.hasAttribute('disabled'), name !== 'Close find')
+    assert.match(button.className, /focus-visible:outline-2/)
+  }
+  fireEvent.click(view.getByRole('button', { name: 'Close find' }))
+  assert.ok(document.activeElement === view.getByRole('article'))
 })
