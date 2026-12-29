@@ -206,3 +206,21 @@ test('delta accents skip prose and example headings', () => {
   assert.equal(article.querySelectorAll('h2,h3').length, 4)
   assert.equal(article.querySelectorAll('.border-s-4').length, 0)
 })
+
+test('keyword highlights preserve selections through formatted steps', () => {
+  const source = [
+    '### Requirement: Read', 'It SHALL work, MUST persist.', '#### Scenario: Save',
+    '- **GIVEN** input', '- WHEN ready', '- *THEN* save AND exit',
+  ].join('\r\n')
+  const article = show(source).getByRole('article')
+  const marks = Array.from(article.querySelectorAll('mark'))
+  assert.deepEqual(marks.map(mark => mark.textContent), ['SHALL', 'MUST', 'GIVEN', 'WHEN', 'THEN', 'AND'])
+  assert.ok(marks.every(mark => mark.classList.contains('bg-accent')))
+  assert.equal(article.querySelector('p')?.textContent, 'It SHALL work, MUST persist.')
+  assert.deepEqual(select(article, source, marks[0].firstChild!, 1, marks[5].firstChild!, 2), {
+    quote: 'HALL work, MUST persist.\nScenario: Save\nGIVEN input\nWHEN ready\nTHEN save AN',
+    section: 'Requirement: Read', revision: 'v1',
+    start: { line: 2, column: 5, offset: source.indexOf('SHALL') + 1 },
+    end: { line: 6, column: 17, offset: source.indexOf('AND') + 2 },
+  })
+})

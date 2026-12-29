@@ -22,12 +22,27 @@ function render(source: string, prefix: string) {
   function inline(node: SyntaxNode, from = node.from, to = node.to) {
     const result: ReactNode[] = []
     let offset = from
+    function prose(end: number) {
+      if (offset >= end) return
+      const start = offset
+      const keywords = /\b(?:SHALL|MUST|GIVEN|WHEN|THEN|AND)\b/g
+      for (const match of source.slice(start, end).matchAll(keywords)) {
+        const index = start + match.index
+        result.push(text(offset, index), h('mark', {
+          key: index, 'data-from': index, className: 'rounded bg-accent font-semibold text-accent-foreground',
+        }, match[0]))
+        offset = index + match[0].length
+      }
+      result.push(text(offset, end))
+    }
+
     for (let child = node.firstChild; child && child.from < to; child = child.nextSibling) {
       if (child.to <= from) continue
-      result.push(text(offset, child.from), element(child))
+      prose(child.from)
+      result.push(element(child))
       offset = child.to
     }
-    result.push(text(offset, to))
+    prose(to)
     return result
   }
 
