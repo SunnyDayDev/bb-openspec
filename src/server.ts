@@ -16,7 +16,7 @@ async function resolveWorkspace(bb: BbPluginApi, threadId: string, environmentId
       env.status !== 'ready' || env.hostLifecycle !== 'active' || env.lifecycle.phase !== 'active' ||
       !env.path?.trim() || !env.hostId.trim()) return
 
-  return { root: env.path, hostId: env.hostId, projectId: env.projectId }
+  return { root: env.path, hostId: env.hostId, projectId: env.projectId, createdAt: thread.createdAt }
 }
 
 function navigationKey(input: { threadId: string, environmentId: string }, root: string, hostId: string) {
@@ -32,14 +32,14 @@ export default function plugin(bb: BbPluginApi): void {
   async function scoped<T>(
     { threadId, environmentId }: { threadId: string, environmentId: string },
     signal: AbortSignal,
-    operation: (root: string, hostId: string) => Promise<T>,
+    operation: (root: string, hostId: string, createdAt: number) => Promise<T>,
   ): Promise<T | 'unavailable'> {
     try {
       const resolve = () => resolveWorkspace(bb, threadId, environmentId, signal)
       const workspace = await resolve()
       if (!workspace) return 'unavailable'
       const { root, hostId, projectId } = workspace
-      const result = await operation(root, hostId)
+      const result = await operation(root, hostId, workspace.createdAt)
       const current = await resolve()
       return !signal.aborted && current?.root === root && current.hostId === hostId && current.projectId === projectId
         ? result : 'unavailable'

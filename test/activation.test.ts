@@ -442,7 +442,7 @@ const design = 'openspec/changes/edit/design.md'
 
 function completion(seq: number, item: object) {
   return {
-    id: 'event-' + seq, seq, threadId: scope.threadId, type: 'item/completed',
+    id: 'event-' + seq, seq, createdAt: seq, threadId: scope.threadId, type: 'item/completed',
     data: { item: { type: 'fileChange', id: 'item-' + seq, status: 'completed', approvalStatus: null, ...item } },
   }
 }
@@ -505,4 +505,14 @@ test('ignore ambiguous completions, foreign rows and unsafe targets and verify o
   assert.equal(calls.length, before)
   assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design] })
   assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [missing, design] } })
+})
+
+test('start forks after inherited history and reject late copies predating the fork', async t => {
+  const { thread, rows, read } = await tracking(t)
+  Object.assign(thread, { originKind: 'fork', sourceThreadId: 'original', createdAt: 2 })
+  const changes = [{ kind: 'add', path: spec }]
+  rows.push(completion(1, { changes }))
+  assert.deepEqual(await read(), { members: [], touched: [] })
+  rows.push(completion(2, { changes }), completion(3, { changes: [{ kind: 'update', path: design }] }))
+  assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design] })
 })

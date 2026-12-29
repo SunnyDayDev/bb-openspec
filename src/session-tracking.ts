@@ -7,9 +7,9 @@ import { Membership } from './session.ts'
 type Context = Scope & { scopeId: string }
 type Action = { path: string, action: 'attach' | 'detach' }
 type Scoped = <T>(input: Scope, signal: AbortSignal,
-  operation: (root: string, hostId: string) => Promise<T>) => Promise<T | 'unavailable'>
+  operation: (root: string, hostId: string, createdAt: number) => Promise<T>) => Promise<T | 'unavailable'>
 
-async function edits(bb: BbPluginApi, threadId: string, root: string, signal: AbortSignal, afterSeq?: number) {
+async function edits(bb: BbPluginApi, threadId: string, root: string, signal: AbortSignal, createdAt: number, afterSeq?: number) {
   const request = { threadId, types: ['item/completed'] as const, signal }
   const events = bb.sdk.threads.events
   const paths = new Set<string>()
@@ -22,6 +22,7 @@ async function edits(bb: BbPluginApi, threadId: string, root: string, signal: Ab
   const slash = (path: string) => windows ? path.replaceAll('\\', '/') : path
   const prefix = slash(root).replace(/\/?$/, '/')
   for (const row of rows) {
+    if (!(row.createdAt > createdAt) || row.seq <= afterSeq) continue
     if (row.type !== 'item/completed' || row.threadId !== threadId) continue
     const { item } = row.data
     if (item.type !== 'fileChange' || item.status !== 'completed' || item.error || item.approvalStatus) continue
@@ -47,10 +48,10 @@ export function trackSessions(
   async function process(input: Context, signal: AbortSignal, update?: Action) {
     const { scopeId, threadId } = input
     const key = 'session/' + scopeId
-    const result = await scoped(input, signal, async (root, hostId) => {
+    const result = await scoped(input, signal, async (root, hostId, createdAt) => {
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
       const current = active.get(threadId)
-      const batch = await edits(bb, threadId, root, signal, current?.scopeId === scopeId ? current.seq : undefined)
+      const batch = await edits(bb, threadId, root, signal, createdAt, current?.scopeId === scopeId ? current.seq : undefined)
         .catch(() => undefined)
       const paths = batch?.paths ?? new Set<string>()
       const targets = new Set(paths)
