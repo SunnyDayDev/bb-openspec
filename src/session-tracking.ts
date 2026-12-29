@@ -45,14 +45,38 @@ export function trackSessions(
   const lifecycle = new AbortController()
   bb.onDispose(() => lifecycle.abort())
 
+  let subscribed = false
+  function observeHistory() {
+    if (subscribed) return
+    const release = bb.sdk.subscribe({
+      event: 'thread:changed',
+      callback({ id, changes }) {
+        if (!changes.some(change => change === 'history-rewritten' || change === 'environment-changed' ||
+            change === 'history-compacted')) return
+        for (const [threadId, context] of active) {
+          if (id && id !== threadId) continue
+          active.set(threadId, { ...context, seq: undefined })
+          bb.rpc.experimental_invalidate(queries.session.tags(context))
+        }
+      },
+    })
+    bb.onDispose(release)
+    subscribed = true
+  }
+
   async function process(input: Context, signal: AbortSignal, update?: Action) {
     const { scopeId, threadId } = input
     const key = 'session/' + scopeId
     const result = await scoped(input, signal, async (root, hostId, createdAt) => {
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
       const current = active.get(threadId)
-      const batch = await edits(bb, threadId, root, signal, createdAt, current?.scopeId === scopeId ? current.seq : undefined)
-        .catch(() => undefined)
+      let batch
+      try {
+        observeHistory()
+        batch = await edits(bb, threadId, root, signal, createdAt, current?.scopeId === scopeId ? current.seq : undefined)
+      } catch {
+        // History cannot establish continuity. Start at a fresh head next time.
+      }
       const paths = batch?.paths ?? new Set<string>()
       const targets = new Set(paths)
       if (update?.action === 'attach') targets.add(update.path)

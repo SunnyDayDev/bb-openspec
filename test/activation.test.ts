@@ -458,6 +458,12 @@ async function tracking(t: TestContext) {
   const { environment, catalog, harness, thread } = fixture
   Object.assign(environment, { path: root })
   const rows: ReturnType<typeof completion>[] = []
+  type Notify = (message: { id: string, changes: string[] }) => void
+  let changed: Notify | undefined
+  harness.inspection.sdk.stub('subscribe', ({ event, callback }: { event: string, callback: Notify }) => {
+    if (event === 'thread:changed') changed = callback
+    return () => { changed = undefined }
+  })
   harness.inspection.sdk.stub('threads.events.list', ({ order, afterSeq = 0, limit = 100 }: {
     order: string, afterSeq?: number, limit?: number,
   }) => {
@@ -467,6 +473,7 @@ async function tracking(t: TestContext) {
   const { scopeId } = await catalog() as { scopeId: string }
   const input = { ...scope, scopeId }
   return { ...fixture, root, rows, input,
+    reset: (change: string) => changed?.({ id: thread.id, changes: [change] }),
     read: () => harness.behavior.callRpc('session', input),
     notify: () => harness.behavior.emitThreadEvent('experimental_thread.events', { thread, sequence: rows.at(-1)!.seq }),
   }
@@ -514,5 +521,20 @@ test('start forks after inherited history and reject late copies predating the f
   rows.push(completion(1, { changes }))
   assert.deepEqual(await read(), { members: [], touched: [] })
   rows.push(completion(2, { changes }), completion(3, { changes: [{ kind: 'update', path: design }] }))
+  assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design] })
+})
+
+test('discard rewritten or moved history and resume at the new head', async t => {
+  const { rows, read, reset, notify } = await tracking(t)
+  const empty = { members: [], touched: [] }
+  await read()
+  for (const change of ['history-rewritten', 'environment-changed']) {
+    rows.push(completion(rows.length + 1, { changes: [{ kind: 'add', path: spec }] }))
+    reset(change)
+    await notify()
+    assert.deepEqual(await read(), empty)
+  }
+  rows.push(completion(3, { changes: [{ kind: 'update', path: design }] }))
+  await notify()
   assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design] })
 })
