@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
@@ -1741,4 +1741,17 @@ test('fixed tab draws the registered review book at host size', async () => {
   const markup = renderToStaticMarkup(createElement(icon.component, { className: 'size-4' }))
   assert.match(markup, /<svg [^>]*class="size-4"/)
   assert.match(markup, /stroke="currentColor"/)
+})
+
+test('standalone branding matches the checked book without the BB registry', async () => {
+  const { default: manifest } = await import('../package.json', { with: { type: 'json' } })
+  const asset = manifest.bb.branding.icon
+  assert.match(asset, /^\.\/.*\.svg$/)
+  const svg = await readFile(new URL('../' + asset, import.meta.url), 'utf8')
+  const { book } = await import('../src/review.ts')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const shape = (xml: string) => new window.DOMParser().parseFromString(xml, 'image/svg+xml')
+    .querySelector('svg path')?.getAttribute('d')
+  assert.ok(shape(svg))
+  assert.equal(shape(svg), shape(renderToStaticMarkup(book())))
 })

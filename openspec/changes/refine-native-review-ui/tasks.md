@@ -3,7 +3,7 @@
 ## 1. Surface identity and catalog
 
 - [x] 1.1 Test and use the registered book with host sizing for the fixed tab.
-- [ ] 1.2 Verify the standalone plugin mark matches the book.
+- [x] 1.2 Verify the standalone plugin mark matches the book.
 - [ ] 1.3 Check mixed rows, refresh and collapse against the pinned icon vocabulary.
 - [ ] 1.4 Exercise narrow catalog controls, selection and focus.
 
