@@ -1,5 +1,13 @@
 function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
   return {
+    settings: {
+      defaultView: 'Default view',
+      views: { current: 'Current session', all: 'All specs' },
+      defaultSort: 'Default sort order',
+      sorts: { newest: 'Newest first', name: 'Name' },
+      attachOnAgentEdit: 'Add specs to the current session on agent edits',
+      attachOnReview: 'Add specs to the current session on review',
+    },
     reviewDocument: (name: string) => `Review ${name}`,
     specCount: (count: number) =>
       `${number.format(count)} ${plural.select(count) === 'one' ? 'spec' : 'specs'}`,
