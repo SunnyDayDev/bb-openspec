@@ -56,6 +56,7 @@ export function locateSelection(article: HTMLElement, range: Range, map: ReturnT
   let end = 0
   let quote = ''
   for (const node of selectedText(range)) {
+    if (node.parentElement?.role === 'meter') continue
     const value = node.textContent!
     const left = node === range.startContainer ? range.startOffset : 0
     const right = node === range.endContainer ? range.endOffset : value.length

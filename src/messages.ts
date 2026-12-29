@@ -1,7 +1,17 @@
+import type { TaskCounts } from './task-progress.ts'
+
 type Point = { line: number, column: number }
 
 function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
+  const counts = ({ done, total }: TaskCounts) => `${number.format(done)}/${number.format(total)}`
+  const percent = ({ done, total }: TaskCounts) => `${number.format(Math.round(done * 100 / total))}%`
   return {
+    progress: {
+      overall: 'Overall task progress',
+      group: 'Group task progress',
+      counts, percent,
+      summary: (value: TaskCounts) => `${counts(value)} done · ${percent(value)}`,
+    },
     activation: {
       title: 'OpenSpec',
       loading: 'Checking for OpenSpec…',
