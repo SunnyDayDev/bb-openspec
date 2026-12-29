@@ -1,3 +1,4 @@
+import { action, field, iconButton } from './controls.ts'
 import { createElement as h, Fragment, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import { experimental_Icon as Icon } from '@get-bb/plugin-sdk/app'
 import { reviewIcon } from './draft-review.ts'
@@ -10,15 +11,14 @@ const { catalog: labels, settings, progress } = messages()
 const icons = {
   proposal: 'FileText', design: 'Layers', tasks: 'ListTodo', delta: 'FileDiff', canonical: reviewIcon,
 }
-const control = 'flex min-h-6 items-center gap-1 rounded px-1 hover:bg-accent focus-visible:outline focus-visible:outline-2'
 
 function icon(name: string) {
-  return h(Icon, { name, 'aria-hidden': true, className: 'size-3.5 shrink-0 text-muted-foreground' })
+  return h(Icon, { name, 'aria-hidden': true, className: 'size-3.5 shrink-0' })
 }
 
 function rowLabel(title: string, value?: string) {
   return h(Fragment, null,
-    h('bdi', { className: 'truncate' }, title),
+    h('bdi', { className: 'truncate text-start' }, title),
     value && ' ',
     value && h('span', { className: 'ms-auto shrink-0 tabular-nums text-muted-foreground' }, value),
   )
@@ -26,13 +26,13 @@ function rowLabel(title: string, value?: string) {
 
 const line = 'grid grid-cols-[minmax(0,1fr)_auto] items-center'
 
-function documentRow(file: CatalogDocument, open: TreeProps['open'], touched: boolean, action?: ReactNode) {
+function documentRow(file: CatalogDocument, open: TreeProps['open'], touched: boolean, membership?: ReactNode) {
   const title = file.capability ?? labels[file.kind]
   return h('li', { key: file.path, className: line }, h('button', {
-    type: 'button', title, className: control + ' w-full', onClick: () => open(file, title),
+    type: 'button', title, className: action + ' w-full', onClick: () => open(file, title),
   }, icon(icons[file.kind]), rowLabel(title, file.progress && progress.counts(file.progress)),
-    touched && ' ', touched && h('span', { className: 'shrink-0 rounded bg-accent px-1 text-accent-foreground' }, labels.touched)),
-  action)
+    touched && ' ', touched && h('span', { className: 'max-w-[40%] truncate rounded bg-accent px-1 text-accent-foreground', title: labels.touched }, labels.touched)),
+  membership)
 }
 
 interface TreeProps {
@@ -54,7 +54,7 @@ export function CatalogTree({ documents, choices, update, open, session, toggle,
     const canonical = file.kind === 'canonical'
     const attached = members.has(canonical ? file.path : changeKey(file.change))
     return h('button', {
-      type: 'button', className: control + ' w-6 justify-center', disabled: pending,
+      type: 'button', className: action + ' w-6 justify-center', disabled: pending,
       'aria-pressed': attached, title: attached ? labels.detach : labels.attach,
       'aria-label': canonical ? labels.includeSpec(file.capability) : labels.includeChange(file.change),
       onClick: () => toggle(file.path, attached ? 'detach' : 'attach'),
@@ -95,11 +95,11 @@ export function CatalogTree({ documents, choices, update, open, session, toggle,
     setCollapsed(next)
   }
 
-  function group(id: string, title: string, children: () => ReactNode, value?: string, action?: ReactNode) {
+  function group(id: string, title: string, children: () => ReactNode, value?: string, membership?: ReactNode) {
     const expanded = !collapsed.has(id)
     return h('li', { key: id, className: line },
       h('button', {
-        type: 'button', title, 'aria-expanded': expanded, className: control + ' w-full font-medium',
+        type: 'button', title, 'aria-expanded': expanded, className: action + ' w-full font-medium',
         onClick() {
           const next = new Set(collapsed)
           if (expanded) next.add(id)
@@ -107,40 +107,36 @@ export function CatalogTree({ documents, choices, update, open, session, toggle,
           setCollapsed(next)
         },
       }, icon(expanded ? 'ChevronDown' : 'ChevronRight'), rowLabel(title, value)),
-      action,
+      membership,
       expanded && h('ul', { className: 'col-span-full min-w-0 ms-2 border-s border-border ps-2' }, children()),
     )
   }
 
   return h(Fragment, null,
-    h('button', {
-      type: 'button', title: labels.collapse, 'aria-label': labels.collapse,
-      className: control + ' col-start-2 row-start-1 justify-self-end',
-      onClick: collapseAll, disabled: !changes.length && !specifications.length,
-    }, icon('ChevronsUp')),
     h('div', { className: 'col-span-full flex flex-wrap gap-1 text-xs' },
       h('input', {
         type: 'search', 'aria-label': labels.search, placeholder: labels.search, value: query,
-        className: 'min-h-6 min-w-0 flex-1 basis-24 rounded border border-border bg-background px-1.5',
+        className: field + ' grow basis-24',
         onInput(event) {
           setQuery(event.currentTarget.value)
           setTemporary(new Set())
         },
       }),
       h('select', {
-        'aria-label': labels.sort, title: labels.sort, value: sort,
-        className: control + ' min-w-0 border border-border bg-background',
+        'aria-label': labels.sort, title: settings.sorts[sort], value: sort,
+        className: field + ' cursor-pointer',
         onChange(event: ChangeEvent<HTMLSelectElement>) {
           const order = sortOrders.find(value => value === event.currentTarget.value)
           if (order) update({ ...choices, sort: order })
         },
       }, sortOrders.map(value => h('option', { key: value, value }, settings.sorts[value]))),
+      iconButton(labels.collapse, 'ChevronsUp', collapseAll, !changes.length && !specifications.length),
     ),
     !changes.length && !specifications.length
       ? h('div', { role: 'status', className: 'col-span-full text-xs text-muted-foreground' },
           empty ? labels.emptySession : labels.noMatches,
           empty && h('button', {
-            type: 'button', className: control + ' underline text-foreground',
+            type: 'button', className: action + ' underline text-foreground',
             onClick: () => update({ ...choices, view: 'all' }),
           }, labels.browse))
       : h('ul', { className: 'col-span-full min-w-0 text-xs' },

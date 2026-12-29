@@ -1760,3 +1760,26 @@ test('standalone branding matches the checked book without the BB registry', asy
   assert.ok(shape(svg))
   assert.equal(shape(svg), shape(renderToStaticMarkup(book())))
 })
+
+test('catalog retains full names and visible focus with little space', async t => {
+  const { tab } = await registration()
+  const name = '長い仕様名'.repeat(30)
+  const documents = [{ path: 'openspec/specs/' + name + '/spec.md', mtimeMs: 1 }]
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', session: emptySession,
+      catalog: () => ({ ...initial, documents, partial: false }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const row = await slot.findByRole('button', { name })
+  const attach = await slot.findByRole('button', { name: 'Include specification ' + name + ' in current session' })
+  const selected = slot.getByRole('button', { name: 'All specs', pressed: true })
+  assert.equal(row.title, name)
+  assert.ok(selected.parentElement?.classList.contains('flex-wrap'))
+  assert.match(selected.className, /aria-pressed:underline/)
+  for (const control of [selected, row, attach, slot.getByRole('searchbox'), slot.getByRole('combobox')]) {
+    control.focus()
+    assert.ok(document.activeElement === control)
+    assert.match(control.className, /focus-visible:outline-2/)
+  }
+})
