@@ -50,6 +50,8 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
     },
     review: {
       provider: 'OpenSpec review',
+      label: (preview: string) => 'OpenSpec · ' + preview,
+      inline: 'Review text is visible in the draft. Delete the whole line to remove it.',
       invalidMarker: 'Invalid OpenSpec review marker.',
       markerContext: 'OpenSpec marker. Review content is visible in the message.',
       add: 'Add to Chat…',

@@ -1,3 +1,4 @@
+import { useChat } from './chat.ts'
 import type { ReviewMemory } from './review.ts'
 import { refreshButton, useVerified } from './refresh.ts'
 import type { Bookmark } from './reading-position.ts'
@@ -58,6 +59,7 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
   const input = useMemo(() => ({ threadId, environmentId, path, scopeId }), [threadId, environmentId, path, scopeId])
   const { data, error, refetch, isFetching } = experimental_useRpcQuery({ contract: queries, method: 'document', input })
   const ready = useVerified(input, refetch)
+  const chat = useChat(input)
   const result = error ? 'unavailable' : ready ? data : undefined
   const [last, setLast] = useState<{ source: string, revision: string }>()
   const snapshot = result === 'temporary' ? last : typeof result === 'object' ? result : undefined
@@ -71,7 +73,7 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
     return h('div', { className: 'flex items-center gap-1 p-2' }, status(message), refresh)
   }
   return h(Markdown, {
-    refresh, review: { scope: input, memory: tab.memory, copy: experimental_copyToClipboard }, stale: result === 'temporary',
+    refresh, review: { ...chat, scope: input, memory: tab.memory, copy: experimental_copyToClipboard }, stale: result === 'temporary',
     ...snapshot, path, bookmark: tab.bookmark, tasks: classify(path)?.kind === 'tasks',
     openDocument: (path, fragment) => openDocument(panel, { threadId, environmentId, scopeId, path }, fragment),
     takeFragment() {

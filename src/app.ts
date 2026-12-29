@@ -1,3 +1,5 @@
+import { book } from './review.ts'
+import { reviewIcon } from './chat.ts'
 import { refreshButton, useVerified } from './refresh.ts'
 import { closeDocument, DocumentTab, documentTab, openDocument } from './document-tab.ts'
 import { createElement, Fragment, useMemo, useRef, useState } from 'react'
@@ -156,6 +158,7 @@ function Inventory({ input, probe }: { input: Scope, probe: () => Promise<void> 
 }
 
 export default definePluginApp(app => {
+  app.experimental_icons.register({ name: reviewIcon, component: book })
   app.slots.experimental_tab({
     ...catalogTab,
     icon: 'BookOpen',

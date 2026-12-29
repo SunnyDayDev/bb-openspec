@@ -1259,3 +1259,47 @@ test('local annotations follow only a verified open document in the same thread 
   await visit(second, 'Second thread')
   await tab.onClose!(second)
 })
+
+const chatScope = { kind: 'thread', threadId: 't1', environmentId: 'e1', projectId: 'project' } as const
+const chatTab = { ...props, params: { ...params, path: 'openspec/specs/chat/spec.md' } }
+
+test('append an icon and visible review to the native draft without replacing content or submitting', async () => {
+  const tab = await documentTab()
+  const before = {
+    text: '😀 @team   ', mentions: [{ kind: 'project' as const, label: 'team', from: 3, to: 8, projectId: 'team' }],
+    attachments: [{ type: 'localFile' as const, name: 'keep', path: 'keep', sourceProjectId: 'other' }],
+  }
+  for (const comment of ['', 'More "detail"\n@please']) {
+    const slot = renderSlot(tab, chatTab, {
+      pluginId: 'openspec', composer: { scope: chatScope, ...before }, experimental_rpcContract: queries,
+      rpc: { document: () => ({ ...snapshot, source: '# Topic\r\nHello 😀\n\nPrivate' }) },
+    })
+    try {
+      selectPassage((await slot.findByText(snapshot.source)).firstChild!)
+      fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+      slot.getByText(/whole line/)
+      if (comment) fireEvent.input(slot.getByRole('textbox'), { target: { value: comment } })
+      await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add to Chat' })) })
+      const { draft, submits } = slot.inspection.composer
+      assert.deepEqual(submits, [])
+      assert.deepEqual(draft.attachments, before.attachments)
+      assert.deepEqual(draft.mentions.slice(0, 1), before.mentions)
+      const marker = draft.mentions[1]
+      assert.ok(marker?.kind === 'plugin' && marker.pluginId === 'openspec' && marker.provider === 'review')
+      assert.equal(marker.icon, 'openspec-review')
+      assert.equal(marker.label, 'OpenSpec · Hello 😀')
+      assert.equal(draft.text.slice(0, marker.from), before.text + '\n')
+      assert.deepEqual(JSON.parse(draft.text.slice(marker.to)), {
+        path: chatTab.params.path, section: 'Topic', quote: snapshot.source,
+        start: { line: 2, column: 1, offset: 9 }, end: { line: 2, column: 9, offset: 17 },
+        ...comment && { comment },
+      })
+      assert.ok(!slot.queryByRole('textbox'))
+    } finally {
+      slot.lifecycle.unmount()
+      await tab.onClose!(chatTab)
+    }
+  }
+  const app = await loadPluginApp(() => import('../src/app.ts'))
+  assert.ok(app.icons.some(icon => icon.name === 'openspec-review'))
+})

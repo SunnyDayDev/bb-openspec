@@ -35,7 +35,7 @@ export type Review = {
   insert?: (annotation: Annotation) => Promise<boolean>
 }
 
-function book() {
+export function book() {
   return h('svg', {
     width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
     strokeWidth: 1.8, strokeLinejoin: 'round', 'aria-hidden': true,
@@ -197,6 +197,7 @@ function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
       onInput: (event: React.FormEvent<HTMLTextAreaElement>) => change(event.currentTarget.value),
     }),
     !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
+    insert && h('span', { className: 'text-muted-foreground' }, labels.inline),
     failed && h('span', { role: 'alert' }, labels.failed),
     h('div', null, h('button', {
       type: 'button', className: primary, disabled: busy || (!!insert && blocked), onClick: confirm,
