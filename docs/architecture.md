@@ -2,16 +2,16 @@
 
 ## Product boundary
 
-bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. Activation, catalog discovery and document viewing are read-only. Review annotations stay in open tabs or the current BB draft.
+OpenSpec adds a catalog and read-only document tabs to qualifying BB threads. The [app](../src/app.ts) requests data by thread and environment through [validated RPCs](../src/activation.ts). The [server](../src/server.ts) resolves the primary workspace and delegates filesystem operations to the [host entry](../src/host.ts) on that machine. Only the host reads workspace files. The plugin writes navigation and session state to BB storage. Feedback stays in open tabs or the matching BB draft until the reviewer acts.
 
-| Term | Intended meaning |
+| Term | Meaning |
 | --- | --- |
-| Project | The BB project being reviewed. Its files are separate from this plugin's own development specs. |
-| Current session | A view of attached specifications and changes for a thread and workspace. |
-| All specs | A project-wide view ordered by name or by modification time, newest first. |
-| Annotation | Feedback tied to spec content for handoff to the recipient. |
-| Capability | A unit of product behavior described in a canonical OpenSpec document. |
-| Change | A proposed delta to one or more capabilities, with a design and implementation plan. |
+| Workspace | The ready primary path on the active environment's host, including a linked worktree. |
+| Current session | Attached canonical specs and whole active changes for one thread and workspace. |
+| All specs | Supported documents from that workspace, independent of session membership. |
+| Annotation | A rendered quote with its original source location and an optional comment. |
+| Capability | Product behavior described in a canonical OpenSpec document. |
+| Change | An active directory with any subset of proposal, design, tasks and specification deltas. |
 
 ## Design decisions
 
@@ -20,14 +20,14 @@ Use DDD terminology and Clean Architecture dependency direction. Apply SOLID, DR
 - Keep rules for session membership, ordering and annotation validity independent of BB, filesystem APIs and UI state.
 - Let application code coordinate discovery, reading and handoff. Introduce a port when a real boundary needs one.
 - BB session events and UI, workspace reads, timestamps, persistence and delivery belong in adapters. Translate external failures into explicit outcomes for the application.
-- Treat workspace paths, Markdown, annotations and UI inputs as untrusted. Constrain reads to the selected workspace. Keep secrets out of the UI and logs. Specify delivery boundaries before sending feedback.
+- Treat workspace paths, Markdown, annotations and UI inputs as untrusted. Constrain reads to the selected workspace. Keep secrets out of the UI and logs. Keep submission under BB control.
 
 Prefer short methods and cohesive classes with few dependencies. Extract an abstraction when it protects a boundary, makes a test simpler without complicating use, or removes demonstrated duplication. Document material trade-offs in the change design. Drive each scenario with a failing test.
 
 ## Package boundaries
 
-- [Server](../src/server.ts) and [app](../src/app.ts) are the composition points for BB registrations. The package uses the stable SDK and leaves the BB runtime to the host.
-- [Preferences](../src/preferences.ts) resolves each stored value independently against global defaults. Keep any future project precedence here. The [BB settings adapter](../src/bb-settings.ts) reads fresh values through the SDK. BB renders and saves the [global preferences](../skills/settings.md). If reading them fails, navigation can still use saved choices and built-in defaults. Automatic attachment pauses until the next successful read. There is no project configuration write.
+- [Server](../src/server.ts) and [app](../src/app.ts) are the composition points for BB registrations. BB supplies the runtime. The package uses SDK 0.6.343, including experimental tab, query, host watch and thread event APIs. Recheck those contracts when changing BB versions.
+- [Preferences](../src/preferences.ts) resolves each stored value independently against global defaults. The [BB settings adapter](../src/bb-settings.ts) reads fresh values through the SDK. BB renders and saves the [global preferences](../skills/settings.md). If reading them fails, navigation can still use saved choices and built-in defaults. Automatic attachment pauses until the next successful read. There is no project configuration write.
 - [State keys](../src/state-key.ts) encode the state kind, thread, environment, host and workspace root as a tuple. Pass the resolved workspace identity and skip storage when the key is null. Keep keys private because they contain paths. No persistence or workspace access is required to construct them.
 - [Messages](../src/messages.ts) owns runtime text and formatting. Register another language factory in the typed resource map. TypeScript checks production factories against English. Missing or blank labels in a partial resource use the English message with regional number formatting. Keep document text and OpenSpec keywords intact when interpolating. Static plugin identity belongs in the BB manifest.
 
@@ -43,15 +43,15 @@ The [server](../src/server.ts) accepts only thread and environment IDs for activ
 
 The [host probe](../src/host.ts) checks direct markers in the primary workspace's own `openspec/` folder. Regular `config.yaml` and `config.yml` files qualify regardless of contents. So do `specs/` and `changes/` directories. The probe skips symbolic links and nested projects. It checks for a first entry under each marker directory to distinguish empty roots from potential content. If the host can confirm a marker directory but lacks listing permission, the tab remains available and the catalog can report a partial listing. Directory identity checks reduce races during a snapshot. Document reads independently enforce confinement.
 
-The [app](../src/app.ts) shares a query keyed by thread and environment between the fixed tab and its visibility hook. Each context needs a fresh result, even on a quick return to a cached thread. BB starts a producer for each watched activation query. The server verifies the primary workspace and subscribes via the native host watcher. A workspace-level watch with ignore patterns for siblings and archive captures root creation and removal. The host filters each coalesced batch again and sends only bounded OpenSpec hints. The server checks host and subscription identity, rechecks on startup and worker loss and releases on last unwatch or retirement. After an unexpected worker exit, automatic reconnection is limited to one attempt until another change arrives. Without a watcher, re-enter the context or use Refresh in the panel. The panel uses a live status region and inherits the BB theme. Only the mounted panel requests document metadata when activation finds entries. Its catalog query revalidates on context entry. Search text and temporary disclosure state belong to the mounted tree.
+The [app](../src/app.ts) shares a query keyed by thread and environment between the fixed tab and its visibility hook. Each context needs a fresh result, even on a quick return to a cached thread. The server [verifies the primary workspace](../src/watch-reads.ts) and connects watched activation, catalog and document queries to native host subscriptions without polling. A workspace-level watch with ignore patterns for siblings and archive captures root creation and removal. The host filters each coalesced batch again and sends only bounded OpenSpec hints. The server checks host and subscription identity, rechecks on startup and worker loss and releases on last unwatch or retirement. After an unexpected worker exit, automatic reconnection is limited to one attempt until another change arrives. Without a watcher, re-enter the context or use Refresh in the panel. The panel uses a live status region and inherits the BB theme. The visible panel requests the inventory when activation finds entries. Its catalog query revalidates on context entry. Search text and temporary disclosure state belong to the mounted tree.
 
 The host tracks pending registrations so an early unwatch also releases a late subscription. It detaches callbacks before native disposal and keeps any disposal error local. BB owns the underlying resource if disposal fails. The server accepts hints only after confirming the project, host and primary path again. The initial recheck covers changes during registration.
 
 ## Catalog discovery
 
-The server checks the thread and primary workspace before and after each catalog call just as it does for activation. The [host walk](../src/discovery.ts) inspects metadata under that root and skips links. The [classifier](../src/catalog.ts) accepts slash-separated relative paths. A document identity combines the resolved workspace scope with this exact path. Keep the scope private. The app receives relative paths, modification times, a completeness flag and scoped navigation.
+The server checks the thread and primary workspace before and after each catalog call just as it does for activation. The [host walk](../src/discovery.ts) checks metadata under that root and skips links. It counts directory entries visited, including unsupported names. Inaccessible branches, observed replacements and truncation at 20,000 entries can yield a partial inventory. The [classifier](../src/catalog.ts) accepts slash-separated relative paths. A document identity combines the resolved workspace scope with this exact path. Keep the scope private. The app receives relative paths, modification times, optional checklist counts, a completeness flag and scoped navigation. The server strips raw file and change identity digests from the listing.
 
-For a watcher, classify event paths and recheck filesystem metadata in that scope. The viewer resolves the thread again and validates the supported identity when opening the file. Neither a watcher event nor a previous listing grants permission to read content.
+The [catalog cache](../src/catalog-cache.ts) coalesces up to 1,024 pending paths and drops the baseline on overflow. A host batch above 60,000 serialized bytes signals a rescan. Recheck metadata in the verified scope. The viewer resolves the thread again and validates the supported identity when opening the file. Neither a watcher event nor a previous listing grants permission to read content.
 
 Group by active change name and keep canonical specifications separate. Preserve full capability paths, order artifacts as Proposal, Design, Tasks, Specs and derive each change timestamp from the maximum modification time across those documents. Archives and unrelated files have no effect.
 
@@ -61,13 +61,13 @@ Pass a view's metadata to `groupCatalog` with the selected order, then apply `fi
 
 The [navigation model](../src/navigation.ts) accepts effective defaults and recovers each field separately. Both views use one tree. If the session read fails, show All specs while retaining the preferred view (initially Current session). Each valid saved field overrides its global default. Mounted navigation stays local when global defaults change.
 
-The server returns navigation with the verified catalog. It derives an opaque key from the navigation tuple and checks it again against the resolved workspace on every save. The key alone grants no access. Writes run in arrival order per key. A returning panel waits for pending writes. BB plugin KV holds only view, sort and collapsed IDs. The 256 KB row limit can affect exceptionally large collapsed trees. If storage fails, the panel warns and keeps local choices. No search string or document contents are stored.
+The server returns navigation with the verified catalog. It derives an opaque key from the navigation tuple and checks it again against the resolved workspace on every save. The key alone grants no access. Writes run in arrival order per key. A returning panel waits for pending writes. The navigation row in BB plugin KV holds only view, sort and collapsed IDs. The 256 KiB row limit can affect exceptionally large collapsed trees. If storage fails, the panel warns and keeps local choices. No search string or document contents are stored.
 
 ## Document access
 
 The fixed catalog opens a native action tab keyed by its opaque scope and exact relative path. The launcher returns to the catalog. BB owns tab persistence and deduplication. Revalidate the parameters and current thread even for restored tabs.
 
-Only a visible [document tab](../src/document-tab.ts) requests a snapshot on entry, relevant file or ancestor notifications, reported event loss and manual refresh. A watched query shares a cancellation signal for the current revision. Superseding events and unwatch abort pending reads. The viewer keeps a verified version in mounted state across temporary file I/O failures with a visible warning. Missing files get explicit feedback. Access denial, unverifiable paths and transport errors withhold content. Without native events use Refresh or reopen the tab.
+A visible [document tab](../src/document-tab.ts) requests a snapshot on entry, relevant file or ancestor notifications, reported event loss and manual refresh. Add to Chat requests another snapshot to verify the revision before insertion. A watched query shares a cancellation signal for the current revision. Superseding events and unwatch abort pending reads. The viewer keeps a verified version in mounted state across temporary file I/O failures with a visible warning. Missing files get explicit feedback. Access denial, unverifiable paths and transport errors withhold content. Without native events use Refresh or reopen the tab.
 
 A change of context discards pending responses. The server verifies the scope around the request. The [host reader](../src/read-document.ts) checks directory identities, canonical paths and the opened regular file, using read-only flags and fatal UTF-8 decoding. It rejects observed replacements. Portable Node checks cannot guarantee an atomic snapshot of a concurrently changing directory tree. A content digest identifies the original bytes. The plugin imposes no file size threshold, so memory, runtime and BB transport limits apply.
 
@@ -87,7 +87,7 @@ The [counter](../src/task-progress.ts) visits GFM task markers outside block quo
 
 The viewer reuses its parsed tree and places read-only meters outside the heading text. Selection mapping skips these labels. Percentages round to the nearest whole number. Empty groups and checklists have no meter.
 
-For the catalog the host reads only discovered active Tasks paths through the confined document reader and sends optional counts. A failed read or parse suppresses just that summary. The shared tree keeps change counts during name filtering, including when a matching sibling hides Tasks. A watched catalog keeps a complete metadata snapshot per verified scope in server memory. On a batch the host rechecks affected files and directory subtrees and reads only their checklists. The server replaces these paths and their descendants, including deletions. Entry and manual refresh without pending events, partial baselines, oversized batches, root replacement and lost events trigger full discovery. Large scans include sequential checklist reads. No task text or counts go into navigation storage.
+For the catalog the host reads only discovered active Tasks paths through the confined document reader and sends optional counts. A failed read or parse suppresses just that summary. The shared tree keeps change counts during name filtering, including when a matching sibling hides Tasks. A watched catalog keeps one complete inventory for its verified scope in server memory. On a batch the host rechecks affected files and directory subtrees and reads only their checklists. The server replaces these paths and their descendants, including deletions. Entry and manual refresh without pending events, partial baselines, oversized batches, root replacement and lost events trigger full discovery. Large scans include sequential checklist reads. No task text or counts go into navigation storage.
 
 ## Document navigation
 

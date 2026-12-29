@@ -2,15 +2,16 @@
 
 ## Local setup
 
-Use Git, Node.js 24 (as in CI) and npm. From the repository root run
+Use Git, Node.js 24 (as in CI) and npm. Run one command at a time from the repository root. The examples use GNU timeout (gtimeout on some systems).
 
 ```sh
-export OPENSPEC_TELEMETRY=0
+ulimit -c 0
+export OPENSPEC_TELEMETRY=0 GOMAXPROCS=2
 npm ci --ignore-scripts
 npx --no-install openspec list --specs
 npx --no-install openspec list
 npm run spec:check
-npm run ci:check
+NODE_OPTIONS=--max-old-space-size=1536 timeout -k 5 180 npm run ci:check
 ```
 
 The lockfile pins OpenSpec 2.4.2. A scoped npm override selects `skills` 1.11.0 to avoid the `tar` advisories reported by npm for the original dependency tree. Recheck the override and skill discovery on upgrades. The [project skills](../.agents/skills/) use the Codex core profile. In BB, inspect discovery with `bb skill list --environment "$BB_ENVIRONMENT_ID"`.
@@ -36,33 +37,47 @@ These are controlled adapter and DOM checks. They do not measure daemon resource
 
 ### Bounded test runs
 
-The default test runner allows two concurrent files, a 20 second test timeout and a 768 MiB V8 old space limit per process. Compare DOM nodes with boolean assertions such as `assert.ok(actual === expected)`. Formatting two React trees for a failed equality assertion can exhaust memory.
+Wait for the previous command and its workers to exit before starting another run. The default test runner allows two concurrent files, a 20 second test timeout and a 768 MiB V8 old space limit per process. Compare DOM nodes with boolean assertions such as `assert.ok(actual === expected)`. Formatting two React trees for a failed equality assertion can exhaust memory.
 
 Run a focused check with one worker and an external deadline (use `gtimeout` on systems with GNU coreutils under that name).
 
 ```sh
 ulimit -c 0
 export OPENSPEC_TELEMETRY=0 GOMAXPROCS=2
-NODE_OPTIONS=--max-old-space-size=768 timeout -k 2 30 node --test --test-concurrency=1 --test-timeout=20000 --test-name-pattern='refresh progress only' test/tab.test.ts
+NODE_OPTIONS=--max-old-space-size=768 timeout -k 3 35 node --max-old-space-size=768 --test --test-concurrency=1 --test-timeout=20000 --test-name-pattern='refresh progress only' test/tab.test.ts
 ```
 
 Keep the test heap limit scoped to the test command. TypeScript can require more memory when checking the SDK declarations.
 
 See [local performance and resource checks](local-budgets.md) for the opt-in 500-document measurement, observed timings and live verification boundaries.
 
-### Packaging
+## Source package
 
 BB supplies the SDK at runtime. Keep unshimmed runtime imports in dependencies so a Git install can build with development dependencies, optional packages and lifecycle scripts omitted. The development CLI pulls in its own npm tree with audit findings. Check `npm audit` and `npm audit --omit=dev` separately on upgrades and verify the CLI still matches the SDK.
 
+From the root of the verified commit, create a source archive without running the build. The [script](../scripts/package-source.sh) reads the manifest and files from Git HEAD, ignoring working tree changes. It uses Bash, Git, Node, gzip and shasum. The only outputs in each new scratch directory are `bb-plugin-openspec-0.1.0.tar.gz` and `SHA256SUMS`.
+
+```sh
+first=$(scripts/package-source.sh)
+second=$(scripts/package-source.sh)
+file=bb-plugin-openspec-0.1.0.tar.gz
+(cd "$first" && shasum -a 256 -c SHA256SUMS)
+tar -tzf "$first/$file"
+cmp "$first/$file" "$second/$file"
+cmp "$first/SHA256SUMS" "$second/SHA256SUMS"
+```
+
+Check for one versioned directory with the manifest, lockfile, TypeScript configuration, runtime sources, branding, settings guide, README, changelog and architecture. `git archive` uses the commit time and `gzip -n` omits the original name and timestamp. Compare runs at the same commit with the same tools. Keep dependencies, caches, secrets and `dist/` out of the archive. BB rebuilds local sources and generated maps can contain local paths. Use the [local installation instructions](../README.md#install-010) in an isolated BB instance for acceptance.
+
 ## Local Beads
 
-Run `bd where` from the root and check that it resolves to this checkout's `.beads/`. Run `bd ready --json` to see available work. See the [task workflow](../AGENTS.md#work-tracking) for claims, links and closure. The embedded Dolt database is local, ignored by Git and has no remote. A fresh clone will not include tasks.
+Run `bd where` from the root and check that it resolves to the intended `.beads/` (shared from the primary checkout for linked worktrees). Run `bd ready --json` to see available work. See the [task workflow](../AGENTS.md#work-tracking) for claims, links and closure. The embedded Dolt database is local, ignored by Git and has no remote. A fresh clone will not include tasks.
 
 For a new checkout without a database, check `bd version` and `bd init --help` first. Beads 1.3.4 creates a Git commit during initialization. In an empty temporary directory named `bb-openspec` outside Git, run `bd init --non-interactive --skip-hooks --skip-agents --init-if-missing`. Transfer only the new `.beads/` into the checkout if still absent. The ignore rules are already tracked. If no role is set, run `git config --local beads.role maintainer`. Verify the path and queue again.
 
 ## From work to merge
 
-1. Choose work using [agent instructions](../AGENTS.md). Read the [architecture](architecture.md) and [capability index](../openspec/README.md). Check for overlapping changes. Once a remote exists, fetch and branch from current `origin/main`.
+1. Choose work using [agent instructions](../AGENTS.md). Read the [architecture](architecture.md) and [capability index](../openspec/README.md). Check for overlapping changes. Fetch and branch from current `origin/main`.
 2. Explore user outcomes. For a product change, run `npx --no-install openspec new change <change-id>` using a kebab-case ID. Use the propose and update skills to complete proposal, design, deltas and tasks. Inspect progress with `npx --no-install openspec status --change <change-id>`.
 3. Apply one scenario at a time using red, green, refactor and regression checks. Update the task list and keep the test with its implementation. Use the [PR template](../.github/pull_request_template.md) when authorized to open the PR.
 4. Self-review the diff and fix issues. Match each scenario to its implementation and test evidence manually. Use the sync and archive skills, check the index, rerun strict validation and commit `specs: sync and archive <change-id>` separately in that PR.
@@ -78,4 +93,4 @@ For a mixed PR, a specs-only update can reuse successful code checks from the pr
 
 ## GitHub policy
 
-Target a public `bb-openspec` repository. Protect `main` with PRs, up-to-date branches and the required **PR checks** job. Require zero approving reviews. Disable direct pushes, force pushes and deletion. Allow squash merges only. The distinct **Push checks** job cannot substitute for the PR result. Verify these settings on GitHub after publication.
+The public repository protects `main`. Keep the branch up to date and verify **PR checks** on the final head SHA. **Push checks** alone are insufficient. Self-review is sufficient. Use GitHub Squash and Merge with the verified head SHA and explicit authorization. Never push directly to `main`.

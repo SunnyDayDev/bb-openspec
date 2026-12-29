@@ -1,59 +1,62 @@
-# bb-openspec
+# OpenSpec for BB
 
-A BB plugin for OpenSpec review. The native **OpenSpec** thread tab appears when the primary workspace contains an `openspec/` folder with at least one of these markers.
+Review active OpenSpec changes and canonical specifications in your BB thread’s worktree. Select a passage and add it to the current chat draft with its source location and an optional comment. The plugin never edits workspace files or sends messages.
 
-- A regular `config.yaml` or `config.yml` file, even if the YAML is malformed
-- A `specs/` or `changes/` directory, even if empty
+## Install 0.1.0
 
-BB checks the current worktree on its own host. Nested projects, symlinks in place of markers and installed tooling alone do not qualify. No OpenSpec CLI is required.
+Use a running BB with its CLI. Check `bb --version` and `bb plugin list` first. The minimum versions are BB 0.52.1 and its plugin SDK 0.6.343, the pair tested here. The interface is in English. You don't need the OpenSpec CLI.
 
-## Current session and All specs
+Choose one source. Plugins run with full trust, so check the resolved source before confirming. BB builds both sources. Allow npm registry access for dependencies and BB's first-use build toolchain (esbuild and Tailwind), even with a local archive.
 
-The catalog starts in **Current session**. Use **Browse All specs** or switch to **All specs** to add documents. Press the plus beside a canonical specification or change. A check mark means it is attached. Press the check mark to detach. Opening a document leaves membership unchanged.
-
-When BB confirms that the agent created or edited a supported file in this thread, **Current session** adds its specification or whole change. **Touched** marks just the edited documents. A change includes new siblings discovered later. Manual attachment leaves them unmarked. Detach removes the marks too. A new confirmed edit can add the member again.
-
-Tracking starts when BB checks the OpenSpec tab in a qualifying workspace. Shell commands and some providers may leave no confirmed file event. Earlier edits, inherited history and gaps during a restart or workspace switch can be missed. Use **All specs** to add missing documents, even when edit history is unavailable.
-
-BB remembers attachments and marks separately for each thread and worktree across restarts. Sending a message, committing or reverting leaves the session intact. If the session is unavailable, browse All specs and use **Retry session**.
-
-Expand **Changes** to see each active change's Proposal, Design, Tasks and Specs, including incomplete changes. **Specifications** lists canonical specs. Both sections preserve nested capability paths. Use Tab and Enter or Space on a group to toggle it. Hover for full names or use **Collapse all** to close every group.
-
-Use **Sort by** to order changes, canonical specs and each change's deltas by date or name in either direction. Newest comes first by default. A change uses its latest known document date. Missing dates sort last and ties use ascending names. Proposal, Design, Tasks and Specs keep their fixed order.
-
-**Search specs** matches part of a change name, capability path or document filename regardless of case. A matching change shows all its documents. Search opens matching branches. Clear the field to restore your previous expansion.
-
-Both views share search and sorting. BB remembers the chosen view, sorting and collapsed groups separately for each thread and worktree across tab changes and restarts. Search text and temporary expansion stay in the panel. If storage is unavailable, you can still navigate. The next sort or group change retries saving.
-
-The catalog includes regular files matching `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and `changes/*/specs/**/spec.md` under `openspec/`. It skips the change archive, symbolic links and unrelated files. Catalog discovery reads metadata only.
-
-The inventory is a snapshot taken when the panel loads. The panel warns if part of the tree is inaccessible or discovery reaches its 20,000-entry budget before finishing. While BB evaluates tab visibility, checks repeat about five seconds after each response, including after initialization, removal or a connection failure. The tab stays hidden if eligibility cannot be confirmed.
-
-## Read documents
-
-Click a document or focus its row and press Enter or Space. BB opens a separate read-only tab. Choose the same document again to focus it, or reopen it after closing. The OpenSpec catalog remains available.
-
-The viewer displays UTF-8 Markdown including lists, task states, tables and code. HTML stays inert. Links and images do not load resources. Select text to see its original line and column range. Columns count UTF-16 code units starting at one. The end points just past the selection. Changing the document clears the selection. No workspace files are modified.
-
-Visible tabs recheck access about every five seconds. A deleted or inaccessible file shows **Document unavailable.** The tab retries while visible. After switching workspaces, open documents from the new catalog.
-
-## Quick start
-
-Use Git, Node.js 24 and npm. Run these commands from the repository root.
+**Git tag** · With Git available, install the pinned tag after publication.
 
 ```sh
-export OPENSPEC_TELEMETRY=0
-npm ci --ignore-scripts
-npm run spec:check
-npm run ci:check
+bb plugin install git:https://github.com/SunnyDayDev/bb-openspec.git@v0.1.0
 ```
 
-OpenSpec 2.4.2 validates spec and change structure. The full check runs TypeScript, BB packaging checks, SDK and unit tests, CI selection tests and a build of the server, host and app bundles. The first build downloads the BB toolchain. No running BB instance is required.
+**Local path** · Download `bb-plugin-openspec-0.1.0.tar.gz` and `SHA256SUMS` from the same [GitHub release](https://github.com/SunnyDayDev/bb-openspec/releases) into a new permanent directory. Run the following commands in that directory with Node.js 24 and npm.
 
-Tasks live in local Beads. Use `bd where` to verify the database and `bd ready --json` to find work. For a fresh clone, follow [local setup](docs/development.md#local-beads).
+```sh
+shasum -a 256 -c SHA256SUMS &&
+  tar -xzf bb-plugin-openspec-0.1.0.tar.gz &&
+  cd bb-plugin-openspec-0.1.0 &&
+  npm ci --omit=dev --ignore-scripts &&
+  bb plugin install "$PWD"
+```
 
-## Read next
+On Linux you can substitute `sha256sum -c SHA256SUMS`. Keep the extracted directory in place. Check that `openspec` is running with `bb plugin list`. If the build fails, check registry access and runtime dependencies. Use `bb plugin doctor .` in the source directory to check the manifest and imports.
 
-- [Documentation](docs/README.md) and [architecture](docs/architecture.md)
-- [Development and CI](docs/development.md)
-- [Agent workflow](AGENTS.md) and [capability index](openspec/README.md)
+## Find a document
+
+Open a thread with a ready primary workspace. Its **OpenSpec** tab appears when the root `openspec/` contains a regular `config.yaml` or `config.yml` (even malformed), or a `specs/` or `changes/` directory (even empty). BB checks that worktree on its host. Nested projects, symlinks and installed tools alone don't qualify.
+
+1. Start in **Current session**. Choose **Browse All specs** to see the available active changes and canonical specs, including incomplete changes and nested capabilities.
+2. Use **Search specs** to match change names, capability paths or filenames regardless of case. Clear the query to restore collapsed groups. Sort by date or name in either direction. A change uses its latest document date.
+3. Click a document or press Enter on its row to open or focus a read-only tab. Use the outline, fold sections or follow inline links to headings and supported documents. Press Cmd+F or Ctrl+F inside the viewer, Enter or Shift+Enter to cycle through matches and Escape to close find.
+
+The catalog lists `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and `changes/*/specs/**/spec.md` under `openspec/`, excluding `changes/archive/`. It reads active checklists for progress. The viewer reads UTF-8 Markdown on demand. HTML stays inert and images and external links load no resources.
+
+## Review a passage
+
+1. Select text. **Copy** copies the rendered passage. **Add to Chat…** or Alt+Enter opens the comment editor. Escape cancels. If chat is unavailable, **Keep locally** retains a note only until you close the document or reload BB.
+2. Confirm **Add to Chat** to append one review after the existing draft. Inspect the book marker and the visible line with the relative path, original range, section if available, full quote and any comment. Lines and UTF-16 columns start at one and the end is exclusive.
+3. Use the annotation arrows, **Edit** or **Delete** to manage unsent feedback. In the composer, **delete the whole line**. Removing only the marker leaves sendable text. Check the draft for sensitive content before sending through BB.
+
+While the verified viewer is open, a unique unchanged quote can follow edits. Check **Current** for its new location. Missing, changed or ambiguous passages can become **Outdated**. Use **Add outdated quote to Chat** only if you mean to share the original. If submission is unconfirmed, check chat and the queue before using **Restore to draft…**. Queued messages count as accepted. The viewer can miss confirmations while offscreen.
+
+## Manage the session
+
+In **All specs**, press plus to attach one canonical spec or a whole change, including later siblings. Press the check mark to detach. Opening alone never attaches. **Touched** marks only files with confirmed agent edits or feedback added to chat. Removing or sending a review leaves membership intact. **Clear session** removes all attachments and marks, even filtered ones, and leaves files and drafts intact.
+
+In **Settings → OpenSpec**, the [global defaults](skills/settings.md) are **Current session**, **Newest first** and automatic attachment on both agent edits and reviews. Switch either off independently. Tracking starts when BB detects OpenSpec. Existing attachments survive restarts. Earlier edits, shell edits and changes during tracking gaps or from unsupported providers can be missed. Attach missing items manually.
+
+BB stores session paths, identity and replay data, view, sort and collapsed groups per thread and workspace across restarts. Saved choices override global defaults. Search stays in the panel. The plugin keeps no separate review history. BB manages drafts and sent messages. A copied marker ID cannot retrieve private review text.
+
+## Recover or remove
+
+- Native file notifications refresh visible content. If updates stop, use **Refresh** or reopen the tab. If the tab is hidden, check the primary root and permissions and re-enter the thread. Reopen closed documents from the catalog.
+- A scan can be incomplete after access errors or 20,000 directory entries. A failed checklist read can hide progress. A temporary read error may leave a labeled older snapshot. Missing files and unverified access hide the text. Large files remain subject to memory and BB transport limits.
+- If session storage fails, browse **All specs** and use **Retry session**. Very large trees may exceed BB storage limits. If attachment fails after insertion, use **Retry attachment** without adding the quote again.
+- Run `bb plugin reload openspec` to reload or `bb plugin remove openspec` to uninstall and delete plugin settings and stored data. Save local notes first. Local source directories remain on disk. Check BB drafts separately.
+
+See the [changelog](CHANGELOG.md), [architecture](docs/architecture.md) and [contributor guides](https://github.com/SunnyDayDev/bb-openspec/tree/main/docs).
