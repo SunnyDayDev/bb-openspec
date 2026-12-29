@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. Activation is read-only. Catalog and review actions are outside the current implementation.
+bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. Activation and the catalog are read-only. Review actions are outside the current implementation.
 
 | Term | Intended meaning |
 | --- | --- |
@@ -33,16 +33,23 @@ Prefer short methods and cohesive classes with few dependencies. Extract an abst
 
 ## Activation
 
-The [server](../src/server.ts) accepts only thread and environment IDs. It verifies the association, project and active, ready environment before and after each probe. Only the primary path and explicit host from BB are used, including for Git worktrees. Access failures return a generic unavailable status. The app receives no paths or diagnostics.
+The [server](../src/server.ts) accepts only thread and environment IDs. It verifies the association, project and active, ready environment before and after each probe. Only the primary path and explicit host from BB are used, including for Git worktrees. Access failures return a generic unavailable status. The activation response contains no paths or diagnostics.
 
-The [host probe](../src/host.ts) checks direct markers in the primary workspace's own `openspec/` folder. Regular `config.yaml` and `config.yml` files qualify regardless of contents. So do `specs/` and `changes/` directories. The probe skips symbolic links and nested projects. It checks for a first entry under each marker directory to distinguish empty roots from potential content. If the host can confirm a marker directory but lacks listing permission, the tab reports detection only. Directory identity checks reduce races during a snapshot. Later document reads must independently enforce confinement.
+The [host probe](../src/host.ts) checks direct markers in the primary workspace's own `openspec/` folder. Regular `config.yaml` and `config.yml` files qualify regardless of contents. So do `specs/` and `changes/` directories. The probe skips symbolic links and nested projects. It checks for a first entry under each marker directory to distinguish empty roots from potential content. If the host can confirm a marker directory but lacks listing permission, the tab remains available and the catalog can report a partial listing. Directory identity checks reduce races during a snapshot. Later document reads must independently enforce confinement.
 
-The [app](../src/app.ts) shares a query keyed by thread and environment between the fixed tab and its visibility hook. Each context needs a fresh result, even on a quick return to a cached thread. The visibility hook polls after five idle seconds and cleans up on unmount. The panel uses a live status region and inherits the BB theme.
+The [app](../src/app.ts) shares a query keyed by thread and environment between the fixed tab and its visibility hook. Each context needs a fresh result, even on a quick return to a cached thread. The visibility hook polls after five idle seconds and cleans up on unmount. The panel uses a live status region and inherits the BB theme. Only the mounted panel requests document metadata when activation finds entries. Its catalog query revalidates on context entry. Disclosure state belongs to the mounted tree.
+
+## Catalog discovery
+
+The server checks the thread and primary workspace before and after each catalog call just as it does for activation. The [host walk](../src/discovery.ts) inspects metadata under that root and skips links. The [classifier](../src/catalog.ts) accepts slash-separated relative paths. A document identity combines the resolved workspace scope with this exact path. Keep the scope private. The app receives relative paths, modification times and a completeness flag.
+
+For a watcher, classify event paths and recheck filesystem metadata in that scope. For a viewer, resolve the thread again, validate the supported identity and enforce confinement when opening the file. Neither a watcher event nor a previous listing grants permission to read content.
+
+Group by active change name and keep canonical specifications separate. Preserve full capability paths, order artifacts as Proposal, Design, Tasks, Specs and derive each change timestamp from the maximum modification time across those documents. Archives and unrelated files have no effect.
 
 ## Questions for exploration
 
 - Which BB signals distinguish a session edit from a pre-existing working tree change? How should renames, deletions and reverted edits appear?
-- Do the views include active deltas or archived specs? How are missing dates and ties handled?
 - How should an annotation survive a changed document, and who receives it through which BB surface?
 
 Check the installed BB SDK before committing to APIs. Resolve questions in the relevant [change](../openspec/README.md) before implementation.

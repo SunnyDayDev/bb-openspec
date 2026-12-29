@@ -46,7 +46,7 @@ The plugin SHALL independently verify the current thread's ready primary environ
 
 ### Requirement: Show a live native thread tab
 
-The plugin SHALL offer a fixed OpenSpec tab only for a qualifying thread and present a compact accessible status for its current workspace.
+The plugin SHALL offer a fixed OpenSpec tab only for a qualifying thread and present a compact accessible catalog for its current workspace.
 
 #### Scenario: Conditional entry
 
@@ -57,8 +57,8 @@ The plugin SHALL offer a fixed OpenSpec tab only for a qualifying thread and pre
 #### Scenario: Status in the panel
 
 - **WHEN** the panel renders
-- **THEN** it distinguishes loading and unavailable states from an initialized workspace with no entries under specs or changes
-- **AND** when entries exist it confirms detection without claiming a document count
+- **THEN** it distinguishes loading and unavailable states from an initialized workspace with no supported documents
+- **AND** when entries exist it loads All specs for that context
 
 #### Scenario: Live initialization and removal
 

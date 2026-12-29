@@ -1,20 +1,20 @@
-import { createElement, useEffect, useMemo, useState } from 'react'
+import { createElement, Fragment, useEffect, useMemo, useState } from 'react'
 import {
   definePluginApp, experimental_useRpcQuery, type ExperimentalThreadTabProps,
 } from '@get-bb/plugin-sdk/app'
+import { CatalogTree } from './catalog-tree.ts'
 import { queries } from './activation.ts'
 import { messages } from './messages.ts'
 
-const labels = messages().activation
+const text = messages()
+const labels = text.activation
 
-function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
-  const environmentId = environment?.id ?? ''
-  const enabled = !!threadId && !!environmentId
-  const input = useMemo(() => ({ threadId, environmentId }), [threadId, environmentId])
-  const { data, error, refetch, isFetching } = experimental_useRpcQuery({
-    contract: queries, method: 'activation', input, enabled,
-  })
+interface Scope {
+  threadId: string
+  environmentId: string
+}
 
+function useVerified(input: Scope, refetch: () => Promise<void>, enabled = true) {
   // Even a fresh BB cache entry can predate a worktree switch.
   const [verified, setVerified] = useState<typeof input>()
   useEffect(() => {
@@ -26,8 +26,36 @@ function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
     return () => { current = false }
   }, [input, enabled, refetch])
 
-  const status = !enabled || error ? 'unavailable' : verified === input ? data : undefined
-  return { status, enabled, refetch, fetching: isFetching }
+  return verified === input
+}
+
+function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
+  const environmentId = environment?.id ?? ''
+  const enabled = !!threadId && !!environmentId
+  const input = useMemo(() => ({ threadId, environmentId }), [threadId, environmentId])
+  const { data, error, refetch, isFetching } = experimental_useRpcQuery({
+    contract: queries, method: 'activation', input, enabled,
+  })
+
+  const ready = useVerified(input, refetch, enabled)
+  const status = !enabled || error ? 'unavailable' : ready ? data : undefined
+  return { status, input, enabled, refetch, fetching: isFetching }
+}
+
+function notice(message: string) {
+  return createElement('div', { role: 'status', className: 'col-span-full text-muted-foreground text-xs' }, message)
+}
+
+function Inventory({ input }: { input: Scope }) {
+  const { data, error, refetch } = experimental_useRpcQuery({ contract: queries, method: 'catalog', input })
+  const ready = useVerified(input, refetch)
+  if (!ready) return notice(text.catalog.loading)
+  if (error || !data || data === 'unavailable') return notice(labels.unavailable)
+  if (!data.documents.length && !data.partial) return notice(text.catalog.empty)
+  return createElement(Fragment, null,
+    data.partial && notice(text.catalog.partial),
+    data.documents.length > 0 && createElement(CatalogTree, { documents: data.documents }),
+  )
 }
 
 export default definePluginApp(app => {
@@ -48,8 +76,13 @@ export default definePluginApp(app => {
       return status === 'empty' || status === 'detected'
     },
     component: function OpenSpecPanel(props: ExperimentalThreadTabProps) {
-      const { status } = useActivation(props)
-      return createElement('div', { role: 'status' }, labels[status ?? 'loading'])
+      const { status, input } = useActivation(props)
+      if (status !== 'empty' && status !== 'detected') return notice(labels[status ?? 'loading'])
+      return createElement('section', { className: 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-1 text-sm' },
+        createElement('h2', { className: 'font-medium' }, text.settings.views.all),
+        status === 'empty' ? notice(text.catalog.empty) :
+          createElement(Inventory, { key: JSON.stringify(input), input }),
+      )
     },
   })
 })

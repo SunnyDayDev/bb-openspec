@@ -16,6 +16,7 @@ const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
 after(() => dom.window.close())
 
+const empty = 'No supported documents. Add an active change or a specification under the openspec directory.'
 const props = { threadId: 't1', environment: { id: 'e1' } }
 
 async function registration() {
@@ -43,7 +44,7 @@ test('the fixed tab is hidden until its thread workspace qualifies', async () =>
     const pending = new Promise<typeof result>(resolve => { complete = resolve })
     const slot = renderSlot({ component: Surface }, props, {
       experimental_rpcContract: queries,
-      rpc: { activation: () => pending },
+      rpc: { activation: () => pending, catalog: () => ({ documents: [], partial: false }) },
     })
     try {
       slot.getByText('hidden')
@@ -51,8 +52,10 @@ test('the fixed tab is hidden until its thread workspace qualifies', async () =>
       await act(async () => complete(result))
       await waitFor(() => assert.notEqual(slot.getByRole('status').textContent, 'Checking for OpenSpec…'))
       slot.getByText(['empty', 'detected'].includes(result) ? 'visible' : 'hidden')
+      if (result === 'detected') await slot.findByText(empty)
       assert.deepEqual(slot.inspection.rpcCalls, [
         { method: 'activation', input: { threadId: 't1', environmentId: 'e1' } },
+        ...result === 'detected' ? [{ method: 'catalog', input: { threadId: 't1', environmentId: 'e1' } }] : [],
       ])
     } finally {
       slot.lifecycle.unmount()
@@ -60,12 +63,11 @@ test('the fixed tab is hidden until its thread workspace qualifies', async () =>
   }
 })
 
-test('the panel announces loading, unavailable, empty and detected states', async () => {
+test('the panel announces activation loading, unavailable and empty states', async () => {
   const { tab } = await registration()
   for (const [result, message] of [
     ['unavailable', 'OpenSpec is unavailable.'],
-    ['empty', 'No entries in specs or changes.'],
-    ['detected', 'OpenSpec detected.'],
+    ['empty', empty],
   ] as const) {
     const slot = renderSlot(tab, props, {
       experimental_rpcContract: queries,
@@ -149,4 +151,114 @@ test('ignore late replies and revalidate on return to a cached thread', async t 
   show(props)
   slot.getByText('hidden')
   await slot.findByText('No OpenSpec workspace detected.')
+})
+
+test('All specs announces a pending inventory and explains an archive-only workspace', async t => {
+  const { tab } = await registration()
+  let finish!: () => void
+  const listing = new Promise<void>(resolve => { finish = resolve })
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: async () => {
+      await listing
+      return { documents: [], partial: false }
+    } },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('Loading specs…')
+  assert.equal(slot.getByRole('status').textContent, 'Loading specs…')
+  await act(async () => finish())
+  await slot.findByText(empty)
+  slot.getByRole('heading', { name: 'All specs' })
+})
+
+test('browse the native hierarchy and collapse every level without document actions', async t => {
+  const { tab } = await registration()
+  const name = 'update-checkout-process'
+  const documents = [
+    'tasks.md', 'design.md', 'proposal.md', 'specs/cart/menu/spec.md',
+  ].map(file => ({ path: `openspec/changes/${name}/${file}`, mtimeMs: 1 }))
+  documents.push({ path: 'openspec/specs/store/menu/spec.md', mtimeMs: 2 })
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: () => ({ documents, partial: false }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('store/menu')
+  const button = (name: string) => slot.getByRole('button', { name })
+  const toggle = (name: string) => act(() => button(name).click())
+  const group = button(name)
+  assert.equal(group.title, name)
+  group.focus()
+  assert.equal(document.activeElement, group)
+  assert.equal(group.parentElement?.textContent, name + 'ProposalDesignTasksSpecscart/menu')
+  const icons = new Set<string>()
+  for (const label of ['Proposal', 'Design', 'Tasks', 'cart/menu', 'store/menu']) {
+    const row = slot.getByTitle(label)
+    assert.equal(row.closest('a,button'), null)
+    const icon = row.querySelector('[data-icon]')?.getAttribute('data-icon')
+    assert.ok(icon)
+    icons.add(icon)
+  }
+  assert.equal(icons.size, 5)
+  toggle('Specs')
+  assert.equal(slot.queryByText('cart/menu'), null)
+  slot.getByText('store/menu')
+  toggle('Specs')
+  toggle('Collapse all')
+  for (const root of ['Changes', 'Specifications']) {
+    assert.equal(button(root).getAttribute('aria-expanded'), 'false')
+  }
+  toggle('Changes')
+  assert.equal(button(name).getAttribute('aria-expanded'), 'false')
+  toggle(name)
+  assert.equal(button('Specs').getAttribute('aria-expanded'), 'false')
+  toggle('Specs')
+  slot.getByText('cart/menu')
+})
+
+test('partial listings warn even without rows and keep verified documents visible', async () => {
+  const { tab } = await registration()
+  for (const documents of [[], [{ path: 'openspec/specs/kept/spec.md', mtimeMs: 1 }]]) {
+    const slot = renderSlot(tab, props, {
+      experimental_rpcContract: queries,
+      rpc: { activation: () => 'detected', catalog: () => ({ documents, partial: true }) },
+    })
+    try {
+      await slot.findByText('Some entries could not be checked. The list may be incomplete.')
+      assert.equal(slot.queryByText(empty), null)
+      if (documents.length) slot.getByText('kept')
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+})
+
+test('discard cached and late catalogs on thread switches and hide private diagnostics', async t => {
+  const { tab } = await registration()
+  let failed = false
+  let finish!: () => void
+  const late = new Promise<void>(resolve => { finish = resolve })
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: async input => {
+      const { threadId } = queries.catalog.input.parse(input)
+      if (threadId === 'other') await late
+      else if (failed) throw new Error('private data')
+      return { documents: [{ path: `openspec/specs/${threadId}/spec.md`, mtimeMs: 1 }], partial: false }
+    } },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('t1')
+  slot.lifecycle.rerender(createElement(tab.component, { ...props, threadId: 'other' }))
+  assert.equal(slot.queryByText('t1'), null)
+  await slot.findByText('Loading specs…')
+  failed = true
+  slot.lifecycle.rerender(createElement(tab.component, props))
+  assert.equal(slot.queryByText('t1'), null)
+  await slot.findByText('OpenSpec is unavailable.')
+  await act(async () => finish())
+  assert.equal(slot.queryByText('t1'), null)
+  assert.equal(slot.queryByText('other'), null)
+  assert.equal(slot.queryByText(/private data/), null)
 })
