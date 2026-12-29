@@ -4,7 +4,7 @@ import { refreshButton, useVerified } from './refresh.ts'
 import type { Bookmark } from './reading-position.ts'
 import { Markdown } from './markdown.ts'
 import { classify } from './catalog.ts'
-import { createElement as h, useEffect, useMemo, useState } from 'react'
+import { createElement as h, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { experimental_copyToClipboard, experimental_useAppPanel, experimental_useTabVisible, experimental_useRpcQuery, type ExperimentalThreadActionTabProps } from '@get-bb/plugin-sdk/app'
 import type { z } from 'zod'
 import { documentParams, queries } from './activation.ts'
@@ -51,6 +51,25 @@ function status(message: string) {
   return h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, message)
 }
 
+function transfer(input: Input, fileId: string, target: ReviewMemory) {
+  function belongs(note: NonNullable<ReviewMemory['draft']>['note']) {
+    return note.fileId === fileId && note.scopeId === input.scopeId &&
+      note.threadId === input.threadId && note.environmentId === input.environmentId
+  }
+  for (const { memory } of tabs.values()) {
+    if (memory === target) continue
+    const moved = memory.notes?.filter(belongs)
+    if (moved?.length) {
+      target.notes = [...target.notes ?? [], ...moved]
+      memory.notes = memory.notes?.filter(note => !belongs(note))
+    }
+    if (!target.draft && memory.draft && belongs(memory.draft.note)) {
+      target.draft = memory.draft
+      delete memory.draft
+    }
+  }
+}
+
 function Reader({ threadId, environmentId, path, scopeId }: Input) {
   const panel = experimental_useAppPanel()
   const id = identity({ threadId, environmentId, scopeId, path })
@@ -62,18 +81,24 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
   const result = error ? 'unavailable' : ready ? data : undefined
   const [last, setLast] = useState<{ source: string, revision: string }>()
   const snapshot = result === 'temporary' ? last : typeof result === 'object' ? result : undefined
-  const chat = useChat(input, typeof result === 'object' ? result.revision : undefined)
+  const fileId = typeof result === 'object' ? result.fileId : undefined
+  const [checked, setChecked] = useState<string>()
+  useLayoutEffect(() => {
+    if (fileId) transfer(input, fileId, tab.memory)
+    setChecked(fileId)
+  }, [input, fileId, tab])
+  const chat = useChat(input, typeof result === 'object' ? result.revision : undefined, fileId)
   useEffect(() => {
     if (snapshot?.revision !== last?.revision) setLast(snapshot)
   }, [snapshot, last])
-  if (!result) return status(labels.loading)
+  if (!result || (fileId && checked !== fileId)) return status(labels.loading)
   const refresh = refreshButton(refetch, isFetching)
   if (!snapshot) {
     const message = result === 'missing' ? labels.missing : labels.unavailable
     return h('div', { className: 'flex items-center gap-1 p-2' }, status(message), refresh)
   }
   return h(Markdown, {
-    refresh, review: { ...chat, scope: input, memory: tab.memory, copy: experimental_copyToClipboard }, stale: result === 'temporary',
+    refresh, review: { ...chat, fileId, scope: input, memory: tab.memory, copy: experimental_copyToClipboard }, stale: result === 'temporary',
     ...snapshot, path, bookmark: tab.bookmark, tasks: classify(path)?.kind === 'tasks',
     openDocument: (path, fragment) => openDocument(panel, { threadId, environmentId, scopeId, path }, fragment),
     takeFragment() {

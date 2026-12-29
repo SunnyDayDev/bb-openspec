@@ -13,7 +13,7 @@ export function marker(note: Annotation) {
   const preview = chars.slice(0, 36).join('') + (chars.length > 36 ? '…' : '')
   return {
     kind: 'plugin' as const, pluginId: 'openspec', provider: reviewProvider.id, icon: reviewIcon,
-    id: [note.unique ? 'v2' : 'v1', id, scopeId, revision].join('.'), label: labels.label(preview),
+    id: [note.unique ? 'v2' : 'v1', id, scopeId, revision, ...note.fileId ? [note.fileId] : []].join('.'), label: labels.label(preview),
     from: 0, to: 0,
   }
 }
@@ -43,7 +43,7 @@ function coversLabel(text: string, pill: ComposerMention) {
   return pill.from >= 0 && pill.to <= text.length && text.slice(pill.from, pill.to) === '@' + pill.label
 }
 
-export function draftReviews(draft: ComposerDraftSnapshot, input: ReviewScope): Annotation[] {
+export function draftReviews(draft: ComposerDraftSnapshot, input: ReviewScope, fileId?: string): Annotation[] {
   const { text, mentions } = draft
   const notes: Annotation[] = []
   for (const pill of mentions) {
@@ -53,7 +53,9 @@ export function draftReviews(draft: ComposerDraftSnapshot, input: ReviewScope): 
     const newline = text.indexOf('\n', pill.to)
     const body = text.slice(pill.to, newline < 0 ? text.length : newline)
     const data = readPayload(body)
-    if (!data || data.path !== input.path || data.start.offset >= data.end.offset) continue
+    if (!data || data.start.offset >= data.end.offset) continue
+    const sameFile = fileId && fileId === info.fileId
+    if (!sameFile && (data.current?.path ?? data.path) !== input.path) continue
     const note = { ...input, ...info, ...data, section: data.section ?? null }
     if (marker(note).label === pill.label && inline(note) === body) notes.push(note)
   }

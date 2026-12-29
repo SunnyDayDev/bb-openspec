@@ -4,7 +4,7 @@ import { useComposer, useRpc } from '@get-bb/plugin-sdk/app'
 import type { Annotation, ReviewScope } from './annotation.ts'
 import { draftReviews, marker, inline, rewrite } from './draft-review.ts'
 
-export function useChat(input: ReviewScope, revision?: string) {
+export function useChat(input: ReviewScope, revision?: string, fileId?: string) {
   const composer = useComposer()
   const rpc = useRpc<typeof queries>()
   const key = composer.key
@@ -14,7 +14,7 @@ export function useChat(input: ReviewScope, revision?: string) {
       scope.threadId === input.threadId && scope.environmentId === input.environmentId
   }
   const enabled = matches()
-  const lifetime = useMemo(() => ({ active: false }), [input, revision, enabled, composer, key])
+  const lifetime = useMemo(() => ({ active: false }), [input, revision, fileId, enabled, composer, key])
   useLayoutEffect(() => {
     lifetime.active = true
     return () => { lifetime.active = false }
@@ -38,7 +38,7 @@ export function useChat(input: ReviewScope, revision?: string) {
   }
 
   const draft = enabled ? composer.draft : undefined
-  const pending = useMemo(() => draft && draftReviews(draft, input), [draft, input])
+  const pending = useMemo(() => draft && draftReviews(draft, input, fileId), [draft, input, fileId])
   if (!enabled) return {}
   return {
     pending,
@@ -50,9 +50,9 @@ export function useChat(input: ReviewScope, revision?: string) {
     },
     async insert(note: Annotation) {
       if (!ready() || (!note.current && note.revision !== revision) || note.scopeId !== input.scopeId ||
-          note.path !== input.path || note.threadId !== input.threadId || note.environmentId !== input.environmentId) return false
+          (note.current?.path ?? note.path) !== input.path || note.threadId !== input.threadId || note.environmentId !== input.environmentId) return false
       const fresh = await rpc.call('document', input)
-      if (typeof fresh !== 'object' || fresh.revision !== revision || !ready()) return false
+      if (typeof fresh !== 'object' || fresh.revision !== revision || fresh.fileId !== fileId || !ready()) return false
       composer.insert([composer.text && !composer.text.endsWith('\n') ? '\n' : '', marker(note), inline(note), '\n'], { at: 'end' })
       void attach()
       return true

@@ -1561,3 +1561,47 @@ test('shift draft highlights and include current coordinates alongside the origi
   assert.equal(body().comment, 'Updated')
   assert.equal(body().current.start.line, 3)
 })
+
+test('open a verified rename with local and draft feedback but ignore copies and foreign scopes', async () => {
+  const tab = await documentTab()
+  const fileId = 'c'.repeat(64)
+  const options = { experimental_rpcContract: queries,
+    rpc: { document: () => ({ ...snapshot, fileId }), updateSession: () => 'saved' as const } }
+  const slot = renderSlot(tab, chatTab, { pluginId: 'openspec', ...options })
+  async function add(button: string, text: string) {
+    selectPassage((await slot.findByRole('article')).querySelector('span')!.firstChild!)
+    fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+    fireEvent.input(slot.getByRole('textbox'), { target: { value: text } })
+    await act(async () => { fireEvent.click(slot.getByRole('button', { name: button })) })
+  }
+  await add('Keep locally', 'Local')
+  await slot.behavior.setComposerScope(chatScope)
+  await add('Add to Chat', 'Chat')
+  const draft = slot.inspection.composer.draft
+  slot.lifecycle.unmount()
+  const path = 'openspec/specs/moved/spec.md'
+  for (const [scopeId, token, match] of [
+    [initial.scopeId, 'b'.repeat(64), false], ['e'.repeat(64), fileId, false], [initial.scopeId, fileId, true],
+  ] as const) {
+    const target = { ...props, params: { scopeId, path } }
+    const moved = renderSlot(tab, target, {
+      pluginId: 'openspec', composer: { scope: chatScope, ...draft }, experimental_rpcContract: queries,
+      rpc: { document: () => ({ ...snapshot, fileId: token }) },
+    })
+    try {
+      const article = await moved.findByRole('article')
+      assert.equal(!!article.querySelector('[data-review]'), match)
+      if (match) {
+        moved.getByText('Unsent · 2')
+        moved.getByText('Local')
+        const body = JSON.parse(moved.inspection.composer.text.slice(draft.mentions[0].to))
+        assert.equal(body.current.path, path)
+        assert.equal(body.path, chatTab.params.path)
+      }
+    } finally {
+      moved.lifecycle.unmount()
+      await tab.onClose!(target)
+    }
+  }
+  await tab.onClose!(chatTab)
+})

@@ -31,6 +31,7 @@ export type ReviewMemory = {
 }
 
 export type Review = {
+  fileId?: string
   memory?: ReviewMemory
   pending?: Annotation[]
   retry?: () => void
@@ -98,7 +99,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     if (!review || !selection || !canStart) return
     const note = annotate(review.scope, selection)
     if (!note) return
-    setDraft({ note: locations.identify(note), text: '' })
+    setDraft({ note: locations.identify(review.fileId ? { ...note, fileId: review.fileId } : note), text: '' })
     article.current?.ownerDocument.getSelection()?.removeAllRanges()
   }
 
