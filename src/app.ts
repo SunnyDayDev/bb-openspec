@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, useEffect } from 'react'
 import {
   definePluginApp, experimental_useRpcQuery, type ExperimentalThreadTabProps,
 } from '@get-bb/plugin-sdk/app'
@@ -13,7 +13,8 @@ function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
   const query = experimental_useRpcQuery({
     contract: queries, method: 'activation', input: { threadId, environmentId }, enabled,
   })
-  return !enabled || query.error ? 'unavailable' : query.data
+  const status = !enabled || query.error ? 'unavailable' : query.data
+  return { status, enabled, refetch: query.refetch, fetching: query.isFetching }
 }
 
 export default definePluginApp(app => {
@@ -25,11 +26,16 @@ export default definePluginApp(app => {
     title: labels.title,
     layout: 'padded',
     useVisible(props: ExperimentalThreadTabProps) {
-      const status = useActivation(props)
+      const { status, enabled, refetch, fetching } = useActivation(props)
+      useEffect(() => {
+        if (!enabled || fetching) return
+        const timer = setInterval(() => { void refetch() }, 5000)
+        return () => clearInterval(timer)
+      }, [enabled, fetching, refetch, props.threadId, props.environment?.id])
       return status === 'empty' || status === 'detected'
     },
     component: function OpenSpecPanel(props: ExperimentalThreadTabProps) {
-      const status = useActivation(props)
+      const { status } = useActivation(props)
       return createElement('div', { role: 'status' }, labels[status ?? 'loading'])
     },
   })

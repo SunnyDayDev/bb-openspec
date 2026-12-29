@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
+import entry from '../src/host.ts'
 import type { ExperimentalTabRegistration, ExperimentalThreadTabProps } from '@get-bb/plugin-sdk/app'
 import { loadPluginApp, renderSlot } from '@get-bb/plugin-sdk/testing/app'
+import { createElement } from 'react'
 import { JSDOM } from 'jsdom'
 import { act } from '@testing-library/react'
 import { queries } from '../src/activation.ts'
@@ -70,4 +76,47 @@ test('the panel announces loading, unavailable, empty and detected states', asyn
       slot.lifecycle.unmount()
     }
   }
+})
+
+test('refresh while hidden, recover after errors and stop polling on unmount', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const tab = await registration()
+  const root = await mkdtemp(join(tmpdir(), 'live-'))
+  t.after(() => rm(root, { force: true, recursive: true }))
+  const host = experimental_createHostEntryHarness(entry)
+  t.after(() => host.experimental_dispose())
+  let offline = false
+  const slot = renderSlot({
+    component: () => createElement('div', null,
+      createElement('span', null, tab.useVisible!(props) ? 'visible' : 'hidden'),
+      createElement(tab.component, props),
+    ),
+  }, {}, {
+    experimental_rpcContract: queries,
+    rpc: { activation: async () => {
+      if (offline) throw new Error('offline')
+      return host.experimental_call('probe', { root })
+    } },
+  })
+  const refresh = async (expected: string) => {
+    await act(async () => t.mock.timers.tick(5000))
+    await slot.findByText(expected)
+  }
+  try {
+    await slot.findByText('No OpenSpec workspace detected.')
+    slot.getByText('hidden')
+    await mkdir(join(root, 'openspec', 'specs'), { recursive: true })
+    await refresh('visible')
+    offline = true
+    await refresh('hidden')
+    offline = false
+    await refresh('visible')
+    await rm(join(root, 'openspec'), { recursive: true })
+    await refresh('hidden')
+  } finally {
+    slot.lifecycle.unmount()
+  }
+  const count = slot.inspection.rpcCalls.length
+  t.mock.timers.tick(15000)
+  assert.equal(slot.inspection.rpcCalls.length, count)
 })

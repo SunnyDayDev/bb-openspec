@@ -15,7 +15,7 @@
 
 - [x] 3.1 Test conditional registration and visibility in the app harness.
 - [x] 3.2 Render and test accessible English loading, unavailable, empty and detected statuses.
-- [ ] 3.3 Test live initialization, removal, recovery and timer cleanup.
+- [x] 3.3 Test live initialization, removal, recovery and timer cleanup.
 - [ ] 3.4 Test isolation on context changes and document the entry and limits.
 
 ## 4. Integration
