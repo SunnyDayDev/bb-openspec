@@ -18,7 +18,7 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Review the diff, reconcile scenarios with tests and run strict OpenSpec and plugin checks.
+- [x] 4.1 Review the diff, reconcile scenarios with tests and run strict OpenSpec and plugin checks.
 
 ## Workflow follow-up
 
