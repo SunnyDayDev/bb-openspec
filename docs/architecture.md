@@ -27,7 +27,7 @@ Prefer short methods and cohesive classes with few dependencies. Extract an abst
 ## Package boundaries
 
 - [Server](../src/server.ts) and [app](../src/app.ts) are the composition points for BB registrations. The package uses the stable SDK and leaves the BB runtime to the host.
-- [Preferences](../src/preferences.ts) resolves each stored value independently against global defaults. Keep any future project precedence here. The [BB settings adapter](../src/bb-settings.ts) reads fresh values through the SDK. BB renders and saves the global preferences. There is no project configuration write.
+- [Preferences](../src/preferences.ts) resolves each stored value independently against global defaults. Keep any future project precedence here. The [BB settings adapter](../src/bb-settings.ts) reads fresh values through the SDK. BB renders and saves the [global preferences](../skills/settings.md). If reading them fails, navigation can still use saved choices and built-in defaults. Automatic attachment pauses until the next successful read. There is no project configuration write.
 - [State keys](../src/state-key.ts) encode the state kind, thread, environment, host and workspace root as a tuple. Pass the resolved workspace identity and skip storage when the key is null. Keep keys private because they contain paths. No persistence or workspace access is required to construct them.
 - [Messages](../src/messages.ts) owns runtime text and formatting. Register another language factory in the typed resource map. TypeScript checks missing keys against English. Keep document text and OpenSpec keywords intact when interpolating. Static plugin identity belongs in the BB manifest.
 
@@ -97,7 +97,9 @@ The [membership model](../src/session.ts) keeps one entry per canonical path or 
 
 The [tracker](../src/session-tracking.ts) starts with the latest completed item after successful tab activation or a verified session request. BB debounces thread event notifications. They trigger a catch-up even with the panel closed. Session reads and manual actions also drain new completions, in ascending pages of up to 100. The thread queue orders mutations so a detach consumes pending events before removing a member.
 
-Only completed, successful file additions and updates from this thread can contribute. Check the destination of a move, strip only an exact primary root prefix and intersect classified paths with targeted host discovery. Verify the workspace again before saving. Opening a document, Git operations, messages and filesystem notifications cannot establish an agent edit.
+With automatic attachment enabled, only completed, successful file additions and updates from this thread can contribute. Check the destination of a move, strip only an exact primary root prefix and intersect classified paths with targeted host discovery. Verify the workspace again before saving. Opening a document, Git operations, messages and filesystem notifications cannot establish an agent edit.
+
+While edit attachment is off, the tracker consumes completion identities for replay protection without verifying or attaching targets. A settings change invalidates active session queries. On re-enable the tracker excludes delayed completions through the server timestamp of the switch.
 
 The checkpoint belongs to a continuous observation of one thread, environment, host and root. Drop it on a history rewrite, compaction, workspace transition, lost history access or restart. Start at the new head because old rows lack environment identity. A fork cannot import its initial history and events at or before thread creation are ineligible. Unsupported providers, shell edits and gaps need manual attachment.
 
@@ -125,7 +127,7 @@ SDK 0.6.343 supplies only the item ID to [mention resolution](../src/review-mark
 
 The full [review entry](../src/draft-review.ts) is plain JSON on the same line. Read it before sending. BB draft and message limits apply. Use Delete in the viewer or remove the whole line in the composer. Removing just the marker leaves plain text that will still be sent. Changing the format can also turn a review into ordinary text. The viewer projects complete matching entries onto the verified document. It updates a unique unchanged entry through a synchronous draft replacement and shifts later UTF-16 mention ranges. A conflict leaves the draft alone.
 
-After insertion an explicit review action verifies the relative path with targeted discovery and adds it to the same touched set as confirmed edits. It attaches the whole active change or canonical spec once. Removing draft content or submitting it does not detach anything. A failed attachment can be retried independently.
+With review attachment enabled, an explicit review action after insertion verifies the relative path with targeted discovery and adds it to the same touched set as confirmed edits. It attaches the whole active change or canonical spec once. Removing draft content or submitting it does not detach anything. A failed attachment can be retried independently.
 
 When a passage is missing, changed or ambiguous, the viewer drops the highlight and flags its original context as outdated. Confirm Add outdated quote to Chat to append that context. A missing file still permits this action after a second verified missing result. There is no session attachment for a missing file. An unavailable workspace hides the feedback and cannot confirm the action. Complete matching draft entries are refreshed while the verified viewer is open. Check the visible context before sending from another surface.
 

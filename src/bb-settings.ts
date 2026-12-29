@@ -22,7 +22,13 @@ export function definePreferences(settings: BbPluginApi['settings'], locale?: st
     },
   })
   return {
-    read: async () => effectiveSettings(await handle.get()),
+    async read() {
+      try {
+        return effectiveSettings(await handle.get())
+      } catch {
+        return undefined
+      }
+    },
     onTrackingChange(listener: (enabled: boolean) => void) {
       handle.onChange((next, previous) => {
         const enabled = effectiveSettings(next).attachOnAgentEdit

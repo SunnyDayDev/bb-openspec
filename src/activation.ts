@@ -49,12 +49,16 @@ export const queries = {
   catalog: {
     tags: (scope: Scope) => [readTag('catalog', scope)],
     input,
-    output: z.union([unavailable, inventory.extend({ scopeId, navigation, storageError: z.boolean(), sessionError: z.literal(true).optional() })]),
+    output: z.union([unavailable, inventory.extend({
+      scopeId, navigation, storageError: z.boolean(), sessionError: z.literal(true).optional(),
+      settingsUnavailable: z.literal(true).optional(),
+    })]),
   },
   session: {
     input: input.extend({ scopeId }),
     output: z.union([unavailable, membership.extend({
       historyUnavailable: z.literal(true).optional(), trackingDisabled: z.literal(true).optional(),
+      settingsUnavailable: z.literal(true).optional(),
     })]),
     tags: ({ scopeId }: { scopeId: string }) => ['session/' + scopeId],
   },

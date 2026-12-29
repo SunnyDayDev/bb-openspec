@@ -110,7 +110,10 @@ export function trackSessions(
     const result = await scoped(input, signal, async (root, hostId, createdAt) => {
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
       const settings = await preferences.read()
-      if (update?.action === 'review' && !settings.attachOnReview) return 'skipped' as const
+      if (update?.action === 'review') {
+        if (!settings) return 'unavailable' as const
+        if (!settings.attachOnReview) return 'skipped' as const
+      }
       const saved = await storage.read()
       const session = Membership.restore(saved)
       const recent = saved?.recent ?? []
@@ -119,7 +122,7 @@ export function trackSessions(
       let batch
       try {
         observeHistory()
-        const enabledAfter = settings.attachOnAgentEdit ? resumedAt : Infinity
+        const enabledAfter = settings?.attachOnAgentEdit ? resumedAt : Infinity
         batch = await edits(bb, threadId, root, signal, createdAt, enabledAfter, cursor)
       } catch {
         // History cannot establish continuity. Start at a fresh head next time.
@@ -151,7 +154,7 @@ export function trackSessions(
       else if (update && update.action !== 'clear') session[update.action](update.path)
       session.remember(documents)
       return {
-        session, recent, pages, trackingDisabled: !settings.attachOnAgentEdit,
+        session, recent, pages, settings,
         seq: batch?.seq, changed: !!update || candidates.size > 0,
       }
     })
@@ -170,7 +173,8 @@ export function trackSessions(
     if (active.get(threadId) === current) {
       active.set(threadId, { threadId, environmentId: input.environmentId, scopeId, seq: result.seq })
     }
-    if (result.trackingDisabled) return { ...snapshot, trackingDisabled: true as const }
+    if (!result.settings) return { ...snapshot, settingsUnavailable: true as const }
+    if (!result.settings.attachOnAgentEdit) return { ...snapshot, trackingDisabled: true as const }
     return unavailable ? { ...snapshot, historyUnavailable: true as const } : snapshot
   }
 

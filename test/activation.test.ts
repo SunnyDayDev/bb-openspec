@@ -48,8 +48,10 @@ function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocume
     },
   })
   t.after(() => harness.lifecycle.dispose())
+  const define = t.mock.method(bb.settings, 'define')
   plugin(bb)
-  return { thread, environment, calls, harness, bb,
+  const settings = define.mock.calls[0]?.result
+  return { thread, environment, calls, harness, bb, settings,
     catalog: (input: unknown = scope) => harness.behavior.callRpc('catalog', input),
     query: (input: unknown = scope) => harness.behavior.callRpc('activation', input) }
 }
@@ -498,6 +500,25 @@ async function tracking(t: TestContext, onProbe?: () => void) {
     notify: () => harness.behavior.emitThreadEvent('experimental_thread.events', { thread, sequence: rows.at(-1)!.seq }),
   }
 }
+
+test('settings outage preserves navigation and manual actions and pauses automatic attachments', async t => {
+  const { harness, input, read, rows, settings, catalog, bb } = await tracking(t)
+  const update = (action: string) => harness.behavior.callRpc('updateSession', { ...input, path: design, action })
+  await read()
+  assert.ok(settings)
+  const get = t.mock.method(settings, 'get', async () => { throw new Error('private settings detail') })
+  await bb.storage.kv.set(input.scopeId, { view: 'all' })
+  const inventory = await catalog() as { navigation: unknown, settingsUnavailable?: boolean }
+  assert.equal(inventory.settingsUnavailable, true)
+  assert.deepEqual(inventory.navigation, { view: 'all', sort: 'newest', collapsed: [] })
+  rows.push(completion(1, { changes: [{ path: spec, kind: 'add' }] }))
+  assert.equal(await update('attach'), 'saved')
+  assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [], settingsUnavailable: true })
+  assert.equal(await update('review'), 'unavailable')
+  get.mock.restore()
+  assert.equal(await update('review'), 'saved')
+  assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design] })
+})
 
 test('agent edit opt-out retains members and allows manual and review actions', async t => {
   const { harness, input, read, rows, notify, calls } = await tracking(t)

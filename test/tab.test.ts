@@ -1091,6 +1091,22 @@ test('switch while membership is pending without losing search or showing unrela
   assert.equal((slot.getByRole('searchbox') as HTMLInputElement).value, 'omega')
 })
 
+test('settings failures have one safe status and preserve manual controls in All specs', async t => {
+  const { tab } = await registration()
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected',
+      catalog: () => ({ ...inventory, settingsUnavailable: true }),
+      session: () => ({ ...emptySession(), settingsUnavailable: true }),
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByRole('button', { name: 'Include specification alpha in current session' })
+  const message = 'OpenSpec settings unavailable. Refresh to try again.'
+  assert.ok(slot.queryByText(message)?.getAttribute('role') === 'status')
+})
+
 test('explain partial and disabled tracking and manual attachment only in Current session', async t => {
   const { tab } = await registration()
   for (const [status, message] of [
