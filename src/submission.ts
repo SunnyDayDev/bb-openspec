@@ -12,7 +12,7 @@ export function useSubmission(memory: SubmissionMemory, composer?: Composer, liv
   const submitting = composer?.isSubmitting
   const state = useMemo<Pending>(() => key && memory.submissions?.get(key) || { recovery: [] }, [memory, key])
   const previous = useRef<Annotation[]>([])
-  const recent = useRef<Annotation[]>([])
+  const recent = useRef<string[]>([])
   const { attempt, recovery } = state
 
   useLayoutEffect(() => {
@@ -28,9 +28,10 @@ export function useSubmission(memory: SubmissionMemory, composer?: Composer, liv
       if (state.attempt) state.attempt = []
       else {
         const sent = new Set(recent.current)
-        state.recovery = state.recovery.filter(note => !sent.has(note))
+        state.recovery = state.recovery.filter(note => !sent.has(note.id))
       }
       recent.current = []
+      previous.current = []
       refresh()
     })
     return () => {
@@ -50,10 +51,12 @@ export function useSubmission(memory: SubmissionMemory, composer?: Composer, liv
       refresh()
     }
     if (!submitting) {
+      // Once the draft changes again a later acceptance can refer to another message.
+      if (previous.current !== live) recent.current = []
       previous.current = live
       const lost = [...recovery, ...attempt ?? []].filter(absent)
       if (attempt || lost.length !== recovery.length) {
-        recent.current = attempt ?? []
+        recent.current = attempt?.map(note => note.id) ?? []
         delete state.attempt
         state.recovery = lost
         refresh()

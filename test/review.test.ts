@@ -300,3 +300,25 @@ test('navigation isolates pending sends and ignores obsolete completion callback
   hook.rerender()
   assert.deepEqual(hook.result.current.recovering, [second])
 })
+
+test('an unrelated successful send does not retire recovery from a previous failure', async () => {
+  const { useSubmission } = await import('../src/submission.ts')
+  const { renderHook } = await import('@testing-library/react')
+  const note = annotate(scope, passage)!
+  const memory = {}
+  let accepted!: () => void
+  const composer = { key: 'chat', isSubmitting: true, onSubmitted(listener: () => void) {
+    accepted = listener
+    return () => {}
+  } }
+  let live = [note]
+  const hook = renderHook(() => useSubmission(memory, composer, live))
+  live = []
+  composer.isSubmitting = false
+  hook.rerender()
+  assert.deepEqual(hook.result.current.recovering, [note])
+  live = [annotate(scope, passage)!]
+  hook.rerender()
+  act(() => accepted())
+  assert.deepEqual(hook.result.current.recovering, [note])
+})
