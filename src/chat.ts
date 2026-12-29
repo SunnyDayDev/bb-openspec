@@ -43,6 +43,15 @@ export function useChat(input: ReviewScope, revision?: string, fileId?: string) 
   return {
     pending,
     retry: failed ? attach : undefined,
+    reconcile(changes: { original: Annotation, next: Annotation }[]) {
+      if (!ready()) return false
+      composer.replace(current => {
+        let draft = current
+        for (const { original, next } of changes) draft = { ...draft, ...rewrite(draft, original, next) }
+        return draft
+      })
+      return true
+    },
     update(original: Annotation, next?: Annotation) {
       if (!ready()) return false
       composer.replace(current => rewrite(current, original, next))

@@ -35,6 +35,7 @@ export type Review = {
   memory?: ReviewMemory
   pending?: Annotation[]
   retry?: () => void
+  reconcile?: (changes: { original: Annotation, next: Annotation }[]) => boolean
   update?: (original: Annotation, next?: Annotation) => boolean
   scope: ReviewScope
   copy: Copy
@@ -68,15 +69,15 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
 
   const [conflict, setConflict] = useState(false)
   useEffect(() => {
-    if (stale || !review?.update) return
-    for (const original of review.pending ?? []) {
-      const next = project(original)
-      if (original.outdated === next.outdated && JSON.stringify(original.current) === JSON.stringify(next.current)) continue
-      try {
-        if (!review.update(original, next)) setConflict(true)
-      } catch {
-        setConflict(true)
-      }
+    if (stale || !review?.reconcile) return
+    const changes = (review.pending ?? []).map(original => ({ original, next: project(original) }))
+      .filter(({ original, next }) => original.outdated !== next.outdated ||
+        JSON.stringify(original.current) !== JSON.stringify(next.current))
+    if (!changes.length) return
+    try {
+      setConflict(!review.reconcile(changes))
+    } catch {
+      setConflict(true)
     }
   }, [locations, review?.pending, stale])
   const current = notes[index] && project(notes[index])

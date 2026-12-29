@@ -1665,3 +1665,20 @@ test('deleted documents keep the editor and allow verified outdated handoff afte
   assert.equal(payload.end.line, 1)
   assert.ok(!slot.inspection.rpcCalls.some(call => call.method === 'updateSession'))
 })
+
+test('a conflicting entry stops reconciliation without partially rewriting the draft', async t => {
+  const first = await reviewDraft('One')
+  const second = await reviewDraft('Two')
+  const text = first.text + second.text.repeat(2)
+  const mentions = [...first.mentions, ...[first.text.length, first.text.length + second.text.length]
+    .flatMap(shift => second.mentions.map(m => ({ ...m, from: m.from + shift, to: m.to + shift })))]
+  const tab = await documentTab()
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', composer: { scope: chatScope, text, mentions },
+    experimental_rpcContract: queries, rpc: { document: () => 'missing' },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  await slot.findByText('Could not change this review. Check the current draft.')
+  assert.equal(slot.inspection.composer.text, text)
+  assert.deepEqual(slot.inspection.composer.draft.mentions, mentions)
+})
