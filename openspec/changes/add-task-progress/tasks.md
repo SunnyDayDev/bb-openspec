@@ -4,7 +4,7 @@
 
 - [x] 1.1 Show overall and group summaries and test disabled checkboxes and source selections across repeated groups.
 - [x] 1.2 Test example exclusions and empty groups, document the counting rules.
-- [ ] 1.3 Restrict summaries to Tasks and verify replacement snapshots in native tab tests.
+- [x] 1.3 Restrict summaries to Tasks and verify replacement snapshots in native tab tests.
 
 ## 2. Catalog
 

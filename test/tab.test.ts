@@ -580,3 +580,28 @@ test('distinguish a delta named Tasks from its change checklist', async t => {
   for (const row of await slot.findAllByRole('button', { name: 'Tasks' })) fireEvent.click(row)
   assert.deepEqual(titles, ['Tasks · cart', 'Tasks · cart / Specs'])
 })
+
+test('refresh progress only for the active Tasks document', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const tab = await documentTab()
+  let current = { ...snapshot, source: '- [ ] review' }
+  const mount = (path: string) => {
+    const slot = renderSlot(tab, { ...props, params: { ...params, path } }, {
+      experimental_rpcContract: queries, rpc: { document: () => current },
+    })
+    t.after(() => slot.lifecycle.unmount())
+    return slot
+  }
+  const tasks = mount('openspec/changes/cart/tasks.md')
+  const spec = mount('openspec/changes/cart/specs/Tasks/spec.md')
+  await act(async () => {})
+  assert.ok(spec.container.querySelector('input:disabled'))
+  assert.equal(spec.container.querySelector('[role=meter]'), null)
+  assert.equal(tasks.getByRole('meter').textContent, '0/1 done · 0%')
+  current = { source: '- [x] review', revision: 'c'.repeat(64) }
+  await act(async () => t.mock.timers.tick(5000))
+  assert.equal(tasks.getByRole('meter').textContent, '1/1 done · 100%')
+  current = snapshot
+  await act(async () => t.mock.timers.tick(5000))
+  assert.equal(tasks.queryByRole('meter'), null)
+})
