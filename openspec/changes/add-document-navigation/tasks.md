@@ -23,7 +23,7 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Review the diff, reconcile scenarios and run strict validation and full plugin checks.
+- [x] 5.1 Review the diff, reconcile scenarios and run strict validation and full plugin checks.
 
 ## Workflow follow-up
 
