@@ -15,7 +15,7 @@ import { restoreNavigation } from '../src/navigation.ts'
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
 // Detect input support with jsdom present, but keep the SDK query cache on Node timers.
-const { act, fireEvent, waitFor } = await import('@testing-library/react')
+const { act, fireEvent, render, waitFor } = await import('@testing-library/react')
 Reflect.deleteProperty(globalThis, 'window')
 const { loadPluginApp, renderSlot } = await import('@get-bb/plugin-sdk/testing/app')
 Object.assign(globalThis, { window: dom.window })
@@ -1737,28 +1737,30 @@ test('a renamed file with a changed quote permits handoff of the outdated origin
   assert.equal(body.current, undefined)
 })
 
-test('fixed tab draws the registered review book at host size', async () => {
+test('fixed tab draws the registered review book at host size', async t => {
   const { tabs, icons } = await loadPluginApp(() => import('../src/app.ts'))
   const tab = tabs.find(item => item.availability === 'fixed')!
   assert.equal(tab.icon, 'openspec-review')
   const icon = icons.find(item => item.name === tab.icon)!
-  const { renderToStaticMarkup } = await import('react-dom/server')
-  const markup = renderToStaticMarkup(createElement(icon.component, { className: 'size-4' }))
-  assert.match(markup, /<svg [^>]*class="size-4"/)
-  assert.match(markup, /stroke="currentColor"/)
+  const view = render(createElement(icon.component, { className: 'size-4' }))
+  t.after(view.unmount)
+  const svg = view.container.querySelector('svg')
+  assert.ok(svg?.classList.contains('size-4'))
+  assert.equal(svg.getAttribute('stroke'), 'currentColor')
 })
 
-test('standalone branding matches the checked book without the BB registry', async () => {
+test('standalone branding matches the checked book without the BB registry', async t => {
   const { default: manifest } = await import('../package.json', { with: { type: 'json' } })
   const asset = manifest.bb.branding.icon
   assert.match(asset, /^\.\/.*\.svg$/)
   const svg = await readFile(new URL('../' + asset, import.meta.url), 'utf8')
   const { book } = await import('../src/review.ts')
-  const { renderToStaticMarkup } = await import('react-dom/server')
-  const shape = (xml: string) => new window.DOMParser().parseFromString(xml, 'image/svg+xml')
+  const view = render(book())
+  t.after(view.unmount)
+  const assetPath = new window.DOMParser().parseFromString(svg, 'image/svg+xml')
     .querySelector('svg path')?.getAttribute('d')
-  assert.ok(shape(svg))
-  assert.equal(shape(svg), shape(renderToStaticMarkup(book())))
+  assert.ok(assetPath)
+  assert.equal(assetPath, view.container.querySelector('svg path')?.getAttribute('d'))
 })
 
 test('catalog retains full names and visible focus with little space', async t => {
