@@ -2,7 +2,7 @@
 
 ## 1. Registration lifetime
 
-- [ ] 1.1 Cancel a pending host subscription and verify late disposal and silence in the host harness.
+- [x] 1.1 Cancel a pending host subscription and verify late disposal and silence in the host harness.
 - [ ] 1.2 Gate notifications on successful scope verification and test early, confirmed and failed registrations in the server harness.
 - [ ] 1.3 Verify release across workspace switches and subscriber failures and document the monitoring lifetime in architecture.
 

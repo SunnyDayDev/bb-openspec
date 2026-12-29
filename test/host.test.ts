@@ -343,3 +343,32 @@ test('verified single-link document identity follows a rename and excludes hard 
   assert.ok(typeof aliased === 'object')
   assert.equal(aliased.fileId, undefined)
 })
+
+test('unwatch during registration releases the late subscription without forwarding events', async t => {
+  const { root } = await workspace(t)
+  let started!: () => void
+  const registering = new Promise<void>(resolve => { started = resolve })
+  let finish!: () => void
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  let send!: import('@get-bb/plugin-sdk').ExperimentalHostWatchListener
+  let disposed = 0
+  const host = experimental_createHostEntryHarness(entry, {
+    async experimental_watch(_, listener) {
+      send = listener
+      started()
+      await pending
+      return { async dispose() { disposed++ } }
+    },
+  })
+  t.after(() => host.experimental_dispose())
+  const id = 'pending'
+  const watch = host.experimental_call('watch', { root, id })
+  await registering
+  await host.experimental_call('unwatch', { id })
+  finish()
+  assert.equal(await watch, false)
+  await send({ kind: 'rescan-required' })
+  assert.deepEqual(host.experimental_getSignals(), [])
+  await host.experimental_call('unwatch', { id })
+  assert.equal(disposed, 1)
+})

@@ -54,12 +54,16 @@ async function readCounts(root: string, path: string, signal: AbortSignal) {
   }
 }
 
-const watches = new Map<string, ExperimentalHostWatchSubscription>()
+interface Registration {
+  subscription?: ExperimentalHostWatchSubscription
+}
+
+const watches = new Map<string, Registration>()
 
 async function release(id: string) {
   const watch = watches.get(id)
   watches.delete(id)
-  await watch?.dispose()
+  await watch?.subscription?.dispose()
   return null
 }
 
@@ -72,14 +76,18 @@ export default experimental_defineHostEntry({
   handlers: {
     unwatch: ({ id }) => release(id),
     async watch({ root, id }, context) {
+      if (watches.has(id)) return false
+      const registration: Registration = {}
+      watches.set(id, registration)
+      const current = () => watches.get(id) === registration
       try {
-        if (!isAbsolute(root) || !(await lstat(root)).isDirectory()) return false
+        if (!isAbsolute(root) || !(await lstat(root)).isDirectory() || !current()) return false
         const subscription = await context.experimental_watch({
           rootPath: root,
           ignoredPaths: ['!(openspec)', '!(openspec)/**', 'openspec/changes/archive'],
           debounceMs: 100, maxWaitMs: 500,
         }, async event => {
-          if (!watches.has(id) || context.lifecycle.signal.aborted) return
+          if (!current() || !registration.subscription || context.lifecycle.signal.aborted) return
           if (event.kind !== 'changed') {
             return context.experimental_emitSignal('files', { id, kind: event.kind })
           }
@@ -94,14 +102,16 @@ export default experimental_defineHostEntry({
           await context.experimental_emitSignal('files', Buffer.byteLength(JSON.stringify(batch)) > 60_000
             ? { id, kind: 'rescan-required' } : batch)
         })
-        if (context.signal.aborted || context.lifecycle.signal.aborted) {
+        if (!current() || context.signal.aborted || context.lifecycle.signal.aborted) {
           await subscription.dispose()
           return false
         }
-        watches.set(id, subscription)
+        registration.subscription = subscription
         return true
       } catch {
         return false
+      } finally {
+        if (!registration.subscription && current()) watches.delete(id)
       }
     },
     async document({ root, path }, { signal }) {
