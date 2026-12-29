@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { classify, groupCatalog } from '../src/catalog.ts'
+import { classify, filterCatalog, groupCatalog } from '../src/catalog.ts'
 
 test('reject unsafe or unsupported workspace-relative identities', () => {
   for (const path of [
@@ -73,4 +73,22 @@ test('undated entries come last and ties use ascending names in either date orde
     assert.equal(changes[1].mtimeMs, -1)
     assert.deepEqual(specifications.map(file => file.capability), ['z', 'a'])
   }
+})
+
+test('search a view by Unicode names without changing group dates or including unrelated rows', () => {
+  const view = groupCatalog([
+    { path: 'openspec/changes/КОРЗИНА/design.md', mtimeMs: 8 },
+    { path: 'openspec/changes/КОРЗИНА/specs/ui/Café/spec.md', mtimeMs: 2 },
+    { path: 'openspec/changes/other/tasks.md', mtimeMs: 6 },
+    { path: 'openspec/specs/UI/Cafe\u0301/spec.md', mtimeMs: 4 },
+  ])
+  const find = (term: string) => filterCatalog(view, term)
+  assert.deepEqual(find(' корз ').changes, [view.changes[0]])
+  const matches = find('ui/CAFÉ')
+  assert.deepEqual(matches.specifications, view.specifications)
+  assert.deepEqual(matches.changes, [{ ...view.changes[0], artifacts: [] }])
+  assert.deepEqual(find('DESIGN.md').changes, [{ ...view.changes[0], specs: [] }])
+  assert.deepEqual(find('spec.md').changes, matches.changes)
+  assert.deepEqual(find('openspec/'), { changes: [], specifications: [] })
+  assert.equal(find('  '), view)
 })

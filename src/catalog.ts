@@ -86,3 +86,23 @@ export function groupCatalog(documents: readonly DocumentMetadata[], sort: SortO
   }
   return { changes, specifications }
 }
+
+function fold(value: string) {
+  return value.normalize().toLowerCase().toUpperCase()
+}
+
+export function filterCatalog(view: ReturnType<typeof groupCatalog>, query: string) {
+  const needle = fold(query.trim())
+  if (!needle) return view
+  const matches = (name: string) => fold(name).includes(needle)
+  const documentMatches = (file: CatalogDocument) =>
+    (file.capability && matches(file.capability)) || matches(file.path.slice(file.path.lastIndexOf('/') + 1))
+
+  const changes = view.changes.flatMap(group => {
+    if (matches(group.name)) return [group]
+    const artifacts = group.artifacts.filter(documentMatches)
+    const specs = group.specs.filter(documentMatches)
+    return artifacts.length || specs.length ? [{ ...group, artifacts, specs }] : []
+  })
+  return { changes, specifications: view.specifications.filter(documentMatches) }
+}
