@@ -14,4 +14,4 @@
 
 ## 3. Integration
 
-- [ ] 3.1 Check generated theme CSS and run strict OpenSpec and plugin CI checks.
+- [x] 3.1 Check generated theme CSS and run strict OpenSpec and plugin CI checks.
