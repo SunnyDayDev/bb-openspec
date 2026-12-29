@@ -21,4 +21,4 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Review all scenarios against tests, check the diff and run strict validation and plugin CI
+- [x] 4.1 Review all scenarios against tests, check the diff and run strict validation and plugin CI
