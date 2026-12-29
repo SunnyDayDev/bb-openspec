@@ -1,3 +1,4 @@
+import { discover } from './discovery.ts'
 import { experimental_defineHostEntry } from '@get-bb/plugin-sdk'
 import type { Stats } from 'node:fs'
 import { lstat, opendir } from 'node:fs/promises'
@@ -54,6 +55,13 @@ async function inspectMarkers(path: string) {
 export default experimental_defineHostEntry({
   contract: hostContract,
   handlers: {
+    async catalog({ root }, { signal }) {
+      try {
+        return await discover(root, signal)
+      } catch {
+        return 'unavailable'
+      }
+    },
     async probe({ root }) {
       try {
         if (!isAbsolute(root) || !(await lstat(root)).isDirectory()) return 'unavailable'

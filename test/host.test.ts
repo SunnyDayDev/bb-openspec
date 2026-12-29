@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { stat, chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
 import entry from '../src/host.ts'
@@ -15,6 +15,7 @@ async function workspace(t: TestContext) {
     root,
     path: join(root, 'openspec'),
     probe: () => host.experimental_call('probe', { root }),
+    catalog: () => host.experimental_call('catalog', { root }),
   }
 }
 
@@ -76,5 +77,27 @@ test('a confirmed but unreadable marker still qualifies without claiming emptine
     assert.equal(await probe(), 'detected')
   } finally {
     await chmod(marker, 0o700)
+  }
+})
+
+async function document(root: string, path: string) {
+  const file = join(root, path)
+  await mkdir(dirname(file), { recursive: true })
+  await writeFile(file, 'private document', { mode: 0 })
+  return { path, mtimeMs: (await stat(file)).mtimeMs }
+}
+
+test('catalog returns only metadata, including a change with just a delta', async t => {
+  const { root, catalog } = await workspace(t)
+  const paths = [
+    'openspec/changes/a/design.md', 'openspec/changes/a/proposal.md', 'openspec/changes/a/tasks.md',
+    'openspec/changes/b/specs/ui/menu/spec.md', 'openspec/specs/spec.md', 'openspec/specs/ui/menu/spec.md',
+  ]
+  const expected = await Promise.all(paths.map(path => document(root, path)))
+  const result = await catalog()
+  assert.notEqual(result, 'unavailable')
+  if (result !== 'unavailable') {
+    assert.equal(result.partial, false)
+    assert.deepEqual(result.documents.sort((a, b) => a.path.localeCompare(b.path)), expected)
   }
 })
