@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. No runtime, UI or plugin manifest exists yet.
+bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. The package has server and app entry points. Both deliberately register no product behavior yet.
 
 | Term | Intended meaning |
 | --- | --- |
@@ -24,12 +24,18 @@ Use DDD terminology and Clean Architecture dependency direction. Apply SOLID, DR
 
 Prefer short methods and cohesive classes with few dependencies. Extract an abstraction when it protects a boundary, makes a test simpler without complicating use, or removes demonstrated duplication. Document material trade-offs in the change design. Drive each scenario with a failing test.
 
+## Package boundaries
+
+- [Server](../src/server.ts) and [app](../src/app.ts) are the composition points for BB registrations. The package uses the stable SDK and leaves the BB runtime to the host.
+- [Preferences](../src/preferences.ts) resolves each stored value independently against global defaults. Keep any future project precedence here. The [BB settings adapter](../src/bb-settings.ts) reads fresh values through the SDK. It is exercised in the fake host only, because registering it would expose controls for actions that do not exist yet. There is no project configuration write.
+- [State keys](../src/state-key.ts) encode the state kind, thread, environment, host and workspace root as a tuple. Pass the resolved workspace identity and skip storage when the key is null. Keep keys private because they contain paths. No persistence or workspace access is required to construct them.
+- [Messages](../src/messages.ts) owns runtime text and formatting. Register another language factory in the typed resource map. TypeScript checks missing keys against English. Keep document text and OpenSpec keywords intact when interpolating. Static plugin identity belongs in the BB manifest.
+
 ## Questions for exploration
 
 - Which project markers count as OpenSpec, and do nested workspaces qualify?
 - Which BB signals distinguish a session edit from a pre-existing working tree change? How should renames, deletions and reverted edits appear?
 - Do the views include active deltas or archived specs? How are missing dates and ties handled?
 - How should an annotation survive a changed document, and who receives it through which BB surface?
-- Which SDK version, rendering approach, test runner and build steps fit the first change?
 
 Check the installed BB SDK before committing to APIs. Resolve questions in the relevant [change](../openspec/README.md) before implementation.

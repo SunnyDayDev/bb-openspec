@@ -2,7 +2,7 @@
 
 ## Local setup
 
-Use Git, Node.js 22.20.0 or newer (CI uses 24) and npm. From the repository root run
+Use Git, Node.js 24 (as in CI) and npm. From the repository root run
 
 ```sh
 export OPENSPEC_TELEMETRY=0
@@ -13,7 +13,17 @@ npm run spec:check
 npm run ci:check
 ```
 
-The lockfile pins OpenSpec 2.4.2. A scoped npm override selects `skills` 1.11.0 to avoid the `tar` advisories reported by npm for the original dependency tree. Recheck the override and skill discovery on upgrades. The [project skills](../.agents/skills/) use the Codex core profile. In BB, inspect discovery with `bb skill list --environment "$BB_ENVIRONMENT_ID"`. No application build or test suite exists. When implementation starts, verify the installed BB SDK and wire the actual build, tests and any required install steps into CI.
+The lockfile pins OpenSpec 2.4.2. A scoped npm override selects `skills` 1.11.0 to avoid the `tar` advisories reported by npm for the original dependency tree. Recheck the override and skill discovery on upgrades. The [project skills](../.agents/skills/) use the Codex core profile. In BB, inspect discovery with `bb skill list --environment "$BB_ENVIRONMENT_ID"`.
+
+## Plugin checks
+
+The root [manifest](../package.json) pins the stable SDK 0.6.343 and the matching BB CLI 0.52.1 for development. Use the npm scripts to run the pinned CLI. No server, plugin installation or reload is needed.
+
+- `npm run typecheck` checks the TypeScript sources and tests against the SDK declarations.
+- `npm test` runs the Node test runner on [plugin tests](../test/) and the CI selector. The SDK fake host exercises server load, install, reload and disposal. The app harness validates frontend registrations. Neither harness exercises a live BB window.
+- `npm run build` invokes `bb plugin build`. The first run downloads the build toolchain. Set `BB_DATA_DIR` to an isolated cache directory if needed. Inspect `dist/server.meta.json` and `dist/app.meta.json` for the plugin ID, version and SDK. Generated files stay out of Git.
+
+BB supplies the SDK at runtime. Keep unshimmed runtime imports in dependencies so a Git install can build with development dependencies, optional packages and lifecycle scripts omitted. The development CLI pulls in its own npm tree with audit findings. Check `npm audit` and `npm audit --omit=dev` separately on upgrades and verify the CLI still matches the SDK.
 
 ## Local Beads
 
@@ -35,7 +45,7 @@ The [workflow](../.github/workflows/test.yml) installs locked dependencies and v
 
 For a mixed PR, a specs-only update can reuse successful code checks from the preceding head only on a synchronize event. Require preserved ancestry, the same merge base, PR number and exact target SHA, and a successful matching workflow with a successful code or reuse step. Follow the run link in the job summary to inspect the evidence. Missing history, an empty diff, API errors or inconclusive results select full checks.
 
-`npm run ci:check` currently tests the selector with temporary Git history and simulated GitHub responses. Add plugin checks to this command with the first code. Keep the workflow run title and check step names aligned with the selector.
+`npm run ci:check` runs type checking, `bb plugin doctor`, tests (including the public SDK import scan and selector with temporary Git history and simulated GitHub responses) and the bundle build. Keep the workflow run title and check step names aligned with the selector.
 
 ## GitHub policy
 
