@@ -56,6 +56,10 @@ export const queries = {
     output: z.union([unavailable, membership.extend({ historyUnavailable: z.literal(true).optional() })]),
     tags: ({ scopeId }: { scopeId: string }) => ['session/' + scopeId],
   },
+  clearSession: {
+    input: input.extend({ scopeId }),
+    output: z.enum(['saved', 'unavailable']),
+  },
   updateSession: {
     input: input.extend({ ...documentParams.shape, action: z.enum(['attach', 'detach']) }),
     output: z.enum(['saved', 'unavailable']),

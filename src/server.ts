@@ -94,6 +94,9 @@ export default function plugin(bb: BbPluginApi): void {
     session(input, { experimental_signal: signal }) {
       return sessions.run(input, signal)
     },
+    async clearSession(input, { experimental_signal: signal }) {
+      return await sessions.run(input, signal, { action: 'clear' }) === 'unavailable' ? 'unavailable' : 'saved'
+    },
     async updateSession(input, { experimental_signal: signal }) {
       return await sessions.run(input, signal, input) === 'unavailable' ? 'unavailable' : 'saved'
     },

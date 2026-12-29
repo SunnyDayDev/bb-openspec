@@ -44,6 +44,11 @@ export class Membership {
     this.ensure(path)
   }
 
+  clear() {
+    this.members.clear()
+    this.identities = {}
+  }
+
   detach(path: string) {
     const key = memberKey(path)
     if (key) this.members.delete(key)

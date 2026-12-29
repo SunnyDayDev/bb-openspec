@@ -8,7 +8,7 @@ import type { HostDocument } from './catalog-cache.ts'
 import { Membership } from './session.ts'
 
 type Context = Scope & { scopeId: string }
-type Action = { path: string, action: 'attach' | 'detach' }
+type Action = { path: string, action: 'attach' | 'detach' } | { action: 'clear' }
 type Scoped = <T>(input: Scope, signal: AbortSignal,
   operation: (root: string, hostId: string, createdAt: number) => Promise<T>) => Promise<T | 'unavailable'>
 
@@ -116,6 +116,10 @@ export function trackSessions(
         // History cannot establish continuity. Start at a fresh head next time.
       }
       const paths = batch?.paths ?? new Set<string>()
+      if (update?.action === 'clear') {
+        paths.clear()
+        session.clear()
+      }
       const targets = new Set(paths)
       if (update?.action === 'attach') targets.add(update.path)
       let documents: HostDocument[] = []
@@ -127,7 +131,7 @@ export function trackSessions(
         for (const path of paths) if (!verified.has(path)) paths.delete(path)
       }
       for (const path of paths) session.touch(path)
-      if (update) session[update.action](update.path)
+      if (update && update.action !== 'clear') session[update.action](update.path)
       session.remember(documents)
       return {
         snapshot: session.snapshot(), identities: session.persisted().identities, recent: [...recent].slice(-replayWindow),
