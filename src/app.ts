@@ -1,6 +1,6 @@
-import { refreshButton } from './refresh.ts'
+import { refreshButton, useVerified } from './refresh.ts'
 import { closeDocument, DocumentTab, documentTab, openDocument } from './document-tab.ts'
-import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { createElement, Fragment, useMemo, useRef, useState } from 'react'
 import {
   definePluginApp, experimental_useAppPanel, experimental_useRpcQuery, experimental_useTabVisible,
   useRpc, type ExperimentalThreadTabProps,
@@ -18,21 +18,6 @@ const catalogTab = { id: 'openspec', context: { kind: 'thread' }, availability: 
 interface Scope {
   threadId: string
   environmentId: string
-}
-
-function useVerified(input: Scope, refetch: () => Promise<void>, enabled = true) {
-  // Even a fresh BB cache entry can predate a worktree switch.
-  const [verified, setVerified] = useState<typeof input>()
-  useEffect(() => {
-    if (!enabled) return
-    let current = true
-    void refetch().then(() => {
-      if (current) setVerified(input)
-    })
-    return () => { current = false }
-  }, [input, enabled, refetch])
-
-  return verified === input
 }
 
 function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {

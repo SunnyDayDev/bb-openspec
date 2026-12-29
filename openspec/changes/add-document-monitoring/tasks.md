@@ -16,7 +16,7 @@
 
 - [x] 3.1 Test host outcomes for missing, unsafe and temporarily unreadable files.
 - [x] 3.2 Verify targeted invalidation and cancellation on supersession and unwatch.
-- [ ] 3.3 Replace document polling and verify reading position, stale feedback, deletion and retry. Document viewer limits.
+- [x] 3.3 Replace document polling and verify reading position, stale feedback, deletion and retry. Document viewer limits.
 
 ## 4. Integration
 

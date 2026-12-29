@@ -53,6 +53,8 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
         `line ${number.format(end.line)}, column ${number.format(end.column)}`,
       loading: 'Loading document…',
       unavailable: 'Document unavailable.',
+      missing: 'Document no longer exists.',
+      stale: 'Refresh failed. Showing the last verified version.',
       launcher: 'Open OpenSpec document',
       declined: 'Could not open this document.',
       title: (title: string, context: string, group?: string) =>

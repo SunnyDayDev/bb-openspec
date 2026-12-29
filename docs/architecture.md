@@ -66,7 +66,9 @@ Check the installed BB SDK before committing to APIs. Resolve questions in the r
 
 The fixed catalog opens a native action tab keyed by its opaque scope and exact relative path. The launcher returns to the catalog. BB owns tab persistence and deduplication. Revalidate the parameters and current thread even for restored tabs.
 
-Only a visible [document tab](../src/document-tab.ts) requests a snapshot, on entry and every five seconds without overlapping calls. A change of context discards pending responses. The server verifies the scope around the request. The [host reader](../src/read-document.ts) checks directory identities, canonical paths and the opened regular file, using read-only flags and fatal UTF-8 decoding. It rejects observed replacements. Portable Node checks cannot guarantee an atomic snapshot of a concurrently changing directory tree. A content digest identifies the original bytes. The plugin imposes no file size threshold, so memory, runtime and BB transport limits apply.
+Only a visible [document tab](../src/document-tab.ts) requests a snapshot on entry, relevant file or ancestor notifications, reported event loss and manual refresh. A watched query shares a cancellation signal for the current revision. Superseding events and unwatch abort pending reads. The viewer keeps a verified version in mounted state across temporary file I/O failures with a visible warning. Missing files get explicit feedback. Access denial, unverifiable paths and transport errors withhold content. Without native events use Refresh or reopen the tab.
+
+A change of context discards pending responses. The server verifies the scope around the request. The [host reader](../src/read-document.ts) checks directory identities, canonical paths and the opened regular file, using read-only flags and fatal UTF-8 decoding. It rejects observed replacements. Portable Node checks cannot guarantee an atomic snapshot of a concurrently changing directory tree. A content digest identifies the original bytes. The plugin imposes no file size threshold, so memory, runtime and BB transport limits apply.
 
 ## Markdown and selections
 

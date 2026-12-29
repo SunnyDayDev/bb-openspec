@@ -539,7 +539,7 @@ test('ignore malformed parameters, hidden tabs and late results after a thread s
   assert.equal(slot.inspection.rpcCalls.length, 2)
 })
 
-test('recheck visible documents independently after deletion and recovery', async t => {
+test('recheck only affected visible documents and recover after RPC errors', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] })
   const tab = await documentTab()
   let failed = false
@@ -557,13 +557,18 @@ test('recheck visible documents independently after deletion and recovery', asyn
   const main = mount(params.path)
   const sibling = mount('openspec/specs/other/spec.md')
   await act(async () => {})
+  await act(async () => t.mock.timers.tick(15000))
+  assert.equal(main.inspection.rpcCalls.length, 1)
+  const tags = queries.document.tags({ ...params, threadId: 't1', environmentId: 'e1' })
   failed = true
-  await act(async () => t.mock.timers.tick(5000))
-  assert.equal(main.container.textContent, 'Document unavailable.')
+  await main.behavior.experimental_invalidateRpc(tags)
+  await sibling.behavior.experimental_invalidateRpc(tags)
+  await main.findByText('Document unavailable.')
+  assert.equal(sibling.inspection.rpcCalls.length, 1)
   assert.equal(sibling.container.querySelector('article')?.textContent, snapshot.source)
   failed = false
-  await act(async () => t.mock.timers.tick(5000))
-  assert.equal(main.container.querySelector('article')?.textContent, snapshot.source)
+  await main.behavior.experimental_invalidateRpc(tags)
+  await waitFor(() => assert.equal(main.container.querySelector('article')?.textContent, snapshot.source))
   main.lifecycle.unmount()
   await act(async () => t.mock.timers.tick(5000))
   assert.equal(main.inspection.rpcCalls.length, 3)
@@ -585,7 +590,6 @@ test('distinguish a delta named Tasks from its change checklist', async t => {
 })
 
 test('refresh progress only for the active Tasks document', async t => {
-  t.mock.timers.enable({ apis: ['setInterval'] })
   const tab = await documentTab()
   let current = { ...snapshot, source: '- [ ] review' }
   const mount = (path: string) => {
@@ -599,14 +603,22 @@ test('refresh progress only for the active Tasks document', async t => {
   const spec = mount('openspec/changes/cart/specs/Tasks/spec.md')
   await act(async () => {})
   assert.ok(spec.container.querySelector('input:disabled'))
-  assert.equal(spec.container.querySelector('[role=meter]'), null)
+  assert.ok(!spec.container.querySelector('[role=meter]'))
   assert.equal(tasks.getByRole('meter').textContent, '0/1 done · 0%')
+  const update = () => tasks.behavior.experimental_invalidateRpc(queries.document.tags({
+    ...params, path: 'openspec/changes/cart/tasks.md', threadId: 't1', environmentId: 'e1',
+  }))
+  const metrics = dom.window.HTMLElement.prototype
+  t.mock.getter(metrics, 'scrollHeight', () => 600)
+  t.mock.getter(metrics, 'clientHeight', () => 100)
+  tasks.container.querySelector('article')!.scrollTop = 73
   current = { source: '- [x] review', revision: 'c'.repeat(64) }
-  await act(async () => t.mock.timers.tick(5000))
-  assert.equal(tasks.getByRole('meter').textContent, '1/1 done · 100%')
+  await update()
+  await waitFor(() => assert.equal(tasks.getByRole('meter').textContent, '1/1 done · 100%'))
+  assert.equal(tasks.container.querySelector('article')!.scrollTop, 73)
   current = snapshot
-  await act(async () => t.mock.timers.tick(5000))
-  assert.equal(tasks.queryByRole('meter'), null)
+  await update()
+  await waitFor(() => assert.ok(!tasks.queryByRole('meter')))
 })
 
 test('show progress in full and scoped trees through disclosure and sibling searches', async () => {
@@ -802,4 +814,57 @@ test('restore reading position and folds across switches, isolate scope and forg
   await check('t1', file.scopeId, 241)
   await tab.onClose!({ ...props, params: file })
   await check('t1', file.scopeId, 0)
+})
+
+test('mark only verified content stale during a temporary failure and retry manually', async t => {
+  const tab = await documentTab()
+  type Result = typeof snapshot | 'temporary' | 'unavailable'
+  let result: Result = 'temporary'
+  const slot = renderSlot(tab, { ...props, params }, {
+    experimental_rpcContract: queries, rpc: { document: () => result },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const refresh = async (value: Result) => {
+    result = value
+    const calls = slot.inspection.rpcCalls.length
+    fireEvent.click(slot.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => {
+      assert.equal(slot.inspection.rpcCalls.length, calls + 1)
+      assert.ok(!slot.getByRole('button', { name: 'Refresh' }).hasAttribute('disabled'))
+    })
+  }
+  await slot.findByText('Document unavailable.')
+  await refresh(snapshot)
+  const article = slot.getByRole('article')
+  await refresh('temporary')
+  assert.equal(slot.getByRole('status').textContent, 'Refresh failed. Showing the last verified version.')
+  assert.ok(slot.getByRole('article') === article)
+  await refresh(snapshot)
+  assert.ok(!slot.queryByRole('status'))
+  await refresh('unavailable')
+  await refresh('temporary')
+  slot.getByText('Document unavailable.')
+  assert.ok(!slot.queryByRole('article'))
+})
+
+test('replace deleted content with missing feedback until the file returns', async t => {
+  const tab = await documentTab()
+  let result: typeof snapshot | 'missing' | 'temporary' = snapshot
+  const slot = renderSlot(tab, { ...props, params }, {
+    experimental_rpcContract: queries, rpc: { document: () => result },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const tags = queries.document.tags({ ...params, threadId: 't1', environmentId: 'e1' })
+  await slot.findByText(snapshot.source)
+  result = 'missing'
+  await slot.behavior.experimental_invalidateRpc(tags)
+  await slot.findByText('Document no longer exists.')
+  assert.ok(!slot.queryByRole('article'))
+  result = 'temporary'
+  fireEvent.click(slot.getByRole('button', { name: 'Refresh' }))
+  await slot.findByText('Document unavailable.')
+  assert.ok(!slot.queryByRole('article'))
+  result = snapshot
+  await slot.behavior.experimental_invalidateRpc(tags)
+  await slot.findByText(snapshot.source)
 })

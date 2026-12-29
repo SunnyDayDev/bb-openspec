@@ -1,8 +1,9 @@
+import { refreshButton, useVerified } from './refresh.ts'
 import type { Bookmark } from './reading-position.ts'
 import { Markdown } from './markdown.ts'
 import { classify } from './catalog.ts'
-import { createElement as h, useEffect, useState } from 'react'
-import { experimental_useAppPanel, experimental_useTabVisible, useRpc, type ExperimentalThreadActionTabProps } from '@get-bb/plugin-sdk/app'
+import { createElement as h, useEffect, useMemo, useState } from 'react'
+import { experimental_useAppPanel, experimental_useTabVisible, experimental_useRpcQuery, type ExperimentalThreadActionTabProps } from '@get-bb/plugin-sdk/app'
 import type { z } from 'zod'
 import { documentParams, queries } from './activation.ts'
 import { messages } from './messages.ts'
@@ -12,7 +13,6 @@ export const documentTab = { id: 'document', context: { kind: 'thread' }, availa
 const bookmarks = new Map<string, Bookmark>()
 const fragments = new Map<string, string>()
 type Input = z.infer<typeof queries.document.input>
-type Result = z.infer<typeof queries.document.output>
 
 function identity({ threadId, environmentId, scopeId, path }: Input) {
   return JSON.stringify([threadId, environmentId, scopeId, path])
@@ -53,35 +53,25 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
   const panel = experimental_useAppPanel()
   const id = identity({ threadId, environmentId, scopeId, path })
   const [bookmark] = useState<Bookmark>(() => bookmarks.get(id) ?? {})
-  const rpc = useRpc<typeof queries>()
-  const [result, setResult] = useState<Result>()
+  useEffect(() => { bookmarks.set(id, bookmark) }, [id, bookmark])
+  const input = useMemo(() => ({ threadId, environmentId, path, scopeId }), [threadId, environmentId, path, scopeId])
+  const { data, error, refetch, isFetching } = experimental_useRpcQuery({ contract: queries, method: 'document', input })
+  const ready = useVerified(input, refetch)
+  const result = error ? 'unavailable' : ready ? data : undefined
+  const [last, setLast] = useState<{ source: string, revision: string }>()
+  const snapshot = result === 'temporary' ? last : typeof result === 'object' ? result : undefined
   useEffect(() => {
-    bookmarks.set(id, bookmark)
-    let active = true
-    let pending = false
-    async function refresh() {
-      if (pending) return
-      pending = true
-      try {
-        const next = await rpc.call('document', { threadId, environmentId, path, scopeId })
-        if (active) setResult(next)
-      } catch {
-        if (active) setResult('unavailable')
-      } finally {
-        pending = false
-      }
-    }
-    void refresh()
-    const timer = setInterval(refresh, 5000)
-    return () => {
-      active = false
-      clearInterval(timer)
-    }
-  }, [bookmark, id, rpc, threadId, environmentId, path, scopeId])
+    if (snapshot?.revision !== last?.revision) setLast(snapshot)
+  }, [snapshot, last])
   if (!result) return status(labels.loading)
-  if (typeof result === 'string') return status(labels.unavailable)
+  const refresh = refreshButton(refetch, isFetching)
+  if (!snapshot) {
+    const message = result === 'missing' ? labels.missing : labels.unavailable
+    return h('div', { className: 'flex items-center gap-1 p-2' }, status(message), refresh)
+  }
   return h(Markdown, {
-    ...result, path, bookmark, tasks: classify(path)?.kind === 'tasks',
+    refresh, stale: result === 'temporary',
+    ...snapshot, path, bookmark, tasks: classify(path)?.kind === 'tasks',
     openDocument: (path, fragment) => openDocument(panel, { threadId, environmentId, scopeId, path }, fragment),
     takeFragment() {
       const fragment = fragments.get(id)
