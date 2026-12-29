@@ -1,6 +1,6 @@
 ## 1. Readable entries
 
-- [ ] 1.1 Test and implement reversible ordinary lines, including absent fields and exact escaped Unicode feedback.
+- [x] 1.1 Test and implement reversible ordinary lines, including absent fields and exact escaped Unicode feedback.
 - [ ] 1.2 Verify relocated and stale lines retain the original context and distinguish current ranges.
 - [ ] 1.3 Test validated offset metadata and generic resolution for copied and invalid identifiers.
 
