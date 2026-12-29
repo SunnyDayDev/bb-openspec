@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { createFakePluginHost, makeThreadResponse } from '@get-bb/plugin-sdk/testing'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
+import entry from '../src/host.ts'
 import plugin from '../src/server.ts'
 
 const scope = { threadId: 'thread', environmentId: 'worktree' }
 
-function setup(t: TestContext, onProbe = () => {}) {
+function setup(t: TestContext, onProbe = () => {}, realCatalog = false) {
+  const host = experimental_createHostEntryHarness(entry)
+  t.after(() => host.experimental_dispose())
   const thread = makeThreadResponse({ id: scope.threadId, environmentId: scope.environmentId })
   const environment = {
     id: scope.environmentId, projectId: thread.projectId, path: '/linked', hostId: 'remote',
@@ -28,6 +35,9 @@ function setup(t: TestContext, onProbe = () => {}) {
     experimental_callHostRpc({ hostId, method, input }) {
       calls.push({ hostId, method, input })
       onProbe()
+      if (method === 'catalog' && realCatalog) {
+        return host.experimental_call('catalog', input as { root: string, paths?: string[] })
+      }
       if (method === 'watch') return true
       if (method === 'unwatch') return null
       if (method === 'document') return { source: 'body', revision: 'a'.repeat(64) }
@@ -222,5 +232,48 @@ test('worker exit invalidates its reads and reconnects without accepting old sig
   assert.notDeepEqual(calls.at(-1), calls[0])
   await behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'watch-error' })
   assert.equal(inspection.experimental_rpcInvalidations.length, 2)
+  stop()
+})
+
+test('apply one catalog patch per burst, reconcile moves and rescan lost updates', async t => {
+  const { environment, catalog, calls, harness } = setup(t, undefined, true)
+  const root = await mkdtemp(join(tmpdir(), 'patch-'))
+  t.after(() => rm(root, { force: true, recursive: true }))
+  Object.assign(environment, { path: root })
+  const folder = 'openspec/changes/edit'
+  const path = folder + '/tasks.md'
+  const other = 'openspec/specs/keep/spec.md'
+  await mkdir(join(root, folder), { recursive: true })
+  await mkdir(join(root, 'openspec/specs/keep'), { recursive: true })
+  await writeFile(join(root, other), '')
+  const { behavior, inspection } = harness
+  const stop = behavior.experimental_watchRpc('catalog', { input: scope })
+  await settle()
+  const { input: { id } } = calls[0] as { input: { id: string } }
+  const signal = (paths: string[]) => behavior.experimental_emitHostSignal('remote', 'files',
+    { id, kind: 'changed', paths })
+  const read = async () => (await catalog() as { documents: import('../src/catalog.ts').DocumentMetadata[] }).documents
+  const keep = (await read())[0]
+  await writeFile(join(root, path), '- [ ] new')
+  await signal([path, path])
+  assert.deepEqual((await read()).map(file => file.path).sort(), [path, other])
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [path] } })
+  await writeFile(join(root, 'temp'), '- [x] done')
+  await rename(join(root, 'temp'), join(root, path))
+  await signal([path])
+  assert.equal((await read()).find(file => file.path === path)?.progress?.done, 1)
+  const moved = 'openspec/changes/moved'
+  await rename(join(root, folder), join(root, moved))
+  await signal([folder, moved, moved + '/tasks.md'])
+  const files = await read()
+  assert.deepEqual(files, [keep, { ...files[1], path: moved + '/tasks.md' }])
+  await rm(join(root, moved), { recursive: true })
+  await signal([moved])
+  assert.deepEqual(await read(), [keep])
+  await rm(join(root, other))
+  await behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'rescan-required' })
+  assert.deepEqual(await read(), [])
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root } })
+  assert.equal(inspection.experimental_rpcInvalidations.length, 6)
   stop()
 })

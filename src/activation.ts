@@ -34,6 +34,7 @@ export const queries = {
   document: { input: input.extend(documentParams.shape), output: documentResult },
   activation: { input, output: activation, tags: (scope: Scope) => [readTag('activation', scope)] },
   catalog: {
+    tags: (scope: Scope) => [readTag('catalog', scope)],
     input,
     output: z.union([unavailable, inventory.extend({ scopeId, navigation, storageError: z.boolean() })]),
   },

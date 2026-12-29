@@ -1,3 +1,5 @@
+import { CatalogCache } from './catalog-cache.ts'
+import { catalogHint } from './monitoring.ts'
 import { randomUUID } from 'node:crypto'
 import type { BbPluginApi, ExperimentalHostClient } from '@get-bb/plugin-sdk'
 import type { hostContract, hostSignals } from './host-contract.ts'
@@ -10,6 +12,7 @@ type Resolve = (bb: BbPluginApi, thread: string, env: string, signal: AbortSigna
 interface Observer {
   scope: Scope
   tag: string
+  catalog?: CatalogCache
   hostId?: string
   id?: string
   signal: AbortSignal
@@ -32,6 +35,7 @@ export function monitorReads(bb: BbPluginApi, host: Host, resolve: Resolve) {
   async function connect(observer: Observer) {
     const { scope, tag, signal } = observer
     const current = () => resolve(bb, scope.threadId, scope.environmentId, signal)
+    observer.catalog?.invalidate()
     const id = observer.id = randomUUID()
     try {
       const workspace = await current()
@@ -65,6 +69,11 @@ export function monitorReads(bb: BbPluginApi, host: Host, resolve: Resolve) {
   bb.onDispose(host.experimental_onSignal('files', ({ hostId, payload }) => {
     for (const observer of active.values()) {
       if (observer.id !== payload.id || observer.hostId !== hostId) continue
+      if (observer.catalog) {
+        const paths = payload.kind === 'changed' ? payload.paths.filter(catalogHint) : undefined
+        if (paths?.length === 0) continue
+        observer.catalog.invalidate(paths)
+      }
       bb.rpc.experimental_invalidate([observer.tag])
     }
   }))
@@ -86,14 +95,20 @@ export function monitorReads(bb: BbPluginApi, host: Host, resolve: Resolve) {
     retire(o => o.scope.environmentId === removal.environmentId))
   bb.events.on('experimental_host.deleted', ({ host }) => retire(o => o.hostId === host.id))
 
-  bb.rpc.experimental_whileWatched('activation', (read, signal) => {
-    const parsed = queries.activation.input.safeParse('input' in read ? read.input : null)
-    if (!parsed.success || signal.aborted) return
-    const scope = parsed.data
-    const tag = readTag('activation', scope)
-    const observer = { scope, tag, signal }
-    active.set(tag, observer)
-    signal.addEventListener('abort', () => stop(observer), { once: true })
-    return connect(observer)
-  })
+  for (const method of ['activation', 'catalog'] as const) {
+    bb.rpc.experimental_whileWatched(method, (read, signal) => {
+      const parsed = queries[method].input.safeParse('input' in read ? read.input : null)
+      if (!parsed.success || signal.aborted) return
+      const scope = parsed.data
+      const tag = readTag(method, scope)
+      const catalog = method === 'catalog' ? new CatalogCache() : undefined
+      const observer = { scope, tag, signal, catalog }
+      active.set(tag, observer)
+      signal.addEventListener('abort', () => stop(observer), { once: true })
+      return connect(observer)
+    })
+  }
+  return {
+    catalog: (scope: Scope) => active.get(readTag('catalog', scope))?.catalog,
+  }
 }

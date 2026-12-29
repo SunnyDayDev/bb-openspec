@@ -59,9 +59,10 @@ export default function plugin(bb: BbPluginApi): void {
     },
     catalog(input, { experimental_signal: signal }) {
       return scoped(input, signal, async (root, hostId) => {
-        const result = await host.call('catalog', { root }, { hostId, signal })
-        if (result === 'unavailable') return result
         const scopeId = navigationKey(input, root, hostId)
+        const scan = (paths?: string[]) => host.call('catalog', paths ? { root, paths } : { root }, { hostId, signal })
+        const result = await (monitors.catalog(input)?.read(scopeId, scan) ?? scan())
+        if (result === 'unavailable') return result
         await writes.get(scopeId)
         try {
           const navigation = restoreNavigation(await bb.storage.kv.get(scopeId))
@@ -92,5 +93,5 @@ export default function plugin(bb: BbPluginApi): void {
       }
     },
   })
-  monitorReads(bb, host, resolveWorkspace)
+  const monitors = monitorReads(bb, host, resolveWorkspace)
 }
