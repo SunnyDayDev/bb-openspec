@@ -4,9 +4,9 @@ This index covers the plugin's customer-visible behavior. The [architecture](../
 
 | Capability | Canonical spec | Behavioral checks |
 | --- | --- | --- |
-| OpenSpec activation | [Root markers, worktree scope and the native thread tab](specs/openspec-activation/spec.md) | [Host](../test/host.test.ts), [server](../test/activation.test.ts), [tab](../test/tab.test.ts) |
-| Spec catalog | [Discovery, task progress, search, ordering and remembered navigation](specs/spec-catalog/spec.md) | [Host](../test/host.test.ts), [scope](../test/activation.test.ts), [catalog](../test/catalog.test.ts), [navigation](../test/navigation.test.ts), [panel](../test/tab.test.ts) |
-| Document viewer | [Native tabs, outline, find, internal links, reading position, semantic Markdown, task progress and source coordinates](specs/document-viewer/spec.md) | [Access](../test/host.test.ts), [scope](../test/activation.test.ts), [tabs](../test/tab.test.ts), [Markdown, navigation and selection](../test/markdown.test.ts) |
+| OpenSpec activation | [Root markers, native monitoring, worktree scope and the thread tab](specs/openspec-activation/spec.md) | [Host](../test/host.test.ts), [server](../test/activation.test.ts), [tab](../test/tab.test.ts) |
+| Spec catalog | [Discovery, incremental refresh, task progress, search, ordering and remembered navigation](specs/spec-catalog/spec.md) | [Host](../test/host.test.ts), [scope](../test/activation.test.ts), [catalog](../test/catalog.test.ts), [navigation](../test/navigation.test.ts), [panel](../test/tab.test.ts) |
+| Document viewer | [Native tabs, live updates and recovery, outline, find, internal links, reading position, semantic Markdown, task progress and source coordinates](specs/document-viewer/spec.md) | [Access](../test/host.test.ts), [scope](../test/activation.test.ts), [tabs](../test/tab.test.ts), [Markdown, navigation and selection](../test/markdown.test.ts) |
 
 ## Coverage
 
