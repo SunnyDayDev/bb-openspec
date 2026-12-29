@@ -26,12 +26,18 @@ export const documentParams = z.strictObject({ scopeId, path: documentPath })
 
 export type Scope = z.infer<typeof input>
 
-export function readTag(method: string, { threadId, environmentId }: Scope) {
-  return JSON.stringify([method, threadId, environmentId])
+export type DocumentInput = Scope & z.infer<typeof documentParams>
+
+export function readTag(method: string, scope: Scope | DocumentInput) {
+  const identity = 'path' in scope ? [scope.scopeId, scope.path] : []
+  return JSON.stringify([method, scope.threadId, scope.environmentId, ...identity])
 }
 
 export const queries = {
-  document: { input: input.extend(documentParams.shape), output: documentResult },
+  document: {
+    input: input.extend(documentParams.shape), output: documentResult,
+    tags: (scope: DocumentInput) => [readTag('document', scope)],
+  },
   activation: { input, output: activation, tags: (scope: Scope) => [readTag('activation', scope)] },
   catalog: {
     tags: (scope: Scope) => [readTag('catalog', scope)],

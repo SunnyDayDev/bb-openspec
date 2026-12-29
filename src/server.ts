@@ -40,7 +40,7 @@ export default function plugin(bb: BbPluginApi): void {
       const { root, hostId, projectId } = workspace
       const result = await operation(root, hostId)
       const current = await resolve()
-      return current?.root === root && current.hostId === hostId && current.projectId === projectId
+      return !signal.aborted && current?.root === root && current.hostId === hostId && current.projectId === projectId
         ? result : 'unavailable'
     } catch {
       return 'unavailable'
@@ -51,7 +51,8 @@ export default function plugin(bb: BbPluginApi): void {
     activation(input, { experimental_signal: signal }) {
       return scoped(input, signal, (root, hostId) => host.call('probe', { root }, { hostId, signal }))
     },
-    document(input, { experimental_signal: signal }) {
+    document(input, { experimental_signal }) {
+      const signal = monitors.document(input, experimental_signal)
       return scoped(input, signal, async (root, hostId) => {
         if (navigationKey(input, root, hostId) !== input.scopeId) return 'unavailable' as const
         return host.call('document', { root, path: input.path }, { hostId, signal })
@@ -93,5 +94,5 @@ export default function plugin(bb: BbPluginApi): void {
       }
     },
   })
-  const monitors = monitorReads(bb, host, resolveWorkspace)
+  const monitors = monitorReads(bb, host, resolveWorkspace, navigationKey)
 }

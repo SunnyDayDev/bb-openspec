@@ -10,7 +10,7 @@ import plugin from '../src/server.ts'
 
 const scope = { threadId: 'thread', environmentId: 'worktree' }
 
-function setup(t: TestContext, onProbe = () => {}, realCatalog = false) {
+function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocument?: (signal: AbortSignal) => Promise<unknown>) {
   const host = experimental_createHostEntryHarness(entry)
   t.after(() => host.experimental_dispose())
   const thread = makeThreadResponse({ id: scope.threadId, environmentId: scope.environmentId })
@@ -32,7 +32,7 @@ function setup(t: TestContext, onProbe = () => {}, realCatalog = false) {
       threads: { get: async () => thread },
       environments: { get: async () => ({ ...environment, additionalPaths: [...environment.additionalPaths] }) },
     },
-    experimental_callHostRpc({ hostId, method, input }) {
+    experimental_callHostRpc({ hostId, method, input, signal }) {
       calls.push({ hostId, method, input })
       onProbe()
       if (method === 'catalog' && realCatalog) {
@@ -40,6 +40,7 @@ function setup(t: TestContext, onProbe = () => {}, realCatalog = false) {
       }
       if (method === 'watch') return true
       if (method === 'unwatch') return null
+      if (method === 'document' && onDocument) return onDocument(signal!)
       if (method === 'document') return { source: 'body', revision: 'a'.repeat(64) }
       return method === 'catalog' ? { documents: [], partial: false } : 'empty'
     },
@@ -276,4 +277,34 @@ test('apply one catalog patch per burst, reconcile moves and rescan lost updates
   assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root } })
   assert.equal(inspection.experimental_rpcInvalidations.length, 6)
   stop()
+})
+
+test('cancel superseded document reads on matching events and unwatch only', async t => {
+  let pending!: AbortSignal
+  let finish!: () => void
+  const { calls, catalog, harness } = setup(t, undefined, false, signal => {
+    pending = signal
+    return new Promise(resolve => {
+      finish = () => resolve({ source: 'obsolete', revision: 'a'.repeat(64) })
+    })
+  })
+  const { behavior, inspection } = harness
+  const { scopeId } = await catalog() as { scopeId: string }
+  const input = { ...scope, scopeId, path: 'openspec/specs/name/spec.md' }
+  const stop = behavior.experimental_watchRpc('document', { input })
+  await settle()
+  const { input: { id } } = calls[1] as { input: { id: string } }
+  const changed = (path: string) => behavior.experimental_emitHostSignal('remote', 'files',
+    { id, kind: 'changed', paths: [path] })
+  for (const cancel of [() => changed(input.path), () => changed('openspec/specs/name'), stop]) {
+    const read = behavior.callRpc('document', input)
+    await settle()
+    await changed('openspec/specs/name2/spec.md')
+    assert.equal(pending.aborted, false)
+    await cancel()
+    assert.equal(pending.aborted, true)
+    finish()
+    assert.equal(await read, 'unavailable')
+  }
+  assert.equal(inspection.experimental_rpcInvalidations.length, 3)
 })

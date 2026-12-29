@@ -3,14 +3,15 @@ import { catalogHint } from './monitoring.ts'
 import { randomUUID } from 'node:crypto'
 import type { BbPluginApi, ExperimentalHostClient } from '@get-bb/plugin-sdk'
 import type { hostContract, hostSignals } from './host-contract.ts'
-import { queries, readTag, type Scope } from './activation.ts'
+import { queries, readTag, type Scope, type DocumentInput } from './activation.ts'
 
 type Host = ExperimentalHostClient<typeof hostContract, typeof hostSignals>
 type Resolve = (bb: BbPluginApi, thread: string, env: string, signal: AbortSignal) =>
   Promise<{ hostId: string, root: string, projectId: string } | undefined>
 
 interface Observer {
-  scope: Scope
+  scope: Scope | DocumentInput
+  pending?: AbortController
   tag: string
   catalog?: CatalogCache
   hostId?: string
@@ -18,7 +19,10 @@ interface Observer {
   signal: AbortSignal
 }
 
-export function monitorReads(bb: BbPluginApi, host: Host, resolve: Resolve) {
+export function monitorReads(
+  bb: BbPluginApi, host: Host, resolve: Resolve,
+  workspaceKey: (scope: Scope, root: string, hostId: string) => string,
+) {
   const active = new Map<string, Observer>()
 
   function release(hostId: string, id: string) {
@@ -28,6 +32,7 @@ export function monitorReads(bb: BbPluginApi, host: Host, resolve: Resolve) {
   function stop(observer: Observer) {
     if (active.get(observer.tag) !== observer) return
     active.delete(observer.tag)
+    observer.pending?.abort()
     if (observer.id && observer.hostId) release(observer.hostId, observer.id)
     observer.id = undefined
   }
@@ -36,11 +41,14 @@ export function monitorReads(bb: BbPluginApi, host: Host, resolve: Resolve) {
     const { scope, tag, signal } = observer
     const current = () => resolve(bb, scope.threadId, scope.environmentId, signal)
     observer.catalog?.invalidate()
+    observer.pending?.abort()
+    observer.pending = undefined
     const id = observer.id = randomUUID()
     try {
       const workspace = await current()
       if (!workspace || id !== observer.id) return
       const { root, hostId, projectId } = workspace
+      if ('path' in scope && scope.scopeId !== workspaceKey(scope, root, hostId)) return
       observer.hostId = hostId
       const started = await host.call('watch', { root, id }, { hostId, signal })
       if (id !== observer.id) {
@@ -69,6 +77,13 @@ export function monitorReads(bb: BbPluginApi, host: Host, resolve: Resolve) {
   bb.onDispose(host.experimental_onSignal('files', ({ hostId, payload }) => {
     for (const observer of active.values()) {
       if (observer.id !== payload.id || observer.hostId !== hostId) continue
+      const { scope } = observer
+      if ('path' in scope) {
+        if (payload.kind === 'changed' && !payload.paths.some(path =>
+          scope.path === path || scope.path.startsWith(path + '/'))) continue
+        observer.pending?.abort()
+        observer.pending = undefined
+      }
       if (observer.catalog) {
         const paths = payload.kind === 'changed' ? payload.paths.filter(catalogHint) : undefined
         if (paths?.length === 0) continue
@@ -95,7 +110,7 @@ export function monitorReads(bb: BbPluginApi, host: Host, resolve: Resolve) {
     retire(o => o.scope.environmentId === removal.environmentId))
   bb.events.on('experimental_host.deleted', ({ host }) => retire(o => o.hostId === host.id))
 
-  for (const method of ['activation', 'catalog'] as const) {
+  for (const method of ['activation', 'catalog', 'document'] as const) {
     bb.rpc.experimental_whileWatched(method, (read, signal) => {
       const parsed = queries[method].input.safeParse('input' in read ? read.input : null)
       if (!parsed.success || signal.aborted) return
@@ -109,6 +124,12 @@ export function monitorReads(bb: BbPluginApi, host: Host, resolve: Resolve) {
     })
   }
   return {
+    document(input: DocumentInput, signal: AbortSignal) {
+      const observer = active.get(readTag('document', input))
+      if (!observer) return signal
+      observer.pending ??= new AbortController()
+      return AbortSignal.any([signal, observer.pending.signal])
+    },
     catalog: (scope: Scope) => active.get(readTag('catalog', scope))?.catalog,
   }
 }
