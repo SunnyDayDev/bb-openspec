@@ -33,19 +33,27 @@ Prefer short methods and cohesive classes with few dependencies. Extract an abst
 
 ## Activation
 
-The [server](../src/server.ts) accepts only thread and environment IDs. It verifies the association, project and active, ready environment before and after each probe. Only the primary path and explicit host from BB are used, including for Git worktrees. Access failures return a generic unavailable status. The activation response contains no paths or diagnostics.
+The [server](../src/server.ts) accepts only thread and environment IDs for activation. It verifies the association, project and active, ready environment before and after each probe. Only the primary path and explicit host from BB are used, including for Git worktrees. Access failures return a generic unavailable status. The activation response contains no paths or diagnostics.
 
 The [host probe](../src/host.ts) checks direct markers in the primary workspace's own `openspec/` folder. Regular `config.yaml` and `config.yml` files qualify regardless of contents. So do `specs/` and `changes/` directories. The probe skips symbolic links and nested projects. It checks for a first entry under each marker directory to distinguish empty roots from potential content. If the host can confirm a marker directory but lacks listing permission, the tab remains available and the catalog can report a partial listing. Directory identity checks reduce races during a snapshot. Later document reads must independently enforce confinement.
 
-The [app](../src/app.ts) shares a query keyed by thread and environment between the fixed tab and its visibility hook. Each context needs a fresh result, even on a quick return to a cached thread. The visibility hook polls after five idle seconds and cleans up on unmount. The panel uses a live status region and inherits the BB theme. Only the mounted panel requests document metadata when activation finds entries. Its catalog query revalidates on context entry. Disclosure state belongs to the mounted tree.
+The [app](../src/app.ts) shares a query keyed by thread and environment between the fixed tab and its visibility hook. Each context needs a fresh result, even on a quick return to a cached thread. The visibility hook polls after five idle seconds and cleans up on unmount. The panel uses a live status region and inherits the BB theme. Only the mounted panel requests document metadata when activation finds entries. Its catalog query revalidates on context entry. Search text and temporary disclosure state belong to the mounted tree.
 
 ## Catalog discovery
 
-The server checks the thread and primary workspace before and after each catalog call just as it does for activation. The [host walk](../src/discovery.ts) inspects metadata under that root and skips links. The [classifier](../src/catalog.ts) accepts slash-separated relative paths. A document identity combines the resolved workspace scope with this exact path. Keep the scope private. The app receives relative paths, modification times and a completeness flag.
+The server checks the thread and primary workspace before and after each catalog call just as it does for activation. The [host walk](../src/discovery.ts) inspects metadata under that root and skips links. The [classifier](../src/catalog.ts) accepts slash-separated relative paths. A document identity combines the resolved workspace scope with this exact path. Keep the scope private. The app receives relative paths, modification times, a completeness flag and scoped navigation.
 
 For a watcher, classify event paths and recheck filesystem metadata in that scope. For a viewer, resolve the thread again, validate the supported identity and enforce confinement when opening the file. Neither a watcher event nor a previous listing grants permission to read content.
 
 Group by active change name and keep canonical specifications separate. Preserve full capability paths, order artifacts as Proposal, Design, Tasks, Specs and derive each change timestamp from the maximum modification time across those documents. Archives and unrelated files have no effect.
+
+## Catalog navigation
+
+Pass a view's metadata to `groupCatalog` with the selected order, then apply `filterCatalog` to the grouped result. Filtering never changes dates or expands the view's membership. The tree keeps search disclosure separate from remembered collapsed IDs.
+
+The [navigation model](../src/navigation.ts) accepts effective defaults and recovers each field separately. All specs is the only available screen. Keep the preferred view (initially Current session) intact during fallback. Global setting registration is still separate.
+
+The server returns navigation with the verified catalog. It derives an opaque key from the navigation tuple and checks it again against the resolved workspace on every save. The key alone grants no access. Writes run in arrival order per key. A returning panel waits for pending writes. BB plugin KV holds only view, sort and collapsed IDs. The 256 KB row limit can affect exceptionally large collapsed trees. If storage fails, the panel warns and keeps local choices. No search string or document contents are stored.
 
 ## Questions for exploration
 

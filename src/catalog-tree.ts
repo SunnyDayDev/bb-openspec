@@ -1,9 +1,10 @@
-import { createElement as h, Fragment, useMemo, useState, type ReactNode } from 'react'
+import { createElement as h, Fragment, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import { experimental_Icon as Icon } from '@get-bb/plugin-sdk/app'
-import { groupCatalog, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
+import { filterCatalog, groupCatalog, sortOrders, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
+import type { Navigation } from './navigation.ts'
 import { messages } from './messages.ts'
 
-const labels = messages().catalog
+const { catalog: labels, settings } = messages()
 const icons = {
   proposal: 'FileText', design: 'Compass', tasks: 'ListChecks', delta: 'FileDiff', canonical: 'BookOpen',
 }
@@ -20,9 +21,36 @@ function documentRow(file: CatalogDocument) {
   }, icon(icons[file.kind]), h('bdi', { className: 'truncate' }, title))
 }
 
-export function CatalogTree({ documents }: { documents: DocumentMetadata[] }) {
-  const { changes, specifications } = useMemo(() => groupCatalog(documents), [documents])
-  const [collapsed, setCollapsed] = useState(new Set<string>())
+interface TreeProps {
+  documents: DocumentMetadata[]
+  choices: Navigation
+  update: (next: Navigation) => void
+}
+
+export function CatalogTree({ documents, choices, update }: TreeProps) {
+  const { sort } = choices
+  const view = useMemo(() => groupCatalog(documents, sort), [documents, sort])
+  const [query, setQuery] = useState('')
+  const { changes, specifications } = useMemo(() => filterCatalog(view, query), [view, query])
+  const saved = useMemo(() => new Set(choices.collapsed), [choices.collapsed])
+  const [temporary, setTemporary] = useState(new Set<string>())
+  const collapsed = query.trim() ? temporary : saved
+
+  function setCollapsed(next: Set<string>) {
+    if (query.trim()) setTemporary(next)
+    else update({ ...choices, collapsed: [...next] })
+  }
+
+  function collapseAll() {
+    const next = new Set<string>()
+    if (changes.length) next.add('changes')
+    if (specifications.length) next.add('specifications')
+    for (const change of changes) {
+      next.add('change/' + change.name)
+      if (change.specs.length) next.add('specs/' + change.name)
+    }
+    setCollapsed(next)
+  }
 
   function group(id: string, title: string, children: () => ReactNode) {
     const expanded = !collapsed.has(id)
@@ -44,17 +72,35 @@ export function CatalogTree({ documents }: { documents: DocumentMetadata[] }) {
     h('button', {
       type: 'button', title: labels.collapse, 'aria-label': labels.collapse,
       className: control + ' col-start-2 row-start-1 justify-self-end',
-      onClick: () => setCollapsed(new Set([
-        'changes', 'specifications', ...changes.flatMap(({ name }) => ['change/' + name, 'specs/' + name]),
-      ])),
+      onClick: collapseAll, disabled: !changes.length && !specifications.length,
     }, icon('ChevronsDownUp')),
-    h('ul', { className: 'col-span-full min-w-0 text-xs' },
-      changes.length > 0 && group('changes', labels.changes, () => changes.map(change =>
-        group('change/' + change.name, change.name, () => [
-          ...change.artifacts.map(documentRow),
-          change.specs.length > 0 && group('specs/' + change.name, labels.specs, () => change.specs.map(documentRow)),
-        ]))),
-      specifications.length > 0 && group('specifications', labels.specifications, () => specifications.map(documentRow)),
+    h('div', { className: 'col-span-full flex flex-wrap gap-1 text-xs' },
+      h('input', {
+        type: 'search', 'aria-label': labels.search, placeholder: labels.search, value: query,
+        className: 'min-h-6 min-w-0 flex-1 basis-24 rounded border border-border bg-background px-1.5',
+        onInput(event) {
+          setQuery(event.currentTarget.value)
+          setTemporary(new Set())
+        },
+      }),
+      h('select', {
+        'aria-label': labels.sort, title: labels.sort, value: sort,
+        className: control + ' min-w-0 border border-border bg-background',
+        onChange(event: ChangeEvent<HTMLSelectElement>) {
+          const order = sortOrders.find(value => value === event.currentTarget.value)
+          if (order) update({ ...choices, sort: order })
+        },
+      }, sortOrders.map(value => h('option', { key: value, value }, settings.sorts[value]))),
     ),
+    !changes.length && !specifications.length
+      ? h('div', { role: 'status', className: 'col-span-full text-xs text-muted-foreground' }, labels.noMatches)
+      : h('ul', { className: 'col-span-full min-w-0 text-xs' },
+          changes.length > 0 && group('changes', labels.changes, () => changes.map(change =>
+            group('change/' + change.name, change.name, () => [
+              ...change.artifacts.map(documentRow),
+              change.specs.length > 0 && group('specs/' + change.name, labels.specs, () => change.specs.map(documentRow)),
+            ]))),
+          specifications.length > 0 && group('specifications', labels.specifications, () => specifications.map(documentRow)),
+        ),
   )
 }

@@ -1,3 +1,5 @@
+import { sortOrders } from './catalog.ts'
+
 export const defaults = {
   defaultView: 'current',
   defaultSort: 'newest',
@@ -16,7 +18,7 @@ export function effectiveSettings(values: unknown) {
   const review = read('attachOnReview')
   return {
     defaultView: view === 'all' || view === 'current' ? view : defaults.defaultView,
-    defaultSort: sort === 'name' || sort === 'newest' ? sort : defaults.defaultSort,
+    defaultSort: sortOrders.find(order => order === sort) ?? defaults.defaultSort,
     attachOnAgentEdit: typeof agent === 'boolean' ? agent : defaults.attachOnAgentEdit,
     attachOnReview: typeof review === 'boolean' ? review : defaults.attachOnReview,
   } as const

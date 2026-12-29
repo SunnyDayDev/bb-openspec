@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { restoreNavigation } from './navigation.ts'
+import { stateKey } from './state-key.ts'
 import type { BbPluginApi } from '@get-bb/plugin-sdk'
 import { queries } from './activation.ts'
 import { hostContract } from './host-contract.ts'
@@ -14,19 +17,27 @@ async function resolveWorkspace(bb: BbPluginApi, threadId: string, environmentId
   return { root: env.path, hostId: env.hostId, projectId: env.projectId }
 }
 
+function navigationKey(input: { threadId: string, environmentId: string }, root: string, hostId: string) {
+  const key = stateKey('navigation', { ...input, root, hostId })
+  if (!key) throw new Error()
+  return createHash('sha256').update(key).digest('hex')
+}
+
 export default function plugin(bb: BbPluginApi): void {
   const host = bb.hosts.experimental_client({ contract: hostContract })
+  const writes = new Map<string, Promise<'saved' | 'unavailable'>>()
+
   async function scoped<T>(
     { threadId, environmentId }: { threadId: string, environmentId: string },
     signal: AbortSignal,
-    read: (root: string, hostId: string) => Promise<T>,
+    operation: (root: string, hostId: string) => Promise<T>,
   ): Promise<T | 'unavailable'> {
     try {
       const resolve = () => resolveWorkspace(bb, threadId, environmentId, signal)
       const workspace = await resolve()
       if (!workspace) return 'unavailable'
       const { root, hostId, projectId } = workspace
-      const result = await read(root, hostId)
+      const result = await operation(root, hostId)
       const current = await resolve()
       return current?.root === root && current.hostId === hostId && current.projectId === projectId
         ? result : 'unavailable'
@@ -40,7 +51,38 @@ export default function plugin(bb: BbPluginApi): void {
       return scoped(input, signal, (root, hostId) => host.call('probe', { root }, { hostId, signal }))
     },
     catalog(input, { experimental_signal: signal }) {
-      return scoped(input, signal, (root, hostId) => host.call('catalog', { root }, { hostId, signal }))
+      return scoped(input, signal, async (root, hostId) => {
+        const result = await host.call('catalog', { root }, { hostId, signal })
+        if (result === 'unavailable') return result
+        const scopeId = navigationKey(input, root, hostId)
+        await writes.get(scopeId)
+        try {
+          const navigation = restoreNavigation(await bb.storage.kv.get(scopeId))
+          return { ...result, scopeId, navigation, storageError: false }
+        } catch {
+          return { ...result, scopeId, navigation: restoreNavigation(undefined), storageError: true }
+        }
+      })
+    },
+    async saveNavigation(input, { experimental_signal: signal }) {
+      const { scopeId } = input
+      const previous = writes.get(scopeId)
+      const save = async () => {
+        await previous
+        return scoped(input, signal, async (root, hostId) => {
+          const key = navigationKey(input, root, hostId)
+          if (key !== scopeId) return 'unavailable' as const
+          await bb.storage.kv.set(key, input.navigation)
+          return 'saved' as const
+        })
+      }
+      const pending = save()
+      writes.set(scopeId, pending)
+      try {
+        return await pending
+      } finally {
+        if (writes.get(scopeId) === pending) writes.delete(scopeId)
+      }
     },
   })
 }

@@ -1,6 +1,6 @@
 export interface DocumentMetadata {
   path: string
-  mtimeMs: number
+  mtimeMs: number | null
 }
 
 export function classify(path: string) {
@@ -29,14 +29,32 @@ export type CatalogDocument = DocumentMetadata & NonNullable<ReturnType<typeof c
 
 interface ChangeGroup {
   name: string
-  mtimeMs: number
+  mtimeMs: number | null
   artifacts: CatalogDocument[]
   specs: CatalogDocument[]
 }
 
 const order = { proposal: 0, design: 1, tasks: 2, delta: 3, canonical: 3 }
 
-export function groupCatalog(documents: readonly DocumentMetadata[]) {
+export const sortOrders = ['newest', 'oldest', 'name', 'reverseName'] as const
+export type SortOrder = typeof sortOrders[number]
+
+const collator = new Intl.Collator('en')
+
+function compare<T extends { mtimeMs: number | null }>(sort: SortOrder, name: (item: T) => string) {
+  return (a: T, b: T) => {
+    if (sort === 'newest' || sort === 'oldest') {
+      if (a.mtimeMs === null && b.mtimeMs !== null) return 1
+      if (a.mtimeMs !== null && b.mtimeMs === null) return -1
+      const byTime = (a.mtimeMs ?? 0) - (b.mtimeMs ?? 0)
+      if (byTime) return sort === 'newest' ? -byTime : byTime
+    }
+    const byName = collator.compare(name(a), name(b))
+    return sort === 'reverseName' ? -byName : byName
+  }
+}
+
+export function groupCatalog(documents: readonly DocumentMetadata[], sort: SortOrder = 'newest') {
   const groups = new Map<string, ChangeGroup>()
   const specifications: CatalogDocument[] = []
   for (const metadata of documents) {
@@ -53,16 +71,38 @@ export function groupCatalog(documents: readonly DocumentMetadata[]) {
       group = { name, mtimeMs: file.mtimeMs, artifacts: [], specs: [] }
       groups.set(name, group)
     }
-    group.mtimeMs = Math.max(group.mtimeMs, file.mtimeMs)
+    if (file.mtimeMs !== null && (group.mtimeMs === null || file.mtimeMs > group.mtimeMs)) {
+      group.mtimeMs = file.mtimeMs
+    }
     if (file.kind === 'delta') group.specs.push(file)
     else group.artifacts.push(file)
   }
-  const byPath = (a: CatalogDocument, b: CatalogDocument) => a.path.localeCompare(b.path, 'en')
+  const byPath = compare<CatalogDocument>(sort, file => file.capability ?? file.path)
   specifications.sort(byPath)
-  const changes = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'en'))
+  const changes = [...groups.values()].sort(compare(sort, group => group.name))
   for (const group of changes) {
     group.specs.sort(byPath)
     group.artifacts.sort((a, b) => order[a.kind] - order[b.kind])
   }
   return { changes, specifications }
+}
+
+function fold(value: string) {
+  return value.normalize().toLowerCase().toUpperCase()
+}
+
+export function filterCatalog(view: ReturnType<typeof groupCatalog>, query: string) {
+  const needle = fold(query.trim())
+  if (!needle) return view
+  const matches = (name: string) => fold(name).includes(needle)
+  const documentMatches = (file: CatalogDocument) =>
+    (file.capability && matches(file.capability)) || matches(file.path.slice(file.path.lastIndexOf('/') + 1))
+
+  const changes = view.changes.flatMap(group => {
+    if (matches(group.name)) return [group]
+    const artifacts = group.artifacts.filter(documentMatches)
+    const specs = group.specs.filter(documentMatches)
+    return artifacts.length || specs.length ? [{ ...group, artifacts, specs }] : []
+  })
+  return { changes, specifications: view.specifications.filter(documentMatches) }
 }

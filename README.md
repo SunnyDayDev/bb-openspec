@@ -11,6 +11,12 @@ BB checks the current worktree on its own host. Nested projects, symlinks in pla
 
 Expand **Changes** to see each active change's Proposal, Design, Tasks and Specs, including incomplete changes. **Specifications** lists canonical specs. Both sections preserve nested capability paths. Use Tab and Enter or Space on a group to toggle it. Hover for full names or use **Collapse all** to close every group.
 
+Use **Sort by** to order changes, canonical specs and each change's deltas by date or name in either direction. Newest comes first by default. A change uses its latest known document date. Missing dates sort last and ties use ascending names. Proposal, Design, Tasks and Specs keep their fixed order.
+
+**Search specs** matches part of a change name, capability path or document filename regardless of case. A matching change shows all its documents. Search opens matching branches. Clear the field to restore your previous expansion.
+
+BB remembers sorting and collapsed groups separately for each thread and worktree across tab changes and restarts. Search text and temporary expansion stay in the panel. If storage is unavailable, you can still navigate. The next sort or group change retries saving.
+
 The catalog includes regular files matching `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and `changes/*/specs/**/spec.md` under `openspec/`. It skips the change archive, symbolic links and unrelated files. Rows are informational. The plugin does not open documents, read their contents or edit files.
 
 The inventory is a snapshot taken when the panel loads. The panel warns if part of the tree is inaccessible or discovery reaches its 20,000-entry budget before finishing. While BB evaluates tab visibility, checks repeat about five seconds after each response, including after initialization, removal or a connection failure. The tab stays hidden if eligibility cannot be confirmed.
