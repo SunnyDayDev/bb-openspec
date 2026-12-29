@@ -140,3 +140,28 @@ test('review across a fold highlights only visible text even after expansion', (
   view.click('Keep locally')
   assert.deepEqual(marked(), ['start', 'Fold', 'Two', 'end'])
 })
+
+test('stale and blank selections cannot start a review, and a new revision blocks an open insertion', () => {
+  let calls = 0
+  const review = { scope, memory: {}, copy: async () => true, insert: async () => { calls++; return true } }
+  const doc = (revision: string, stale = false) => h(Markdown, { revision, stale, source: 'a b', review })
+  const view = render(doc('v1', true))
+  const span = view.getByText('a b').firstChild!
+  const select = (left: number) => {
+    document.getSelection()!.setBaseAndExtent(span, left, span, 2)
+    fireEvent(document, new window.Event('selectionchange'))
+  }
+  select(0)
+  assert.ok(!view.queryByRole('button', { name: 'Add to Chat…' }))
+  view.rerender(doc('v1'))
+  select(1)
+  assert.ok(!view.queryByRole('button', { name: 'Add to Chat…' }))
+  select(0)
+  fireEvent.click(view.getByRole('button', { name: 'Add to Chat…' }))
+  fireEvent.input(view.getByRole('textbox'), { target: { value: 'keep' } })
+  view.rerender(doc('v2'))
+  assert.equal((view.getByRole('textbox') as HTMLTextAreaElement).value, 'keep')
+  assert.ok(view.getByRole('button', { name: 'Add to Chat' }).hasAttribute('disabled'))
+  assert.equal(calls, 0)
+  assert.ok(!view.getByRole('article').querySelector('[data-review]'))
+})
