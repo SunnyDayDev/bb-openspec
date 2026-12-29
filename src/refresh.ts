@@ -16,13 +16,17 @@ export function useVerified(input: object, refetch: () => Promise<void>, enabled
   // Even a fresh BB cache entry can predate a worktree switch.
   const [verified, setVerified] = useState<typeof input>()
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled) {
+      setVerified(undefined)
+      return
+    }
     let current = true
     void refetch().then(() => {
       if (current) setVerified(input)
     })
     return () => { current = false }
-  }, [input, enabled, refetch])
+    // Only reverify on entry. A new refetch function may itself result from a read.
+  }, [input, enabled])
 
-  return verified === input
+  return enabled && verified === input
 }

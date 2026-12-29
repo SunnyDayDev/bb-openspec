@@ -308,3 +308,33 @@ test('cancel superseded document reads on matching events and unwatch only', asy
   }
   assert.equal(inspection.experimental_rpcInvalidations.length, 3)
 })
+
+test('stop automatic reconnects after consecutive worker crashes without new events', async t => {
+  const { calls, harness } = setup(t)
+  const { behavior, inspection } = harness
+  const stop = behavior.experimental_watchRpc('activation', { input: scope })
+  await settle()
+  for (let i = 0; i < 3; i++) {
+    await behavior.experimental_emitHostWorkerExit('remote')
+    await settle()
+  }
+  assert.equal(calls.length, 2)
+  assert.equal(inspection.experimental_rpcInvalidations.length, 3)
+  stop()
+  assert.equal(calls.length, 2)
+})
+
+test('retire a watched workspace when BB archives the thread before the view unmounts', async t => {
+  const { calls, thread, harness } = setup(t)
+  const { behavior, inspection } = harness
+  const stop = behavior.experimental_watchRpc('activation', { input: scope })
+  await settle()
+  const { input: { id } } = calls[0] as { input: { id: string } }
+  await behavior.emitThreadEvent('thread.archived', { thread })
+  await settle()
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'unwatch', input: { id } })
+  await behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'watch-error' })
+  assert.equal(inspection.experimental_rpcInvalidations.length, 2)
+  stop()
+  assert.equal(calls.length, 2)
+})

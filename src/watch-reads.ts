@@ -11,6 +11,7 @@ type Resolve = (bb: BbPluginApi, thread: string, env: string, signal: AbortSigna
 
 interface Observer {
   scope: Scope | DocumentInput
+  reconnecting?: boolean
   pending?: AbortController
   tag: string
   catalog?: CatalogCache
@@ -77,6 +78,7 @@ export function monitorReads(
   bb.onDispose(host.experimental_onSignal('files', ({ hostId, payload }) => {
     for (const observer of active.values()) {
       if (observer.id !== payload.id || observer.hostId !== hostId) continue
+      if (payload.kind === 'changed') observer.reconnecting = false
       const { scope } = observer
       if ('path' in scope) {
         if (payload.kind === 'changed' && !payload.paths.some(path =>
@@ -94,7 +96,19 @@ export function monitorReads(
   }))
   bb.onDispose(host.experimental_onWorkerExit(({ hostId }) => {
     for (const observer of active.values()) {
-      if (observer.hostId === hostId) void connect(observer)
+      if (observer.hostId !== hostId) continue
+      observer.hostId = undefined
+      observer.id = undefined
+      if (observer.reconnecting) {
+        // A crashing worker must not be restarted by its own exit notification forever.
+        observer.catalog?.invalidate()
+        observer.pending?.abort()
+        observer.pending = undefined
+        bb.rpc.experimental_invalidate([observer.tag])
+      } else {
+        observer.reconnecting = true
+        void connect(observer)
+      }
     }
   }))
 
@@ -105,6 +119,7 @@ export function monitorReads(
       bb.rpc.experimental_invalidate([observer.tag])
     }
   }
+  bb.events.on('thread.archived', ({ thread }) => retire(o => o.scope.threadId === thread.id))
   bb.events.on('thread.deleted', ({ thread }) => retire(o => o.scope.threadId === thread.id))
   bb.events.on('experimental_environment.removed', ({ removal }) =>
     retire(o => o.scope.environmentId === removal.environmentId))

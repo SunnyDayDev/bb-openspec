@@ -868,3 +868,23 @@ test('replace deleted content with missing feedback until the file returns', asy
   await slot.behavior.experimental_invalidateRpc(tags)
   await slot.findByText(snapshot.source)
 })
+
+test('verify once per entry even if the SDK supplies a new refetch callback on render', async t => {
+  await registration()
+  const { useVerified } = await import('../src/refresh.ts')
+  const { renderHook } = await import('@testing-library/react')
+  let reads = 0
+  const hook = renderHook((visible: boolean) => useVerified(params, async () => { reads++ }, visible),
+    { initialProps: true })
+  t.after(() => hook.unmount())
+  await act(async () => {})
+  hook.rerender(true)
+  assert.equal(reads, 1)
+  hook.rerender(false)
+  assert.equal(hook.result.current, false)
+  hook.rerender(true)
+  assert.equal(hook.result.current, false)
+  await act(async () => {})
+  assert.equal(hook.result.current, true)
+  assert.equal(reads, 2)
+})
