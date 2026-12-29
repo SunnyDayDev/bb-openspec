@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -62,5 +62,19 @@ test('any entry in either marker directory prevents a false empty status', async
     await mkdir(join(path, 'changes'))
     await writeFile(join(path, name, '.keep'), '')
     assert.equal(await probe(), 'detected')
+  }
+})
+
+test('a confirmed but unreadable marker still qualifies without claiming emptiness', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, async t => {
+  const { path, probe } = await workspace(t)
+  const marker = join(path, 'specs')
+  await mkdir(marker, { recursive: true })
+  await chmod(marker, 0)
+  try {
+    assert.equal(await probe(), 'detected')
+  } finally {
+    await chmod(marker, 0o700)
   }
 })

@@ -15,6 +15,11 @@ The plugin SHALL recognize OpenSpec by direct markers in the workspace's own `op
 - **WHEN** a regular `config.yaml` or `config.yml` file (even malformed), or a `specs/` or `changes/` directory exists there
 - **THEN** the workspace qualifies even if that is its only marker
 
+#### Scenario: A known directory cannot be listed
+
+- **WHEN** a marker directory is confirmed but permission to list its children is denied
+- **THEN** the workspace still qualifies without claiming that the directory is empty
+
 #### Scenario: Unrelated or unsafe entries
 
 - **WHEN** the workspace has only nested roots, installed tooling or skills, an empty `openspec/`, wrong entry types or symbolic links in place of the directory or markers

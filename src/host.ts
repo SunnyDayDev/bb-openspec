@@ -1,4 +1,5 @@
 import { experimental_defineHostEntry } from '@get-bb/plugin-sdk'
+import type { Stats } from 'node:fs'
 import { lstat, opendir } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { hostContract } from './host-contract.ts'
@@ -12,12 +13,23 @@ async function metadata(path: string) {
   }
 }
 
-async function hasEntries(path: string) {
-  const directory = await opendir(path, { bufferSize: 1 })
+async function sameDirectory(path: string, before: Stats) {
+  const after = await metadata(path)
+  return after?.isDirectory() && before.dev === after.dev && before.ino === after.ino
+}
+
+async function isEmpty(path: string) {
   try {
-    return await directory.read() !== null
-  } finally {
-    await directory.close()
+    const directory = await opendir(path, { bufferSize: 1 })
+    try {
+      return await directory.read() === null
+    } finally {
+      await directory.close()
+    }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'EACCES' || code === 'EPERM') return undefined
+    throw error
   }
 }
 
@@ -28,10 +40,9 @@ async function inspectMarkers(path: string) {
     const before = await metadata(marker)
     if (!before?.isDirectory()) continue
     found = true
-    const populated = await hasEntries(marker)
-    const after = await metadata(marker)
-    if (!after?.isDirectory() || before.dev !== after.dev || before.ino !== after.ino) return 'unavailable'
-    if (populated) return 'detected'
+    const empty = await isEmpty(marker)
+    if (!await sameDirectory(marker, before)) return 'unavailable'
+    if (!empty) return 'detected'
   }
   if (found) return 'empty'
   for (const name of ['config.yaml', 'config.yml']) {
@@ -50,9 +61,7 @@ export default experimental_defineHostEntry({
         const before = await metadata(path)
         if (!before?.isDirectory()) return 'absent'
         const result = await inspectMarkers(path)
-        const after = await metadata(path)
-        return after?.isDirectory() && before.dev === after.dev && before.ino === after.ino
-          ? result : 'unavailable'
+        return await sameDirectory(path, before) ? result : 'unavailable'
       } catch {
         return 'unavailable'
       }
