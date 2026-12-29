@@ -41,6 +41,15 @@ function render(source: string) {
       }, inline(node, end - raw.trimStart().length, start + raw.trimEnd().length))
     }
     switch (name) {
+      case 'Escape': return text(from + 1, to)
+      case 'Link':
+      case 'Image':
+      case 'Autolink': {
+        const [open, close] = node.getChildren('LinkMark')
+        if (!open || !close || close.to === to && name === 'Link') return text(from, to)
+        if (open.to === close.from) return text(from, to)
+        return h('span', { key, className: 'underline decoration-dotted' }, inline(node, open.to, close.from))
+      }
       case 'Paragraph': return h('p', { key, className: 'my-1' }, inline(node))
       case 'Emphasis': return h('em', { key }, inline(node))
       case 'StrongEmphasis': return h('strong', { key }, inline(node))
@@ -85,7 +94,11 @@ function render(source: string) {
     }
   }
 
-  return blocks(markdown.parse(source).topNode)
+  try {
+    return blocks(markdown.parse(source).topNode)
+  } catch {
+    return h('pre', { className: 'whitespace-pre-wrap' }, text(0, source.length))
+  }
 }
 
 export function Markdown({ source }: { source: string, revision: string }) {

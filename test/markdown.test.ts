@@ -1,3 +1,4 @@
+import { MarkdownParser } from '@lezer/markdown'
 import assert from 'node:assert/strict'
 import test, { after, afterEach } from 'node:test'
 import { JSDOM } from 'jsdom'
@@ -32,4 +33,26 @@ test('render selectable Markdown structures and inert task states', () => {
   view.getByRole('columnheader', { name: 'Key' })
   assert.equal(view.container.querySelector('td strong')?.textContent, 'def')
   assert.equal(view.container.querySelector('pre code')?.textContent, 'x < y\na + b')
+})
+
+test('HTML, image sources, script links and unfamiliar syntax stay inert', () => {
+  const view = show([
+    '<script>danger()</script>', '', '<img src="https://invalid.test/">', '',
+    '![alt](https://invalid.test/x) [**label**](javascript:danger())', '',
+    '<https://invalid.test> and \\*plain*', '', ':::unusual',
+  ].join('\n'))
+  assert.equal(view.container.querySelector('script,img,a,iframe,style,[src],[href],[contenteditable]'), null)
+  view.getByText('<script>danger()</script>')
+  view.getByText('alt')
+  assert.equal(view.container.querySelector('strong')?.textContent, 'label')
+  view.getByText(':::unusual')
+  assert.doesNotMatch(view.container.textContent!, /javascript:/)
+})
+
+test('parser failure falls back to readable literal text', t => {
+  t.mock.method(MarkdownParser.prototype, 'parse', () => { throw new Error('private') })
+  const raw = '# still readable\n<img src="x">'
+  const view = show(raw)
+  assert.equal(view.container.querySelector('pre')?.textContent, raw)
+  assert.equal(view.container.querySelector('img'), null)
 })
