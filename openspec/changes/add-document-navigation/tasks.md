@@ -12,7 +12,7 @@
 
 ## 3. References
 
-- [ ] 3.1 Test same-document slug jumps including repeated headings and missing anchors.
+- [x] 3.1 Test same-document slug jumps including repeated headings and missing anchors.
 - [ ] 3.2 Test unsafe paths and refusal feedback and document allowed destinations.
 - [ ] 3.3 Verify native tab reuse, target fragment delivery and refused opens in the SDK harness.
 

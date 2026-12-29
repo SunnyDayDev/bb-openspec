@@ -358,3 +358,14 @@ test('keep native shortcuts outside the viewer and clear misses and dismissed se
   assert.equal(article.querySelector('mark'), null)
   assert.equal(document.activeElement, article)
 })
+
+test('local anchor reveals repeated formatted heading and reports missing fragment', () => {
+  const view = show('[Gone](#absent) [Jump](#%C3%A9tape-one-1)\n# Étape: One\n## Étape: **One**')
+  fireEvent.click(view.getByText('Collapse all'))
+  fireEvent.click(view.getByRole('link', { name: 'Gone' }))
+  assert.equal(view.getByRole('status').textContent, 'Heading not found.')
+  fireEvent.click(view.getByRole('link', { name: 'Jump' }))
+  assert.equal(view.queryByRole('status'), null)
+  assert.equal(document.activeElement, view.getByRole('heading', { level: 2 }))
+  assert.ok(Array.from(view.container.querySelectorAll('details')).every(section => section.open))
+})

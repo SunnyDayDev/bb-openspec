@@ -35,6 +35,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       empty: 'No supported documents. Add an active change or a specification under the openspec directory.',
     },
     viewer: {
+      missingHeading: 'Heading not found.',
       closeFind: 'Close find',
       noMatches: 'No matches.',
       find: 'Find in document',

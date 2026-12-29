@@ -1,5 +1,6 @@
-import { createElement as h, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, createElement as h, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Highlights, PassageText, reveal, useDocumentFind, type Run } from './document-find.ts'
+import { headingIndex } from './document-link.ts'
 import { locateSelection, sourceMap } from './selection.ts'
 import { messages } from './messages.ts'
 import { isTask, markdown, taskProgress, type TaskCounts } from './task-progress.ts'
@@ -21,6 +22,19 @@ function meter(value: TaskCounts, label: string, key: string) {
     'aria-valuemin': 0, 'aria-valuemax': value.total, 'aria-valuenow': value.done,
     className: 'select-none text-xs tabular-nums text-muted-foreground',
   }, summary)
+}
+
+const Follow = createContext<(url: string) => void>(() => {})
+
+function Reference({ url, children }: { url: string, children?: ReactNode }) {
+  const follow = useContext(Follow)
+  return h('button', {
+    type: 'button', role: 'link', className: 'inline cursor-pointer select-text text-start underline',
+    onClick: event => {
+      event.preventDefault()
+      follow(url)
+    },
+  }, children)
 }
 
 function render(source: string, prefix: string, tasks: boolean) {
@@ -159,7 +173,10 @@ function render(source: string, prefix: string, tasks: boolean) {
         const [open, close] = node.getChildren('LinkMark')
         if (!open || !close || close.to === to && name === 'Link') return text(from, to)
         if (open.to === close.from) return text(from, to)
-        return h('span', { key, className: 'underline decoration-dotted' }, inline(node, open.to, close.from))
+        const label = inline(node, open.to, close.from)
+        const url = name === 'Link' && node.getChild('URL')
+        if (url) return h(Reference, { key, url: source.slice(url.from, url.to) }, label)
+        return h('span', { key, className: 'underline decoration-dotted' }, label)
       }
       case 'Paragraph': return h('p', { key, className: 'my-1' }, inline(node))
       case 'Emphasis': return h('em', { key }, inline(node))
@@ -218,6 +235,7 @@ function Passage({ source, revision, tasks = false }: Snapshot) {
   const prefix = useId()
   const { body, outline, runs } = useMemo(() => render(map.text, prefix, tasks), [map, prefix, tasks])
   const find = useDocumentFind(runs, ref)
+  const [error, setError] = useState<string>()
   const [selection, setSelection] = useState<ReturnType<typeof locateSelection>>()
 
   useEffect(() => {
@@ -231,6 +249,21 @@ function Passage({ source, revision, tasks = false }: Snapshot) {
     return () => document.removeEventListener('selectionchange', update)
   }, [map])
 
+  function jump(index: number) {
+    const target = ref.current!.querySelectorAll<HTMLElement>('summary > [id]')[index]
+    setError(target ? undefined : labels.missingHeading)
+    if (target) reveal(target, true)
+  }
+
+  function follow(url: string) {
+    if (!url.startsWith('#')) return
+    try {
+      jump(headingIndex(outline, decodeURIComponent(url.slice(1))))
+    } catch {
+      setError(labels.missingHeading)
+    }
+  }
+
   function foldAll(open: boolean) {
     ref.current!.querySelectorAll('details').forEach(section => { section.open = open })
   }
@@ -240,8 +273,7 @@ function Passage({ source, revision, tasks = false }: Snapshot) {
       h('select', {
         'aria-label': labels.outline, value: '', className: 'min-w-0 flex-1 bg-background',
         onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
-          const item = outline[Number(event.currentTarget.value)]
-          reveal(ref.current!.ownerDocument.getElementById(item.id)!, true)
+          jump(Number(event.currentTarget.value))
         },
       }, h('option', { value: '', disabled: true }, labels.outline),
       outline.map(({ id, label, level }, i) => h('option', { key: id, value: i },
@@ -249,9 +281,10 @@ function Passage({ source, revision, tasks = false }: Snapshot) {
       h('button', { type: 'button', onClick: () => foldAll(false) }, labels.collapse),
       h('button', { type: 'button', onClick: () => foldAll(true) }, labels.expand)),
     h('div', { className: 'text-xs' }, find.controls),
+    error && h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, error),
     h('article', {
       ref, tabIndex: 0, className: 'min-h-0 min-w-0 flex-1 overflow-auto select-text break-words text-sm leading-relaxed',
-    }, h(Highlights.Provider, { value: find.highlights }, body)),
+    }, h(Follow.Provider, { value: follow }, h(Highlights.Provider, { value: find.highlights }, body))),
     selection && h('div', {
       role: 'status', className: 'sticky bottom-0 select-none border-t bg-background py-1 text-xs text-muted-foreground',
     }, labels.location(selection.start, selection.end)),
