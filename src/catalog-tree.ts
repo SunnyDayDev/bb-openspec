@@ -1,6 +1,6 @@
 import { createElement as h, Fragment, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import { experimental_Icon as Icon } from '@get-bb/plugin-sdk/app'
-import { groupCatalog, sortOrders, type SortOrder, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
+import { filterCatalog, groupCatalog, sortOrders, type SortOrder, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
 import { messages } from './messages.ts'
 
 const { catalog: labels, settings } = messages()
@@ -22,8 +22,12 @@ function documentRow(file: CatalogDocument) {
 
 export function CatalogTree({ documents }: { documents: DocumentMetadata[] }) {
   const [sort, setSort] = useState<SortOrder>('newest')
-  const { changes, specifications } = useMemo(() => groupCatalog(documents, sort), [documents, sort])
-  const [collapsed, setCollapsed] = useState(new Set<string>())
+  const view = useMemo(() => groupCatalog(documents, sort), [documents, sort])
+  const [query, setQuery] = useState('')
+  const { changes, specifications } = useMemo(() => filterCatalog(view, query), [view, query])
+  const [saved, setSaved] = useState(new Set<string>())
+  const [temporary, setTemporary] = useState(new Set<string>())
+  const [collapsed, setCollapsed] = query.trim() ? [temporary, setTemporary] : [saved, setSaved]
 
   function group(id: string, title: string, children: () => ReactNode) {
     const expanded = !collapsed.has(id)
@@ -50,6 +54,14 @@ export function CatalogTree({ documents }: { documents: DocumentMetadata[] }) {
       ])),
     }, icon('ChevronsDownUp')),
     h('div', { className: 'col-span-full flex flex-wrap gap-1 text-xs' },
+      h('input', {
+        type: 'search', 'aria-label': labels.search, placeholder: labels.search, value: query,
+        className: 'min-h-6 min-w-0 flex-1 basis-24 rounded border border-border bg-background px-1.5',
+        onInput(event) {
+          setQuery(event.currentTarget.value)
+          setTemporary(new Set())
+        },
+      }),
       h('select', {
         'aria-label': labels.sort, title: labels.sort, value: sort,
         className: control + ' min-w-0 border border-border bg-background',
@@ -59,7 +71,9 @@ export function CatalogTree({ documents }: { documents: DocumentMetadata[] }) {
         },
       }, sortOrders.map(value => h('option', { key: value, value }, settings.sorts[value]))),
     ),
-    h('ul', { className: 'col-span-full min-w-0 text-xs' },
+    !changes.length && !specifications.length
+      ? h('div', { role: 'status', className: 'col-span-full text-xs text-muted-foreground' }, labels.noMatches)
+      : h('ul', { className: 'col-span-full min-w-0 text-xs' },
       changes.length > 0 && group('changes', labels.changes, () => changes.map(change =>
         group('change/' + change.name, change.name, () => [
           ...change.artifacts.map(documentRow),

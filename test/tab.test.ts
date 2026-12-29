@@ -292,3 +292,33 @@ test('sort control defaults to newest and keeps the disclosure state', async t =
     assert.equal(slot.queryByText('Design'), null)
   }
 })
+
+test('search expands matches temporarily and clearing restores nested disclosure', async t => {
+  const { tab } = await registration()
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: () => inventory },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('cart')
+  const toggle = (name: string) => act(() => slot.getByRole('button', { name }).click())
+  toggle('Specs')
+  toggle('Changes')
+  const input = slot.getByRole('searchbox', { name: 'Search specs' })
+  const search = (value: string) => fireEvent.input(input, { target: { value } })
+  search('CART')
+  slot.getByText('cart')
+  assert.equal(slot.queryByText('Design'), null)
+  toggle('Collapse all')
+  search('edit')
+  slot.getByText('cart')
+  slot.getByText('Design')
+  search('nothing')
+  assert.equal(slot.getByRole('status').textContent, 'No matching specs.')
+  search(' ')
+  slot.getByText('alpha')
+  assert.equal(slot.queryByText('edit'), null)
+  toggle('Changes')
+  slot.getByText('Design')
+  assert.equal(slot.queryByText('cart'), null)
+})
