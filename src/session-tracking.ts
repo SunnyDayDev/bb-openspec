@@ -11,7 +11,34 @@ type Action = { path: string, action: 'attach' | 'detach' }
 type Scoped = <T>(input: Scope, signal: AbortSignal,
   operation: (root: string, hostId: string, createdAt: number) => Promise<T>) => Promise<T | 'unavailable'>
 
-const stored = membership.extend({ recent: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(256).optional() })
+const replayWindow = 256
+const stored = membership.extend({
+  recent: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(replayWindow).optional(),
+})
+
+type EventRow = Awaited<ReturnType<BbPluginApi['sdk']['threads']['events']['list']>>[number]
+
+function collectEdit(row: EventRow, root: string, paths: Set<string>, recent: Set<string>) {
+  if (row.type !== 'item/completed') return
+  const { item } = row.data
+  if (item.type !== 'fileChange' || item.status !== 'completed' || item.error || item.approvalStatus || !item.id) return
+  const identity = JSON.stringify([row.data.providerThreadId, row.scope, item.id])
+  const token = createHash('sha256').update(identity).digest('hex')
+  if (recent.has(token)) return
+
+  const windows = /^[a-z]:[\\/]/i.test(root)
+  const slash = (path: string) => windows ? path.replaceAll('\\', '/') : path
+  const prefix = slash(root).replace(/\/?$/, '/')
+  for (const change of item.changes) {
+    if (change.kind !== 'add' && change.kind !== 'update') continue
+    const destination = slash(change.movePath ?? change.path)
+    const path = destination.startsWith(prefix) ? destination.slice(prefix.length) : destination
+    if (classify(path)) {
+      recent.add(token)
+      paths.add(path)
+    }
+  }
+}
 
 async function edits(
   bb: BbPluginApi, threadId: string, root: string, signal: AbortSignal,
@@ -24,9 +51,6 @@ async function edits(
     const [head] = await events.list({ ...request, order: 'desc', limit: 1 })
     return { seq: head?.seq ?? 0, paths }
   }
-  const windows = /^[a-z]:[\\/]/i.test(root)
-  const slash = (path: string) => windows ? path.replaceAll('\\', '/') : path
-  const prefix = slash(root).replace(/\/?$/, '/')
   let seq = afterSeq
   let head
   do {
@@ -35,23 +59,7 @@ async function edits(
       if (!Number.isSafeInteger(row.seq) || row.seq <= seq) throw new Error()
       if (head && row.seq > head.seq) break
       seq = row.seq
-      if (!(row.createdAt > createdAt)) continue
-      if (row.type !== 'item/completed' || row.threadId !== threadId) continue
-      const { item } = row.data
-      if (item.type !== 'fileChange' || item.status !== 'completed' || item.error || item.approvalStatus) continue
-      if (!item.id) continue
-      const identity = JSON.stringify([row.data.providerThreadId, row.scope, item.id])
-      const token = createHash('sha256').update(identity).digest('hex')
-      if (recent.has(token)) continue
-      for (const change of item.changes) {
-        if (change.kind !== 'add' && change.kind !== 'update') continue
-        const destination = slash(change.movePath ?? change.path)
-        const path = destination.startsWith(prefix) ? destination.slice(prefix.length) : destination
-        if (classify(path)) {
-          recent.add(token)
-          paths.add(path)
-        }
-      }
+      if (row.threadId === threadId && row.createdAt > createdAt) collectEdit(row, root, paths, recent)
     }
     if (rows.length < 100) break
     // Freeze the upper bound before fetching more pages in a busy thread.
@@ -88,7 +96,7 @@ export function trackSessions(
     subscribed = true
   }
 
-  async function process(input: Context, signal: AbortSignal, update?: Action) {
+  async function reconcile(input: Context, signal: AbortSignal, update?: Action) {
     const { scopeId, threadId } = input
     const key = 'session/' + scopeId
     const current = active.get(threadId)
@@ -97,10 +105,11 @@ export function trackSessions(
       const saved = stored.optional().parse(await bb.storage.kv.get(key))
       const session = Membership.restore(saved)
       const recent = new Set(saved?.recent)
+      const cursor = current?.scopeId === scopeId ? current.seq : undefined
       let batch
       try {
         observeHistory()
-        batch = await edits(bb, threadId, root, signal, createdAt, recent, current?.scopeId === scopeId ? current.seq : undefined)
+        batch = await edits(bb, threadId, root, signal, createdAt, recent, cursor)
       } catch {
         // History cannot establish continuity. Start at a fresh head next time.
       }
@@ -115,7 +124,10 @@ export function trackSessions(
       }
       for (const path of paths) session.touch(path)
       if (update) session[update.action](update.path)
-      return { snapshot: session.snapshot(), recent: [...recent].slice(-256), seq: batch?.seq, changed: !!update || paths.size > 0 }
+      return {
+        snapshot: session.snapshot(), recent: [...recent].slice(-replayWindow),
+        seq: batch?.seq, changed: !!update || paths.size > 0,
+      }
     })
     if (active.get(threadId) !== current || lifecycle.signal.aborted) return 'unavailable' as const
     if (result === 'unavailable') {
@@ -138,7 +150,7 @@ export function trackSessions(
   function run(input: Context, signal: AbortSignal, update?: Action) {
     const { threadId } = input
     const next = Promise.resolve(pending.get(threadId))
-      .then(() => process(input, signal, update))
+      .then(() => reconcile(input, signal, update))
       .catch(() => 'unavailable' as const)
       .finally(() => { if (pending.get(threadId) === next) pending.delete(threadId) })
     pending.set(threadId, next)

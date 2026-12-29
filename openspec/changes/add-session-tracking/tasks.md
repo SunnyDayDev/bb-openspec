@@ -12,7 +12,7 @@
 
 ## 2. Integration
 
-- [ ] 2.1 Reconcile scenarios with tests and run strict spec and full plugin checks.
+- [x] 2.1 Reconcile scenarios with tests and run strict spec and full plugin checks.
 
 ## Workflow follow-up
 
