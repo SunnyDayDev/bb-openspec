@@ -32,7 +32,8 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       unavailable: 'Document unavailable.',
       launcher: 'Open OpenSpec document',
       declined: 'Could not open this document.',
-      title: (title: string, context: string) => `${title} · ${context}`,
+      title: (title: string, context: string, group?: string) =>
+        group ? `${title} · ${context} / ${group}` : `${title} · ${context}`,
     },
     settings: {
       defaultView: 'Default view',

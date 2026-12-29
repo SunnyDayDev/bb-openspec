@@ -565,3 +565,18 @@ test('recheck visible documents independently after deletion and recovery', asyn
   await act(async () => t.mock.timers.tick(5000))
   assert.equal(main.inspection.rpcCalls.length, 3)
 })
+
+test('distinguish a delta named Tasks from its change checklist', async t => {
+  const { tab } = await registration()
+  const documents = ['tasks.md', 'specs/Tasks/spec.md'].map(file =>
+    ({ path: 'openspec/changes/cart/' + file, mtimeMs: 1 }))
+  const titles: (string | undefined)[] = []
+  const slot = renderSlot(tab, props, {
+    experimental_panel: { openTab(options) { titles.push(options.title); return true } },
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: false }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  for (const row of await slot.findAllByRole('button', { name: 'Tasks' })) fireEvent.click(row)
+  assert.deepEqual(titles, ['Tasks · cart', 'Tasks · cart / Specs'])
+})

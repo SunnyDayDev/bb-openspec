@@ -87,7 +87,8 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError }:
         const params = { scopeId, path: file.path }
         setDeclined(!panel.openTab({
           tab: documentTab, key: JSON.stringify(params), params,
-          title: text.viewer.title(title, file.change ?? text.catalog.specifications),
+          title: text.viewer.title(title, file.change ?? text.catalog.specifications,
+            file.kind === 'delta' ? text.catalog.specs : undefined),
         }))
       },
     }),
@@ -136,6 +137,7 @@ export default definePluginApp(app => {
   app.slots.experimental_tab({
     ...documentTab,
     title: text.viewer.launcher,
+    layout: 'padded',
     icon: 'FileText',
     useVisible(props: ExperimentalThreadTabProps) {
       const { status } = useActivation(props)
