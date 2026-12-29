@@ -41,7 +41,7 @@ function collectEdit(row: EventRow, root: string, candidates: Candidates, enable
 
 async function edits(
   bb: BbPluginApi, threadId: string, root: string, signal: AbortSignal,
-  createdAt: number, enabledAfter: number, afterSeq?: number,
+  createdAt: number, enabledAfter: () => number, afterSeq?: number,
 ) {
   const request = { threadId, types: ['item/completed'] as const, signal }
   const events = bb.sdk.threads.events
@@ -58,7 +58,9 @@ async function edits(
       if (!Number.isSafeInteger(row.seq) || row.seq <= seq) throw new Error()
       if (head && row.seq > head.seq) break
       seq = row.seq
-      if (row.threadId === threadId && row.createdAt > createdAt) collectEdit(row, root, candidates, row.createdAt > enabledAfter)
+      if (row.threadId === threadId && row.createdAt > createdAt) {
+        collectEdit(row, root, candidates, row.createdAt > enabledAfter())
+      }
     }
     if (rows.length < 100) break
     // Freeze the upper bound before fetching more pages in a busy thread.
@@ -78,9 +80,9 @@ export function trackSessions(
   const lifecycle = new AbortController()
   bb.onDispose(() => lifecycle.abort())
 
-  let resumedAt = 0
+  let tracking = { enabled: true, resumedAt: 0 }
   preferences.onTrackingChange(enabled => {
-    if (enabled) resumedAt = Date.now()
+    tracking = { enabled, resumedAt: enabled ? Date.now() : 0 }
     for (const context of active.values()) bb.rpc.experimental_invalidate(queries.session.tags(context))
   })
 
@@ -109,7 +111,13 @@ export function trackSessions(
     const current = active.get(threadId)
     const result = await scoped(input, signal, async (root, hostId, createdAt) => {
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
+      const initial = tracking
       const settings = await preferences.read()
+      // A settings change can land while a page of completions is in flight.
+      const enabledAfter = () => {
+        const enabled = initial === tracking ? settings?.attachOnAgentEdit : tracking.enabled
+        return settings && enabled ? tracking.resumedAt : Infinity
+      }
       if (update?.action === 'review') {
         if (!settings) return 'unavailable' as const
         if (!settings.attachOnReview) return 'skipped' as const
@@ -122,7 +130,6 @@ export function trackSessions(
       let batch
       try {
         observeHistory()
-        const enabledAfter = settings?.attachOnAgentEdit ? resumedAt : Infinity
         batch = await edits(bb, threadId, root, signal, createdAt, enabledAfter, cursor)
       } catch {
         // History cannot establish continuity. Start at a fresh head next time.
@@ -154,7 +161,7 @@ export function trackSessions(
       else if (update && update.action !== 'clear') session[update.action](update.path)
       session.remember(documents)
       return {
-        session, recent, pages, settings,
+        session, recent, pages, settingsUnavailable: !settings, trackingDisabled: enabledAfter() === Infinity,
         seq: batch?.seq, changed: !!update || candidates.size > 0,
       }
     })
@@ -173,8 +180,8 @@ export function trackSessions(
     if (active.get(threadId) === current) {
       active.set(threadId, { threadId, environmentId: input.environmentId, scopeId, seq: result.seq })
     }
-    if (!result.settings) return { ...snapshot, settingsUnavailable: true as const }
-    if (!result.settings.attachOnAgentEdit) return { ...snapshot, trackingDisabled: true as const }
+    if (result.settingsUnavailable) return { ...snapshot, settingsUnavailable: true as const }
+    if (result.trackingDisabled) return { ...snapshot, trackingDisabled: true as const }
     return unavailable ? { ...snapshot, historyUnavailable: true as const } : snapshot
   }
 

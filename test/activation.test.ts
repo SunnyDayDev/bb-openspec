@@ -536,6 +536,17 @@ test('agent edit opt-out retains members and allows manual and review actions', 
   assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design], trackingDisabled: true })
 })
 
+test('a pending history read respects opt-out before a new edit arrives', async t => {
+  const { harness, read } = await tracking(t)
+  await read()
+  harness.inspection.sdk.stub('threads.events.list', async () => {
+    await harness.behavior.setSettings({ attachOnAgentEdit: false })
+    return [completion(1, { changes: [{ path: spec, kind: 'add' }] })]
+  })
+  const snapshot = await read()
+  assert.deepEqual(snapshot, { members: [], touched: [], trackingDisabled: true })
+})
+
 test('re-enable refreshes session hints and excludes delayed and replayed disabled edits', async t => {
   const { harness, read, rows } = await tracking(t)
   const edit = (seq: number, path: string, id = String(seq)) =>
