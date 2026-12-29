@@ -4,15 +4,18 @@ import { z } from 'zod'
 
 export const activation = z.enum(['absent', 'empty', 'detected', 'unavailable'])
 
+export const documentPath = z.string().refine(path => !!classify(path))
 const inventory = z.strictObject({
   partial: z.boolean(),
   documents: z.array(z.strictObject({
-    path: z.string().refine(path => !!classify(path)), mtimeMs: z.number().nullable(),
+    path: documentPath, mtimeMs: z.number().nullable(),
   })),
 })
 const unavailable = z.literal('unavailable')
 export const catalog = z.union([unavailable, inventory])
-const scopeId = z.string().regex(/^[a-f0-9]{64}$/)
+const digest = z.string().regex(/^[a-f0-9]{64}$/)
+const scopeId = digest
+export const documentResult = z.union([unavailable, z.strictObject({ source: z.string(), revision: digest })])
 
 const input = z.strictObject({ threadId: z.string().min(1), environmentId: z.string().min(1) })
 

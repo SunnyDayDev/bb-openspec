@@ -1,3 +1,4 @@
+import { readDocument } from './read-document.ts'
 import { discover } from './discovery.ts'
 import { experimental_defineHostEntry } from '@get-bb/plugin-sdk'
 import { metadata, sameDirectory } from './host-metadata.ts'
@@ -41,6 +42,13 @@ async function inspectMarkers(path: string) {
 export default experimental_defineHostEntry({
   contract: hostContract,
   handlers: {
+    async document({ root, path }, { signal }) {
+      try {
+        return await readDocument(root, path, signal)
+      } catch {
+        return 'unavailable'
+      }
+    },
     async catalog({ root }, { signal }) {
       try {
         return await discover(root, signal)

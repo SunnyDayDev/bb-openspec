@@ -2,8 +2,8 @@
 
 ## 1. Verified snapshots
 
-- [ ] 1.1 Read complete versioned snapshots and verify large Unicode files in the host harness
-- [ ] 1.2 Reject unsafe, missing and unreadable targets with filesystem tests
+- [x] 1.1 Read complete versioned snapshots and verify large Unicode files in the host harness
+- [x] 1.2 Reject unsafe, missing and unreadable targets with filesystem tests
 - [ ] 1.3 Bind reads to the catalog scope and verify stale contexts and invalid requests in server tests
 
 ## 2. Native tabs
