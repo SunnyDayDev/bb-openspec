@@ -31,9 +31,12 @@ Prefer short methods and cohesive classes with few dependencies. Extract an abst
 - [State keys](../src/state-key.ts) encode the state kind, thread, environment, host and workspace root as a tuple. Pass the resolved workspace identity and skip storage when the key is null. Keep keys private because they contain paths. No persistence or workspace access is required to construct them.
 - [Messages](../src/messages.ts) owns runtime text and formatting. Register another language factory in the typed resource map. TypeScript checks missing keys against English. Keep document text and OpenSpec keywords intact when interpolating. Static plugin identity belongs in the BB manifest.
 
+## Activation
+
+The [host probe](../src/host.ts) checks direct markers in the primary workspace's own `openspec/` folder. Regular `config.yaml` and `config.yml` files qualify regardless of contents. So do `specs/` and `changes/` directories. The probe skips symbolic links and nested projects. Directory identity checks reduce races during a snapshot. Later document reads must independently enforce confinement.
+
 ## Questions for exploration
 
-- Which project markers count as OpenSpec, and do nested workspaces qualify?
 - Which BB signals distinguish a session edit from a pre-existing working tree change? How should renames, deletions and reverted edits appear?
 - Do the views include active deltas or archived specs? How are missing dates and ties handled?
 - How should an annotation survive a changed document, and who receives it through which BB surface?

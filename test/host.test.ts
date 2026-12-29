@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -27,4 +27,24 @@ test('each direct marker qualifies on its own, even malformed configuration', as
     else await mkdir(marker)
     assert.equal(await probe(), 'empty', name)
   }
+})
+
+test('ignore nested roots, tooling, empty directories, wrong kinds and links', async t => {
+  const { root, path, probe } = await workspace(t)
+  const nested = join(root, 'pkg', 'openspec')
+  await mkdir(join(nested, 'specs'), { recursive: true })
+  await mkdir(join(root, '.agents', 'skills', 'openspec'), { recursive: true })
+  await writeFile(join(root, 'openspec-cli'), '')
+  assert.equal(await probe(), 'absent')
+  await mkdir(path)
+  assert.equal(await probe(), 'absent')
+  await mkdir(join(path, 'config.yaml'))
+  await writeFile(join(path, 'specs'), '')
+  await symlink(join(nested, 'specs'), join(path, 'changes'))
+  await symlink(join(path, 'specs'), join(path, 'config.yml'))
+  assert.equal(await probe(), 'absent')
+
+  const other = await workspace(t)
+  await symlink(nested, other.path)
+  assert.equal(await other.probe(), 'absent')
 })
