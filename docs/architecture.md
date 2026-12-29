@@ -80,7 +80,7 @@ Delta headings keep their text and use the BB diff, warning and timeline accent 
 
 ## Task progress
 
-The [counter](../src/task-progress.ts) visits GFM task markers outside block quotes. Nested items count individually. Fenced and indented code do not produce markers. A document-level second-level heading starts a group that includes deeper subsections until another first- or second-level heading. Positions distinguish repeated titles. Tasks outside groups still count toward the document total.
+The [counter](../src/task-progress.ts) visits GFM task markers outside block quotes. Only the first paragraph at the start of a list item can mark a task. Nested items count individually. Fenced and indented code do not produce markers. A document-level second-level heading starts a group that includes deeper subsections until another first- or second-level heading. Positions distinguish repeated titles. Tasks outside groups still count toward the document total.
 
 The viewer reuses its parsed tree and places read-only meters outside the heading text. Selection mapping skips these labels. Percentages round to the nearest whole number. Empty groups and checklists have no meter.
 

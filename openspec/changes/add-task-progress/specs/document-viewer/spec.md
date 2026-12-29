@@ -12,6 +12,11 @@ The viewer SHALL show completed and total counts and the nearest whole percentag
 - **THEN** each item counts once overall and once in its enclosing group if present, with both lowercase and uppercase checks counted as done
 - **AND** checkboxes remain disabled and selections across groups keep their source text and coordinates without progress labels
 
+#### Scenario: Continue a list item
+
+- **WHEN** a later paragraph within a list item starts with a checkbox marker
+- **THEN** the marker stays selectable text and only a marker at the start of the item creates a checkbox and contributes to progress
+
 #### Scenario: Exclude examples and empty groups
 
 - **WHEN** a group or document contains only prose, quoted examples, code or invalid markers

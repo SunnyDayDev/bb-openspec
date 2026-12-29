@@ -1,7 +1,7 @@
 import { createElement as h, Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { locateSelection, sourceMap } from './selection.ts'
 import { messages } from './messages.ts'
-import { markdown, taskProgress, type TaskCounts } from './task-progress.ts'
+import { isTask, markdown, taskProgress, type TaskCounts } from './task-progress.ts'
 import type { SyntaxNode } from '@lezer/common'
 
 const { viewer: labels, progress } = messages()
@@ -51,6 +51,7 @@ function render(source: string, prefix: string, tasks: boolean) {
 
     for (let child = node.firstChild; child && child.from < to; child = child.nextSibling) {
       if (child.to <= from) continue
+      if (child.name === 'TaskMarker' && !isTask(node)) continue
       prose(child.from)
       result.push(element(child))
       offset = child.to
@@ -160,9 +161,9 @@ function render(source: string, prefix: string, tasks: boolean) {
         key, start: parseInt(source.slice(from, to), 10), className: 'list-decimal ps-5',
       }, blocks(node))
       case 'ListItem': return h('li', {
-        key, className: node.getChild('Task') ? 'list-none' : undefined,
+        key, className: isTask(node.getChild('Task')) ? 'list-none' : undefined,
       }, blocks(node))
-      case 'Task': return h('span', { key }, inline(node))
+      case 'Task': return h(isTask(node) ? 'span' : 'p', { key }, inline(node))
       case 'TaskMarker': return h('input', {
         key, type: 'checkbox', disabled: true, checked: source[from + 1] !== ' ',
         'aria-label': source.slice(to, node.parent!.to).trim(),

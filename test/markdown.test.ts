@@ -268,3 +268,12 @@ test('ignore empty groups and example checklists but show zero percent for real 
   assert.deepEqual(view.getAllByRole('meter').map(node => node.textContent),
     ['0/1 done · 0%', '0/1 done · 0%'])
 })
+
+test('only a leading task marker counts within a multi-paragraph list item', () => {
+  const source = '- [x] task\n\n  [ ] continued\n\n- ordinary\n\n  [x] example'
+  const view = render(createElement(Markdown, { source, revision: 'v1', tasks: true }))
+  assert.equal(view.getByRole('meter').textContent, '1/1 done · 100%')
+  assert.equal(view.getAllByRole('checkbox').length, 1)
+  const start = view.getByText('[ ] continued').firstChild!
+  assert.equal(select(view.getByRole('article'), source, start, 0, start, 3)?.quote, '[ ]')
+})

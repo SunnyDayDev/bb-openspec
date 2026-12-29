@@ -1,11 +1,16 @@
 import { GFM, parser } from '@lezer/markdown'
-import type { Tree } from '@lezer/common'
+import type { SyntaxNode, Tree } from '@lezer/common'
 
 export const markdown = parser.configure(GFM)
 
 export interface TaskCounts {
   done: number
   total: number
+}
+
+// Lezer also emits Task for later paragraphs within the same list item.
+export function isTask(node: SyntaxNode | null) {
+  return node?.name === 'Task' && node.prevSibling?.name === 'ListMark'
 }
 
 export function taskProgress(source: string, tree: Tree = markdown.parse(source)) {
@@ -19,7 +24,7 @@ export function taskProgress(source: string, tree: Tree = markdown.parse(source)
       if (/^(ATX|Setext)Heading[12]$/.test(node.name) && node.node.parent?.name === 'Document') {
         group = node.name.endsWith('2') ? node.from : undefined
       }
-      if (node.name !== 'TaskMarker') return
+      if (node.name !== 'Task' || !isTask(node.node)) return
       const done = source[node.from + 1] === ' ' ? 0 : 1
       overall.total++
       overall.done += done
