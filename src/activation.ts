@@ -50,7 +50,7 @@ export const queries = {
   },
   session: {
     input: input.extend({ scopeId }),
-    output: z.union([unavailable, membership]),
+    output: z.union([unavailable, membership.extend({ historyUnavailable: z.literal(true).optional() })]),
     tags: ({ scopeId }: { scopeId: string }) => ['session/' + scopeId],
   },
   updateSession: {

@@ -29,7 +29,8 @@ function setup(t: TestContext, onProbe = () => {}, realCatalog = false, onDocume
   const { bb, harness } = createFakePluginHost({
     pluginId: 'openspec',
     sdk: {
-      threads: { get: async () => thread },
+      subscribe: () => () => {},
+      threads: { get: async () => thread, events: { list: async () => [] } },
       environments: { get: async () => ({ ...environment, additionalPaths: [...environment.additionalPaths] }) },
     },
     experimental_callHostRpc({ hostId, method, input, signal }) {
@@ -593,4 +594,17 @@ test('detach consumes pending changes and resists replay until a new edit', asyn
   const next = await harness.lifecycle.reload(plugin)
   t.after(() => next.harness.lifecycle.dispose())
   assert.deepEqual(await next.harness.behavior.callRpc('session', input), empty)
+})
+
+test('history failure leaves saved membership and manual actions available with safe feedback', async t => {
+  const { rows, read, harness, input } = await tracking(t)
+  await read()
+  rows.push(completion(1, { changes: [{ kind: 'add', path: spec }] }))
+  await read()
+  harness.inspection.sdk.stub('threads.events.list', () => { throw new Error('private history detail') })
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: design, action: 'attach' }), 'saved')
+  assert.deepEqual(await read(), { members: [spec, 'openspec/changes/edit'], touched: [spec], historyUnavailable: true })
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'detach' }), 'saved')
+  harness.inspection.sdk.stub('threads.events.list', () => rows)
+  assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [] })
 })

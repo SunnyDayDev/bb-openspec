@@ -124,12 +124,15 @@ export function trackSessions(
     }
     if (result.changed) {
       await bb.storage.kv.set(key, { ...result.snapshot, recent: result.recent })
+    }
+    const unavailable = result.seq === undefined
+    if (result.changed || (current && unavailable !== (current.seq === undefined))) {
       bb.rpc.experimental_invalidate(queries.session.tags(input))
     }
     if (active.get(threadId) === current) {
       active.set(threadId, { threadId, environmentId: input.environmentId, scopeId, seq: result.seq })
     }
-    return result.snapshot
+    return unavailable ? { ...result.snapshot, historyUnavailable: true as const } : result.snapshot
   }
 
   function run(input: Context, signal: AbortSignal, update?: Action) {
