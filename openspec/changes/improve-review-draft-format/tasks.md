@@ -11,4 +11,4 @@
 
 ## 3. Integration
 
-- [ ] 3.1 Review the complete diff, match scenarios to evidence and pass strict validation and full plugin checks.
+- [x] 3.1 Review the complete diff, match scenarios to evidence and pass strict validation and full plugin checks.
