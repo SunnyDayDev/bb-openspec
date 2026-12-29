@@ -230,3 +230,38 @@ test('cancelled or failed submission keeps highlights and offers recovery until 
   assert.equal(added[0].id, note.id)
   assert.ok(!marked())
 })
+
+test('local acceptance including queueing retires only the attempted reviews and allows queue return', async () => {
+  const { useSubmission } = await import('../src/submission.ts')
+  const { renderHook } = await import('@testing-library/react')
+  const note = annotate(scope, passage)!
+  const next = annotate(scope, passage)!
+  const memory = {}
+  let accepted: (() => void) | undefined
+  const composer = {
+    key: 'chat', isSubmitting: false,
+    onSubmitted(listener: () => void) {
+      accepted = listener
+      return () => { accepted = undefined }
+    },
+  }
+  let live = [note]
+  const hook = renderHook(() => {
+    const { recovering } = useSubmission(memory, composer, live)
+    return [...live, ...recovering].map(entry => entry.id)
+  })
+  composer.isSubmitting = true
+  hook.rerender()
+  live = [next]
+  hook.rerender()
+  assert.deepEqual(hook.result.current, [next.id, note.id])
+  act(() => { accepted?.() })
+  composer.isSubmitting = false
+  hook.rerender()
+  assert.deepEqual(hook.result.current, [next.id])
+  live = [note, next]
+  hook.rerender()
+  assert.deepEqual(hook.result.current, [note.id, next.id])
+  hook.unmount()
+  assert.ok(!accepted)
+})

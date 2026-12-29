@@ -16,7 +16,7 @@
 ## 3. Submission
 
 - [x] 3.1 Test pending highlights and recovery on failed or cancelled submission.
-- [ ] 3.2 Test local acceptance including queueing, new work and restored drafts.
+- [x] 3.2 Test local acceptance including queueing, new work and restored drafts.
 - [ ] 3.3 Test navigation races and document recovery limits.
 
 ## 4. Integration
