@@ -7,7 +7,7 @@ bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and
 | Term | Intended meaning |
 | --- | --- |
 | Project | The BB project being reviewed. Its files are separate from this plugin's own development specs. |
-| Current session | A view that automatically lists specs touched during the active session. |
+| Current session | A view of attached specifications and changes for a thread and workspace. |
 | All specs | A project-wide view ordered by name or by modification time, newest first. |
 | Annotation | Feedback tied to spec content for handoff to the recipient. |
 | Capability | A unit of product behavior described in a canonical OpenSpec document. |
@@ -51,7 +51,7 @@ Group by active change name and keep canonical specifications separate. Preserve
 
 Pass a view's metadata to `groupCatalog` with the selected order, then apply `filterCatalog` to the grouped result. Filtering never changes dates or expands the view's membership. The tree keeps search disclosure separate from remembered collapsed IDs.
 
-The [navigation model](../src/navigation.ts) accepts effective defaults and recovers each field separately. All specs is the only available screen. Keep the preferred view (initially Current session) intact during fallback. Global setting registration is still separate.
+The [navigation model](../src/navigation.ts) accepts effective defaults and recovers each field separately. Both views use one tree. If the session read fails, show All specs while retaining the preferred view (initially Current session). Global setting registration is still separate.
 
 The server returns navigation with the verified catalog. It derives an opaque key from the navigation tuple and checks it again against the resolved workspace on every save. The key alone grants no access. Writes run in arrival order per key. A returning panel waits for pending writes. BB plugin KV holds only view, sort and collapsed IDs. The 256 KB row limit can affect exceptionally large collapsed trees. If storage fails, the panel warns and keeps local choices. No search string or document contents are stored.
 

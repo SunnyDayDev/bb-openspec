@@ -25,11 +25,13 @@ function rowLabel(title: string, value?: string) {
 
 const line = 'grid grid-cols-[minmax(0,1fr)_auto] items-center'
 
-function documentRow(file: CatalogDocument, open: TreeProps['open'], action?: ReactNode) {
+function documentRow(file: CatalogDocument, open: TreeProps['open'], touched: boolean, action?: ReactNode) {
   const title = file.capability ?? labels[file.kind]
   return h('li', { key: file.path, className: line }, h('button', {
     type: 'button', title, className: control + ' w-full', onClick: () => open(file, title),
-  }, icon(icons[file.kind]), rowLabel(title, file.progress && progress.counts(file.progress))), action)
+  }, icon(icons[file.kind]), rowLabel(title, file.progress && progress.counts(file.progress)),
+    touched && ' ', touched && h('span', { className: 'shrink-0 rounded bg-accent px-1 text-accent-foreground' }, labels.touched)),
+  action)
 }
 
 interface TreeProps {
@@ -58,7 +60,9 @@ export function CatalogTree({ documents, choices, update, open, session, toggle,
     }, icon(attached ? 'Check' : 'Plus'))
   }
 
-  const row = (file: CatalogDocument) => documentRow(file, open, file.kind === 'canonical' && attachment(file))
+  const touched = useMemo(() => new Set(session?.touched), [session])
+  const row = (file: CatalogDocument) => documentRow(file, open,
+    selected === 'current' && touched.has(file.path), file.kind === 'canonical' && attachment(file))
   const { sort } = choices
   const all = useMemo(() => groupCatalog(documents, sort), [documents, sort])
   const view = useMemo(() => selected === 'current' && session ? sessionCatalog(all, session) : all,

@@ -1037,3 +1037,29 @@ test('share search and ordering while switching between the inventory and its me
   fireEvent.click(slot.getByText('All specs'))
   assert.equal(slot.getByText('alpha').closest('ul')?.textContent, 'alphaomega')
 })
+
+test('show exact session touches and include new siblings without marking them', async t => {
+  const { tab } = await registration()
+  const documents = [...inventory.documents]
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected',
+      catalog: () => ({ ...inventory, documents: [...documents], navigation: restoreNavigation(undefined) }),
+      session: () => ({
+        members: ['openspec/changes/edit', documents[2].path, documents[3].path],
+        touched: [documents[1].path, documents[2].path],
+      }),
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('cart')
+  slot.getByRole('button', { name: 'cart Touched' })
+  slot.getByRole('button', { name: 'alpha Touched' })
+  slot.getByRole('button', { name: 'Design' })
+  slot.getByRole('button', { name: 'omega' })
+  documents.push({ path: 'openspec/changes/edit/proposal.md', mtimeMs: 2 })
+  await slot.behavior.experimental_invalidateRpc(queries.catalog.tags({ threadId: 't1', environmentId: 'e1' }))
+  await slot.findByRole('button', { name: 'Proposal' })
+  assert.equal(slot.getAllByText('Touched').length, 2)
+})

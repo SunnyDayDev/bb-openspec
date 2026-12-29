@@ -24,6 +24,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       includeSpec: (name: string) => `Include specification ${name} in current session`,
       attach: 'Attach to current session',
       detach: 'Attached · Detach from current session',
+      touched: 'Touched',
       emptySession: 'No specs in this session yet.',
       browse: 'Browse All specs',
       sessionUnavailable: 'Current session is unavailable.',
