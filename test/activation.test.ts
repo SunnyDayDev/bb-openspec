@@ -889,6 +889,26 @@ test('discard a refresh when the host changes while loading saved membership', a
   assert.deepEqual(await read(), { members: [spec], touched: [] })
 })
 
+test('review opt-out skips session storage and leaves agent edits enabled', async t => {
+  const { harness, input, read, rows, bb } = await tracking(t)
+  const review = (scopeId = input.scopeId) =>
+    harness.behavior.callRpc('updateSession', { ...input, scopeId, path: design, action: 'review' })
+  await read()
+  await harness.behavior.setSettings({ attachOnReview: false })
+  rows.push(completion(1, { changes: [{ path: spec, kind: 'add' }] }))
+  const previous = { members: [spec], touched: [spec] }
+  assert.deepEqual(await read(), previous)
+  const get = t.mock.method(bb.storage.kv, 'get', async () => { throw new Error('offline') })
+  assert.equal(await review(), 'saved')
+  assert.equal(await review('9'.repeat(64)), 'unavailable')
+  assert.equal(get.mock.callCount(), 0)
+  get.mock.restore()
+  await harness.behavior.setSettings({ attachOnReview: true })
+  assert.deepEqual(await read(), previous)
+  assert.equal(await review(), 'saved')
+  assert.deepEqual(await read(), { members: [spec, 'openspec/changes/edit'], touched: [spec, design] })
+})
+
 test('review attaches a verified spec or entire change once and touches only reviewed files', async t => {
   const { read, harness, input } = await tracking(t)
   const review = (path: string, scopeId = input.scopeId) =>

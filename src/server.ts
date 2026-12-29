@@ -52,7 +52,7 @@ export default function plugin(bb: BbPluginApi): void {
     }
   }
 
-  const sessions = trackSessions(bb, host, scoped, navigationKey)
+  const sessions = trackSessions(bb, host, scoped, navigationKey, preferences)
   bb.rpc.register(queries, {
     activation(input, { experimental_signal: signal }) {
       return sessions.serial(input.threadId, async () => {
@@ -104,8 +104,9 @@ export default function plugin(bb: BbPluginApi): void {
         return { ...inventory, ...failed && { sessionError: true as const } }
       })
     },
-    session(input, { experimental_signal: signal }) {
-      return sessions.run(input, signal)
+    async session(input, { experimental_signal: signal }) {
+      const result = await sessions.run(input, signal)
+      return result === 'skipped' ? 'unavailable' : result
     },
     async clearSession(input, { experimental_signal: signal }) {
       return await sessions.run(input, signal, { action: 'clear' }) === 'unavailable' ? 'unavailable' : 'saved'

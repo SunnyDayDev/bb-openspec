@@ -5,6 +5,7 @@ import { queries, type Scope } from './activation.ts'
 import { classify } from './catalog.ts'
 import type { hostContract, hostSignals } from './host-contract.ts'
 import type { HostDocument } from './catalog-cache.ts'
+import type { effectiveSettings } from './preferences.ts'
 import { Membership } from './session.ts'
 
 type Context = Scope & { scopeId: string }
@@ -68,6 +69,7 @@ async function edits(
 export function trackSessions(
   bb: BbPluginApi, host: ExperimentalHostClient<typeof hostContract, typeof hostSignals>,
   scoped: Scoped, workspaceKey: (input: Scope, root: string, hostId: string) => string,
+  preferences: () => Promise<ReturnType<typeof effectiveSettings>>,
 ) {
   const store = sessionStore(bb.storage.kv)
   const active = new Map<string, Context & { seq?: number }>()
@@ -100,6 +102,8 @@ export function trackSessions(
     const current = active.get(threadId)
     const result = await scoped(input, signal, async (root, hostId, createdAt) => {
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
+      const settings = await preferences()
+      if (update?.action === 'review' && !settings.attachOnReview) return 'skipped' as const
       const saved = await storage.read()
       const session = Membership.restore(saved)
       const recent = saved?.recent ?? []
@@ -144,6 +148,7 @@ export function trackSessions(
       }
     })
     if (active.get(threadId) !== current || lifecycle.signal.aborted) return 'unavailable' as const
+    if (result === 'skipped') return result
     if (result === 'unavailable') {
       if (!signal.aborted && current?.scopeId === scopeId) active.set(threadId, { ...current, seq: undefined })
       return result
