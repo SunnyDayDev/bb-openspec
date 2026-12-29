@@ -870,3 +870,14 @@ test('discard a refresh when the host changes while loading saved membership', a
   Object.assign(environment, { hostId: 'remote' })
   assert.deepEqual(await read(), { members: [spec], touched: [] })
 })
+
+test('review attaches a verified spec or entire change once and touches only reviewed files', async t => {
+  const { read, harness, input } = await tracking(t)
+  const review = (path: string, scopeId = input.scopeId) =>
+    harness.behavior.callRpc('updateSession', { ...input, scopeId, path, action: 'review' })
+  assert.equal(await review(design, '9'.repeat(64)), 'unavailable')
+  assert.equal(await review('openspec/changes/edit/tasks.md'), 'unavailable')
+  assert.deepEqual(await read(), { members: [], touched: [] })
+  for (const path of [spec, design, spec, design]) assert.equal(await review(path), 'saved')
+  assert.deepEqual(await read(), { members: [spec, 'openspec/changes/edit'], touched: [spec, design] })
+})

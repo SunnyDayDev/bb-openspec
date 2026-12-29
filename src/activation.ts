@@ -61,7 +61,7 @@ export const queries = {
     output: z.enum(['saved', 'unavailable']),
   },
   updateSession: {
-    input: input.extend({ ...documentParams.shape, action: z.enum(['attach', 'detach']) }),
+    input: input.extend({ ...documentParams.shape, action: z.enum(['attach', 'detach', 'review']) }),
     output: z.enum(['saved', 'unavailable']),
   },
   saveNavigation: {

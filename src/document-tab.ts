@@ -1,3 +1,4 @@
+import { useChat } from './chat.ts'
 import type { ReviewMemory } from './review.ts'
 import { refreshButton, useVerified } from './refresh.ts'
 import type { Bookmark } from './reading-position.ts'
@@ -61,6 +62,7 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
   const result = error ? 'unavailable' : ready ? data : undefined
   const [last, setLast] = useState<{ source: string, revision: string }>()
   const snapshot = result === 'temporary' ? last : typeof result === 'object' ? result : undefined
+  const chat = useChat(input, typeof result === 'object' ? result.revision : undefined)
   useEffect(() => {
     if (snapshot?.revision !== last?.revision) setLast(snapshot)
   }, [snapshot, last])
@@ -71,7 +73,7 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
     return h('div', { className: 'flex items-center gap-1 p-2' }, status(message), refresh)
   }
   return h(Markdown, {
-    refresh, review: { scope: input, memory: tab.memory, copy: experimental_copyToClipboard }, stale: result === 'temporary',
+    refresh, review: { ...chat, scope: input, memory: tab.memory, copy: experimental_copyToClipboard }, stale: result === 'temporary',
     ...snapshot, path, bookmark: tab.bookmark, tasks: classify(path)?.kind === 'tasks',
     openDocument: (path, fragment) => openDocument(panel, { threadId, environmentId, scopeId, path }, fragment),
     takeFragment() {
