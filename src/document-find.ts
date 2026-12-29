@@ -39,17 +39,56 @@ function find(runs: Run[], query: string) {
 
 export const Highlights = createContext({ pieces: new Map<number, Piece[]>(), active: 0 })
 
+type Boundary = { offset: number, depth: number, selected: boolean }
+export const ReviewMarks = createContext<Boundary[]>([])
+
+// Sweep all endpoints once. The depth keeps overlapping notes highlighted independently.
+export function reviewMarks(ranges: { start: number, end: number, selected: boolean }[]) {
+  const edges = ranges.flatMap(({ start, end, selected }) => [
+    { offset: start, delta: 1, selected }, { offset: end, delta: -1, selected },
+  ]).sort((a, b) => a.offset - b.offset)
+  let depth = 0
+  let selected = false
+  return edges.map(edge => {
+    depth += edge.delta
+    if (edge.selected) selected = edge.delta > 0
+    return { offset: edge.offset, depth, selected }
+  })
+}
+
 export function PassageText({ from, value, keyword }: Run & { keyword: boolean }) {
   const { pieces, active } = useContext(Highlights)
+  const edges = useContext(ReviewMarks)
+  let low = 0
+  let high = edges.length
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (edges[mid].offset <= from) low = mid + 1
+    else high = mid
+  }
   function part(start: number, end: number, match?: number) {
+    if (!edges.length) return fragment(start, end, match)
+    const parts = []
+    while (start < end) {
+      while (low < edges.length && edges[low].offset <= from + start) low++
+      const next = low < edges.length ? Math.min(end, edges[low].offset - from) : end
+      parts.push(fragment(start, next, match, edges[low - 1]))
+      start = next
+    }
+    return parts
+  }
+  function fragment(start: number, end: number, match?: number, edge?: Boundary) {
     if (start === end) return null
     const current = match === active
+    const review = edge?.depth ? edge.selected ? 'active' : 'pending' : undefined
     const style = match !== undefined
       ? current ? 'bg-primary text-primary-foreground underline' : 'bg-muted text-foreground underline'
-      : keyword ? 'bg-accent text-accent-foreground' : ''
+      : keyword || review ? 'bg-accent text-accent-foreground' : ''
+    const border = review === 'active' ? ' border-b-2 border-[color:var(--timeline-accent)]'
+      : review ? ' border-b-2 border-dotted border-current' : ''
     return h(keyword || match !== undefined ? 'mark' : 'span', {
       key: start, 'data-from': from + start, 'aria-current': current || undefined,
-      className: keyword ? 'rounded font-semibold ' + style : style,
+      'data-review': review, className: (keyword ? 'rounded font-semibold ' : '') + style + border,
     }, value.slice(start, end))
   }
   const matches = pieces.get(from)

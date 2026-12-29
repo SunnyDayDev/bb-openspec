@@ -20,7 +20,10 @@ export function sourceMap(source: string, revision: string) {
     const distance = offset - starts[low]
     return { line: low + 1, column: distance + 1, offset: original[low] + distance }
   }
-  return { text, revision, point }
+  function normalized({ line, column }: ReturnType<typeof point>) {
+    return starts[line - 1] + column - 1
+  }
+  return { text, revision, point, normalized }
 }
 
 function sectionAt(article: HTMLElement, start: Node) {

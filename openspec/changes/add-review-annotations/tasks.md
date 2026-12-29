@@ -11,7 +11,7 @@
 - [x] 2.4 Exercise insertion failure and retry with a test adapter.
 
 ## 3. Local review
-- [ ] 3.1 Test overlapping highlights, find, individual editing and deletion.
+- [x] 3.1 Test overlapping highlights, find, individual editing and deletion.
 - [ ] 3.2 Verify Escape and cancellation preserve earlier annotations.
 - [ ] 3.3 Test verified return, isolation, revision replacement and close. Document lifetime and integration boundaries.
 - [ ] 3.4 Review behavior and run strict validation and full plugin checks.

@@ -1,5 +1,7 @@
+import { reviewMarks, reveal } from './document-find.ts'
+import type { sourceMap } from './selection.ts'
 import { annotate, withComment, type Annotation, type Passage, type ReviewScope } from './annotation.ts'
-import { createElement as h, useState, type RefObject } from 'react'
+import { createElement as h, useMemo, useState, type RefObject } from 'react'
 import { messages } from './messages.ts'
 
 const { review: labels, viewer } = messages()
@@ -36,8 +38,14 @@ function book() {
 const action = 'inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-accent'
 const primary = 'inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-primary-foreground'
 
-export function useReview(article: RefObject<HTMLElement | null>, review?: Review, selection?: Passage, stale?: boolean) {
+export function useReview(article: RefObject<HTMLElement | null>, map: ReturnType<typeof sourceMap>,
+  review?: Review, selection?: Passage, stale?: boolean) {
   const [notes, setNotes] = useState<Annotation[]>([])
+  const [index, setIndex] = useState(0)
+  const current = notes[index]
+  const marks = useMemo(() => reviewMarks(notes.filter(note => note.revision === map.revision).map(note => ({
+    start: map.normalized(note.start), end: map.normalized(note.end), selected: note === current,
+  }))), [notes, current, map])
   const [editing, setEditing] = useState<Annotation>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -58,6 +66,21 @@ export function useReview(article: RefObject<HTMLElement | null>, review?: Revie
     begin()
   }
 
+  function move(delta: number) {
+    const next = (index + delta + notes.length) % notes.length
+    setIndex(next)
+    const note = notes[next]
+    if (note.revision !== map.revision) return
+    const span = article.current?.querySelector<HTMLElement>('[data-from="' + map.normalized(note.start) + '"]')
+    if (span) reveal(span, false)
+  }
+
+  function remove() {
+    setNotes(notes.filter(note => note !== current))
+    setIndex(Math.max(0, index - 1))
+    article.current?.focus({ preventScroll: true })
+  }
+
   async function confirm() {
     if (!editing || busy) return
     const note = withComment(editing, editing.comment ?? '')
@@ -72,14 +95,17 @@ export function useReview(article: RefObject<HTMLElement | null>, review?: Revie
       } finally {
         setBusy(false)
       }
+    } else if (current?.id === note.id) {
+      setNotes(notes.map(item => item === current ? note : item))
     } else {
+      setIndex(notes.length)
       setNotes([...notes, note])
     }
     setEditing(undefined)
     article.current?.focus({ preventScroll: true })
   }
 
-  const target = editing ?? selection
+  const target = editing ?? selection ?? current
   const controls = (target || notes.length > 0) && h('div', {
     className: 'flex max-h-[50%] flex-wrap items-center gap-2 overflow-auto border-t bg-background py-1 text-xs',
   },
@@ -104,6 +130,18 @@ export function useReview(article: RefObject<HTMLElement | null>, review?: Revie
     h('div', null, h('button', {
       type: 'button', className: primary, disabled: busy || (!!insert && stale), onClick: confirm,
     }, insert ? labels.insert : labels.keep))),
-  notes.length > 0 && h('span', null, labels.unsent(notes.length)))
-  return { controls, onKeyDown }
+  !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
+    h('span', { role: 'status' }, labels.unsent(notes.length)),
+    notes.length > 1 && h('button', {
+      type: 'button', className: action, 'aria-label': labels.previous, onClick: () => move(-1),
+    }, '‹'),
+    notes.length > 1 && h('button', {
+      type: 'button', className: action, 'aria-label': labels.next, onClick: () => move(1),
+    }, '›'),
+    h('div', { className: 'min-w-0 flex-1' },
+      h('blockquote', { className: 'truncate text-muted-foreground' }, current.quote),
+      current.comment && h('div', { className: 'truncate' }, current.comment)),
+    h('button', { type: 'button', className: action, onClick: () => setEditing(current) }, labels.edit),
+    h('button', { type: 'button', className: action, onClick: remove }, labels.remove)))
+  return { controls, onKeyDown, marks }
 }

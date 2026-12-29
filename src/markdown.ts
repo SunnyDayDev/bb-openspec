@@ -1,6 +1,6 @@
 import { useReview, type Review } from './review.ts'
 import { createContext, createElement as h, useContext, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Highlights, PassageText, reveal, useDocumentFind, type Run } from './document-find.ts'
+import { Highlights, ReviewMarks, PassageText, reveal, useDocumentFind, type Run } from './document-find.ts'
 import { useReadingPosition, type Bookmark } from './reading-position.ts'
 import { destination, headingIndex } from './document-link.ts'
 import { locateSelection, sourceMap } from './selection.ts'
@@ -260,7 +260,7 @@ function Passage({ source, revision, tasks = false, path, openDocument, takeFrag
     return () => document.removeEventListener('selectionchange', update)
   }, [map])
 
-  const feedback = useReview(ref, review, selection, stale)
+  const feedback = useReview(ref, map, review, selection, stale)
 
   function jump(index: number) {
     const target = ref.current!.querySelectorAll<HTMLElement>('summary > [id]')[index]
@@ -309,7 +309,8 @@ function Passage({ source, revision, tasks = false, path, openDocument, takeFrag
     error && h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, error),
     h('article', {
       ref, tabIndex: 0, onKeyDown: feedback.onKeyDown, className: 'min-h-0 min-w-0 flex-1 overflow-auto select-text break-words text-sm leading-relaxed',
-    }, h(Follow.Provider, { value: follow }, h(Highlights.Provider, { value: find.highlights }, body))),
+    }, h(Follow.Provider, { value: follow }, h(Highlights.Provider, { value: find.highlights },
+      h(ReviewMarks.Provider, { value: feedback.marks }, body)))),
     feedback.controls,
   )
 }
