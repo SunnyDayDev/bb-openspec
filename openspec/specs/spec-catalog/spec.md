@@ -61,3 +61,12 @@ The native panel SHALL provide a compact accessible All specs hierarchy with col
 - **WHEN** the inventory is pending
 - **THEN** the panel announces loading without showing another thread's documents
 - **AND** a complete scan with no supported documents explains what belongs in the catalog
+
+### Requirement: Navigate a catalog
+
+The panel SHALL initially show the entire hierarchy in ascending name order.
+
+#### Scenario: Open a fresh tree
+
+- **WHEN** a reviewer mounts the panel again after collapsing groups
+- **THEN** every group starts expanded and changes and specifications appear in name order regardless of modification times
