@@ -21,5 +21,13 @@ export function definePreferences(settings: BbPluginApi['settings'], locale?: st
       type: 'boolean', label: labels.attachOnReview, default: defaults.attachOnReview,
     },
   })
-  return async () => effectiveSettings(await handle.get())
+  return {
+    read: async () => effectiveSettings(await handle.get()),
+    onTrackingChange(listener: (enabled: boolean) => void) {
+      handle.onChange((next, previous) => {
+        const enabled = effectiveSettings(next).attachOnAgentEdit
+        if (enabled !== effectiveSettings(previous).attachOnAgentEdit) listener(enabled)
+      })
+    },
+  }
 }

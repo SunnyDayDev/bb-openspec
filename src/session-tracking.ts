@@ -5,7 +5,7 @@ import { queries, type Scope } from './activation.ts'
 import { classify } from './catalog.ts'
 import type { hostContract, hostSignals } from './host-contract.ts'
 import type { HostDocument } from './catalog-cache.ts'
-import type { effectiveSettings } from './preferences.ts'
+import type { definePreferences } from './bb-settings.ts'
 import { Membership } from './session.ts'
 
 type Context = Scope & { scopeId: string }
@@ -17,7 +17,7 @@ type EventRow = Awaited<ReturnType<BbPluginApi['sdk']['threads']['events']['list
 
 type Candidates = Map<string, string[]>
 
-function collectEdit(row: EventRow, root: string, candidates: Candidates) {
+function collectEdit(row: EventRow, root: string, candidates: Candidates, enabled: boolean) {
   if (row.type !== 'item/completed') return
   const { item } = row.data
   if (item.type !== 'fileChange' || item.status !== 'completed' || item.error || item.approvalStatus || !item.id) return
@@ -35,12 +35,13 @@ function collectEdit(row: EventRow, root: string, candidates: Candidates) {
     const path = destination.startsWith(prefix) ? destination.slice(prefix.length) : destination
     if (classify(path)) paths.push(path)
   }
-  if (paths.length) candidates.set(token, paths)
+  // Keep ignored identities so a replay with a later timestamp cannot attach them.
+  if (paths.length) candidates.set(token, enabled ? paths : [])
 }
 
 async function edits(
   bb: BbPluginApi, threadId: string, root: string, signal: AbortSignal,
-  createdAt: number, afterSeq?: number,
+  createdAt: number, enabledAfter: number, afterSeq?: number,
 ) {
   const request = { threadId, types: ['item/completed'] as const, signal }
   const events = bb.sdk.threads.events
@@ -57,7 +58,7 @@ async function edits(
       if (!Number.isSafeInteger(row.seq) || row.seq <= seq) throw new Error()
       if (head && row.seq > head.seq) break
       seq = row.seq
-      if (row.threadId === threadId && row.createdAt > createdAt) collectEdit(row, root, candidates)
+      if (row.threadId === threadId && row.createdAt > createdAt) collectEdit(row, root, candidates, row.createdAt > enabledAfter)
     }
     if (rows.length < 100) break
     // Freeze the upper bound before fetching more pages in a busy thread.
@@ -69,13 +70,19 @@ async function edits(
 export function trackSessions(
   bb: BbPluginApi, host: ExperimentalHostClient<typeof hostContract, typeof hostSignals>,
   scoped: Scoped, workspaceKey: (input: Scope, root: string, hostId: string) => string,
-  preferences: () => Promise<ReturnType<typeof effectiveSettings>>,
+  preferences: ReturnType<typeof definePreferences>,
 ) {
   const store = sessionStore(bb.storage.kv)
   const active = new Map<string, Context & { seq?: number }>()
   const pending = new Map<string, Promise<unknown>>()
   const lifecycle = new AbortController()
   bb.onDispose(() => lifecycle.abort())
+
+  let resumedAt = 0
+  preferences.onTrackingChange(enabled => {
+    if (enabled) resumedAt = Date.now()
+    for (const context of active.values()) bb.rpc.experimental_invalidate(queries.session.tags(context))
+  })
 
   let subscribed = false
   function observeHistory() {
@@ -102,7 +109,7 @@ export function trackSessions(
     const current = active.get(threadId)
     const result = await scoped(input, signal, async (root, hostId, createdAt) => {
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
-      const settings = await preferences()
+      const settings = await preferences.read()
       if (update?.action === 'review' && !settings.attachOnReview) return 'skipped' as const
       const saved = await storage.read()
       const session = Membership.restore(saved)
@@ -112,7 +119,8 @@ export function trackSessions(
       let batch
       try {
         observeHistory()
-        batch = await edits(bb, threadId, root, signal, createdAt, cursor)
+        const enabledAfter = settings.attachOnAgentEdit ? resumedAt : Infinity
+        batch = await edits(bb, threadId, root, signal, createdAt, enabledAfter, cursor)
       } catch {
         // History cannot establish continuity. Start at a fresh head next time.
       }
@@ -121,7 +129,7 @@ export function trackSessions(
       const paths = new Set<string>()
       for (const [token, files] of candidates) {
         recent.push(token)
-        if (settings.attachOnAgentEdit) for (const file of files) paths.add(file)
+        for (const file of files) paths.add(file)
       }
       if (update?.action === 'clear') {
         paths.clear()

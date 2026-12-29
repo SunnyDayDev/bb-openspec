@@ -515,6 +515,28 @@ test('agent edit opt-out retains members and allows manual and review actions', 
   assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design], trackingDisabled: true })
 })
 
+test('re-enable refreshes session hints and excludes delayed and replayed disabled edits', async t => {
+  const { harness, read, rows } = await tracking(t)
+  const edit = (seq: number, path: string, id = String(seq)) =>
+    completion(seq, { id, changes: [{ path, kind: 'update' }] })
+  await read()
+  await harness.behavior.setSettings({ attachOnAgentEdit: false })
+  rows.push(edit(1, spec))
+  await read()
+  rows.push(edit(2, spec))
+  const before = harness.inspection.experimental_rpcInvalidations.length
+  const clock = t.mock.method(Date, 'now', () => 3)
+  await harness.behavior.setSettings({ attachOnAgentEdit: true })
+  clock.mock.restore()
+  rows.push(edit(4, design), edit(5, spec, '1'))
+  const expected = { members: ['openspec/changes/edit'], touched: [design] }
+  const refreshed = harness.inspection.experimental_rpcInvalidations.length > before
+  assert.deepEqual(await read(), expected)
+  assert.ok(refreshed)
+  rows.push(edit(6, spec, '2'))
+  assert.deepEqual(await read(), expected)
+})
+
 test('live completed edits verify new and dirty targets and invalidate the session', async t => {
   const { root, rows, query, notify, read, harness, calls } = await tracking(t)
   await query()

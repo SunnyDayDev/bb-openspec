@@ -44,7 +44,7 @@ test('the settings adapter reads saved BB values again for each action', async t
   })
   t.after(() => harness.lifecycle.dispose())
 
-  const read = definePreferences(bb.settings)
+  const { read } = definePreferences(bb.settings)
   assert.deepEqual(await read(), {
     defaultView: 'all', defaultSort: 'newest', attachOnAgentEdit: true, attachOnReview: false,
   })

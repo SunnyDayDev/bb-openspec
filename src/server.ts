@@ -90,7 +90,7 @@ export default function plugin(bb: BbPluginApi): void {
           const documents = result.documents.map(({ fileId, changeId, ...file }) => file)
           const inventory = { scopeId, documents, partial: result.partial, commit }
           await writes.get(scopeId)
-          const settings = await preferences()
+          const settings = await preferences.read()
           try {
             const navigation = restoreNavigation(await bb.storage.kv.get(scopeId), settings)
             return { ...inventory, navigation, storageError: false }
