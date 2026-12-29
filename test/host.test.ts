@@ -1,3 +1,4 @@
+import { discover } from '../src/discovery.ts'
 import assert from 'node:assert/strict'
 import { stat, chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -120,4 +121,27 @@ test('exclude archive, other projects and links to internal and external targets
   const linked = await workspace(t)
   await symlink(path, linked.path)
   assert.equal(await linked.catalog(), 'unavailable')
+})
+
+test('unreadable branches leave a partial catalog with verified siblings', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, async t => {
+  const { root, path, catalog } = await workspace(t)
+  const keep = await document(root, 'openspec/specs/keep/spec.md')
+  const denied = join(path, 'specs', 'private')
+  await mkdir(denied, { mode: 0 })
+  try {
+    assert.deepEqual(await catalog(), { documents: [keep], partial: true })
+  } finally {
+    await chmod(denied, 0o700)
+  }
+})
+
+test('hitting the entry budget stops the scan without reporting a complete result', async t => {
+  const { root } = await workspace(t)
+  await document(root, 'openspec/specs/one/spec.md')
+  await document(root, 'openspec/specs/two/spec.md')
+  const result = await discover(root, new AbortController().signal, 3)
+  assert.ok(result !== 'unavailable' && result.partial)
+  assert.equal(result.documents.length, 1)
 })
