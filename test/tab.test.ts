@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
@@ -638,4 +638,52 @@ test('show progress in full and scoped trees through disclosure and sibling sear
       slot.lifecycle.unmount()
     }
   }
+})
+
+test('refresh catalog counts after saves without losing search or leaking timers', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const { tab } = await registration()
+  const root = await mkdtemp(join(tmpdir(), 'counts-'))
+  t.after(() => rm(root, { force: true, recursive: true }))
+  const host = experimental_createHostEntryHarness(entry)
+  t.after(() => host.experimental_dispose())
+  const dir = join(root, 'openspec', 'changes', 'edit')
+  const path = join(dir, 'tasks.md')
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'design.md'), '')
+  await writeFile(path, '- [ ] open')
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: async input => {
+      if (queries.catalog.input.parse(input).threadId !== props.threadId) return inventory
+      const result = await host.experimental_call('catalog', { root })
+      return result === 'unavailable' ? result : { ...initial, ...result }
+    } },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('0%')
+  const search = slot.getByRole('searchbox') as HTMLInputElement
+  fireEvent.input(search, { target: { value: 'edit' } })
+  fireEvent.click(slot.getByText('edit'))
+  await writeFile(path, '- [x] closed')
+  await act(async () => t.mock.timers.tick(5000))
+  await slot.findByText('100%')
+  assert.equal(search.value, 'edit')
+  assert.equal(slot.queryByText('Tasks'), null)
+  fireEvent.click(slot.getByText('edit'))
+  slot.getByText('1/1')
+  await rm(path)
+  await act(async () => t.mock.timers.tick(5000))
+  await slot.findByRole('button', { name: 'edit' })
+  assert.equal(slot.queryByText('Tasks'), null)
+  await writeFile(path, '- [ ] open')
+  await act(async () => t.mock.timers.tick(5000))
+  await slot.findByText('0/1')
+  slot.lifecycle.rerender(createElement(tab.component, { ...props, threadId: 'other' }))
+  await slot.findByText('alpha')
+  assert.equal(slot.queryByText('0/1'), null)
+  const calls = slot.inspection.rpcCalls.length
+  slot.lifecycle.unmount()
+  await act(async () => t.mock.timers.tick(5000))
+  assert.equal(slot.inspection.rpcCalls.length, calls)
 })

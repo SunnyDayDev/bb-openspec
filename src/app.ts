@@ -1,7 +1,8 @@
 import { DocumentTab } from './document-tab.ts'
 import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  definePluginApp, experimental_useAppPanel, experimental_useRpcQuery, useRpc, type ExperimentalThreadTabProps,
+  definePluginApp, experimental_useAppPanel, experimental_useRpcQuery, experimental_useTabVisible,
+  useRpc, type ExperimentalThreadTabProps,
 } from '@get-bb/plugin-sdk/app'
 import type { Navigation } from './navigation.ts'
 import type { DocumentMetadata } from './catalog.ts'
@@ -32,6 +33,14 @@ function useVerified(input: Scope, refetch: () => Promise<void>, enabled = true)
   }, [input, enabled, refetch])
 
   return verified === input
+}
+
+function useRefresh(input: Scope, idle: boolean, refetch: () => Promise<void>) {
+  useEffect(() => {
+    if (!idle) return
+    const timer = setInterval(() => { void refetch() }, 5000)
+    return () => clearInterval(timer)
+  }, [input, idle, refetch])
 }
 
 function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
@@ -96,8 +105,12 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError }:
 }
 
 function Inventory({ input }: { input: Scope }) {
-  const { data, error, refetch } = experimental_useRpcQuery({ contract: queries, method: 'catalog', input })
-  const ready = useVerified(input, refetch)
+  const visible = experimental_useTabVisible()
+  const { data, error, refetch, isFetching } = experimental_useRpcQuery({
+    contract: queries, method: 'catalog', input, enabled: visible,
+  })
+  const ready = useVerified(input, refetch, visible)
+  useRefresh(input, visible && !isFetching, refetch)
   if (!ready) return notice(text.catalog.loading)
   if (error || !data || data === 'unavailable') return notice(labels.unavailable)
   if (!data.documents.length && !data.partial) return notice(text.catalog.empty)
@@ -116,12 +129,8 @@ export default definePluginApp(app => {
     title: labels.title,
     layout: 'padded',
     useVisible(props: ExperimentalThreadTabProps) {
-      const { status, enabled, refetch, fetching } = useActivation(props)
-      useEffect(() => {
-        if (!enabled || fetching) return
-        const timer = setInterval(() => { void refetch() }, 5000)
-        return () => clearInterval(timer)
-      }, [enabled, fetching, refetch, props.threadId, props.environment?.id])
+      const { status, enabled, refetch, fetching, input } = useActivation(props)
+      useRefresh(input, enabled && !fetching, refetch)
       return status === 'empty' || status === 'detected'
     },
     component: function OpenSpecPanel(props: ExperimentalThreadTabProps) {
