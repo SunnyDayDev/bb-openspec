@@ -83,13 +83,20 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError }:
     }
   }
 
+  const membership = ready && !session.error && session.data !== 'unavailable' ? session.data : undefined
   return createElement(Fragment, null,
+    ready && !membership && createElement('div', { className: 'col-span-full flex flex-wrap items-center gap-1 text-xs' },
+      notice(text.catalog.sessionUnavailable),
+      createElement('button', {
+        type: 'button', className: 'min-h-6 rounded px-1 underline hover:bg-accent focus-visible:outline',
+        onClick: () => void session.refetch(), disabled: session.isFetching,
+      }, text.catalog.retrySession)),
     failed && notice(text.catalog.updateFailed),
     declined && notice(text.viewer.declined),
     warning && notice(text.catalog.storageError),
     createElement(CatalogTree, {
       documents, choices, update, pending, toggle,
-      session: ready && !session.error && session.data !== 'unavailable' ? session.data : undefined,
+      session: membership,
       open(file) {
         setDeclined(!openDocument(panel, { ...input, scopeId, path: file.path }))
       },

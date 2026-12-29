@@ -934,3 +934,41 @@ test('manage a filtered change as one member and a canonical row independently',
     'detach openspec/changes/edit/specs/cart/spec.md',
   ])
 })
+
+test('failed session reads leave All specs usable and failed writes can be retried', async t => {
+  const { tab } = await registration()
+  let offline = true
+  let attached = false
+  let refuse = true
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected', catalog: () => inventory,
+      session() {
+        if (offline) throw new Error('private data')
+        return { members: attached ? ['openspec/specs/alpha/spec.md'] : [], touched: [] }
+      },
+      updateSession() {
+        if (refuse) return 'unavailable'
+        attached = true
+        return 'saved'
+      },
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('Current session is unavailable.')
+  slot.getByText('alpha')
+  assert.ok(!slot.queryByText(/private data/))
+  assert.ok(!slot.queryByRole('button', { name: /^Include / }))
+  offline = false
+  fireEvent.click(slot.getByRole('button', { name: 'Retry session' }))
+  const toggle = await slot.findByRole('button', { name: /Include specification alpha/ })
+  fireEvent.click(toggle)
+  const warning = 'Could not update the current session. Try again.'
+  await slot.findByText(warning)
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false')
+  refuse = false
+  fireEvent.click(toggle)
+  await waitFor(() => assert.equal(toggle.getAttribute('aria-pressed'), 'true'))
+  assert.ok(!slot.queryByText(warning))
+})

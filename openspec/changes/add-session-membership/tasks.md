@@ -11,7 +11,7 @@
 
 - [x] 2.1 Test scoped server reads and verified manual updates with the host harness, including stale and invalid requests. Document the boundary.
 - [x] 2.2 Verify native All specs controls on filtered changes and canonical rows.
-- [ ] 2.3 Verify safe retry and continued browsing on session failure.
+- [x] 2.3 Verify safe retry and continued browsing on session failure.
 
 ## 3. Shared catalog
 

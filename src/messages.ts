@@ -24,6 +24,8 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       includeSpec: (name: string) => `Include specification ${name} in current session`,
       attach: 'Attach to current session',
       detach: 'Attached · Detach from current session',
+      sessionUnavailable: 'Current session is unavailable.',
+      retrySession: 'Retry session',
       updateFailed: 'Could not update the current session. Try again.',
       partial: 'Some entries could not be checked. The list may be incomplete.',
       storageError: 'Navigation may not be remembered.',
