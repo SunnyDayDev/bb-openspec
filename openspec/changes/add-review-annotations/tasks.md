@@ -15,7 +15,7 @@
 - [x] 3.2 Verify Escape and cancellation preserve earlier annotations.
 - [x] 3.3 Test verified return, isolation, revision replacement and close. Document lifetime and integration boundaries.
 - [x] 3.4 Verify only visible text is marked across folds during preparation and after confirmation.
-- [ ] 3.5 Review behavior and run strict validation and full plugin checks.
+- [x] 3.5 Review behavior and run strict validation and full plugin checks.
 
 ## Workflow follow-up
 
