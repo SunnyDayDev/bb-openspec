@@ -1,4 +1,4 @@
-import { createElement as h, Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createElement as h, Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { locateSelection, sourceMap } from './selection.ts'
 import { messages } from './messages.ts'
 import { parser, GFM } from '@lezer/markdown'
@@ -6,7 +6,7 @@ import type { SyntaxNode } from '@lezer/common'
 
 const markdown = parser.configure(GFM)
 
-function render(source: string) {
+function render(source: string, prefix: string) {
   function text(from: number, to: number) {
     if (from >= to) return null
     return h('span', { key: from, 'data-from': from }, source.slice(from, to))
@@ -46,17 +46,52 @@ function render(source: string) {
     return h('tr', { key: node.from }, cells)
   }
 
+  function heading(node: SyntaxNode) {
+    if (!/^(ATX|Setext)Heading[1-6]$/.test(node.name)) return
+    const level = Number(node.name.at(-1))
+    const start = node.name.startsWith('ATX') ? node.firstChild!.to : node.from
+    const end = node.lastChild?.name === 'HeaderMark' && node.lastChild.from >= start ? node.lastChild.from : node.to
+    const raw = source.slice(start, end)
+    const id = prefix + '-' + node.from
+    const title = h('h' + level, {
+      id, key: node.from, className: 'mt-3 mb-1 font-semibold ' + (level === 1 ? 'text-lg' : 'text-base'),
+    }, inline(node, end - raw.trimStart().length, start + raw.trimEnd().length))
+    return { level, id, title, label: raw.trim() }
+  }
+
+  function documentBlocks(root: SyntaxNode) {
+    const result: ReactNode[] = []
+    let requirement: ReactNode[] | undefined
+    let scenario: ReactNode[] | undefined
+    for (let node = root.firstChild; node; node = node.nextSibling) {
+      const current = heading(node)
+      if (current) {
+        const { level, label, title, id } = current
+        if (level <= 4) scenario = undefined
+        if (level <= 3) requirement = undefined
+        const props = { key: node.from, role: 'group', 'aria-labelledby': id }
+        if (level === 3 && label.startsWith('Requirement:')) {
+          requirement = [title]
+          result.push(h('section', { ...props, className: 'my-2 rounded-md border border-border px-2 pb-1' }, requirement))
+          continue
+        }
+        if (level === 4 && requirement && label.startsWith('Scenario:')) {
+          scenario = [title]
+          requirement.push(h('section', { ...props, className: 'my-2 border-s-2 border-border ps-2' }, scenario))
+          continue
+        }
+      }
+      const target = scenario ?? requirement ?? result
+      target.push(current?.title ?? element(node))
+    }
+    return result
+  }
+
   function element(node: SyntaxNode): ReactNode {
     const { from, to, name } = node
     const key = from
-    if (/^(ATX|Setext)Heading[1-6]$/.test(name)) {
-      const start = name.startsWith('ATX') ? node.firstChild!.to : from
-      const end = node.lastChild?.name === 'HeaderMark' && node.lastChild.from >= start ? node.lastChild.from : to
-      const raw = source.slice(start, end)
-      return h('h' + name.at(-1), {
-        key, className: 'mt-3 mb-1 font-semibold ' + (name.endsWith('1') ? 'text-lg' : 'text-base'),
-      }, inline(node, end - raw.trimStart().length, start + raw.trimEnd().length))
-    }
+    const current = heading(node)
+    if (current) return current.title
     switch (name) {
       case 'Escape': return text(from + 1, to)
       case 'Link':
@@ -108,7 +143,7 @@ function render(source: string) {
   }
 
   try {
-    return blocks(markdown.parse(source).topNode)
+    return documentBlocks(markdown.parse(source).topNode)
   } catch {
     return h('pre', { className: 'whitespace-pre-wrap' }, text(0, source.length))
   }
@@ -120,7 +155,8 @@ type Snapshot = { source: string, revision: string }
 function Passage({ source, revision }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
-  const body = useMemo(() => render(map.text), [map])
+  const prefix = useId()
+  const body = useMemo(() => render(map.text, prefix), [map, prefix])
   const [selection, setSelection] = useState<ReturnType<typeof locateSelection>>()
 
   useEffect(() => {

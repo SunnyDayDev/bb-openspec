@@ -134,3 +134,28 @@ test('empty table cells keep each value under its original heading', () => {
   assert.equal(selected?.quote, 'one\t\tthree')
   assert.equal(selected?.end.column, 15)
 })
+
+test('group and select across nested scenarios', () => {
+  const source = [
+    '### Requirement: Read *text*', 'Intro', '#### Scenario: First', 'repeat',
+    '#### Scenario: Second', '**repeat**', '### Requirement: Next', 'End',
+  ].join('\r\n')
+  const view = show(source)
+  const article = view.getByRole('article')
+  const group = view.getByRole('group', { name: /Requirement: Read/ })
+  const label = document.getElementById(group.getAttribute('aria-labelledby')!)
+  assert.equal(label, group.querySelector('h3'))
+  assert.equal(label?.textContent, 'Requirement: Read text')
+  const first = view.getByRole('group', { name: 'Scenario: First' })
+  const second = view.getByRole('group', { name: 'Scenario: Second' })
+  assert.equal(first.parentElement, group)
+  assert.equal(second.parentElement, group)
+  assert.equal(view.getByRole('group', { name: 'Requirement: Next' }).parentElement, article)
+  assert.equal(group.textContent, 'Requirement: Read textIntroScenario: FirstrepeatScenario: Secondrepeat')
+  assert.deepEqual(select(article, source, first.querySelector('p span')!.firstChild!, 2,
+    second.querySelector('strong span')!.firstChild!, 3), {
+    quote: 'peat\nScenario: Second\nrep', section: 'Scenario: First', revision: 'v1',
+    start: { line: 4, column: 3, offset: source.indexOf('repeat') + 2 },
+    end: { line: 6, column: 6, offset: source.lastIndexOf('repeat') + 3 },
+  })
+})
