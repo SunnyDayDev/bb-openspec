@@ -1,3 +1,4 @@
+import { definePreferences } from './bb-settings.ts'
 import { reviewProvider } from './review-marker.ts'
 import { createHash } from 'node:crypto'
 import { restoreNavigation } from './navigation.ts'
@@ -27,6 +28,7 @@ function navigationKey(input: { threadId: string, environmentId: string }, root:
 }
 
 export default function plugin(bb: BbPluginApi): void {
+  definePreferences(bb.settings)
   bb.ui.registerMentionProvider(reviewProvider)
   const host = bb.hosts.experimental_client({ contract: hostContract, experimental_signals: hostSignals })
   const writes = new Map<string, Promise<'saved' | 'unavailable'>>()

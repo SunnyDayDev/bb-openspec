@@ -3,7 +3,6 @@ import type { BbPluginApi } from '@get-bb/plugin-sdk'
 import { messages } from './messages.ts'
 import { defaults, effectiveSettings } from './preferences.ts'
 
-// Register only when the plugin implements the corresponding actions.
 export function definePreferences(settings: BbPluginApi['settings'], locale?: string) {
   const labels = messages(locale).settings
   const handle = settings.define({

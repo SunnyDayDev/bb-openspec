@@ -18,14 +18,31 @@ test('the declared server loads and reloads without accessing a workspace', asyn
   assert.deepEqual(harness.inspection.registrations.agentTools, [])
 })
 
+test('server registers native catalog settings with first-use defaults and readable options', async t => {
+  const { bb, harness } = createFakePluginHost({ pluginId: 'openspec' })
+  t.after(() => harness.lifecycle.dispose())
+  plugin(bb)
+  const fields = harness.inspection.registrations.settingsDescriptors
+  assert.deepEqual(Object.keys(fields).sort(), ['attachOnAgentEdit', 'attachOnReview', 'defaultSort', 'defaultView'])
+  for (const [key, field] of Object.entries(fields)) {
+    assert.ok(field.label.trim())
+    if (field.type === 'select') {
+      assert.equal(field.default, key === 'defaultView' ? 'current' : 'newest')
+      assert.deepEqual(field.options.map(option => field.experimental_optionLabels?.[option]),
+        key === 'defaultView' ? ['Current session', 'All specs'] : ['Newest first', 'Oldest first', 'Name A–Z', 'Name Z–A'])
+    } else {
+      assert.equal(field.type, 'boolean')
+      assert.equal(field.default, true)
+    }
+  }
+})
+
 test('the settings adapter reads saved BB values again for each action', async t => {
   const { bb, harness } = createFakePluginHost({
     pluginId: 'openspec',
     settings: { defaultView: 'all', attachOnReview: false },
   })
   t.after(() => harness.lifecycle.dispose())
-  await plugin(bb)
-  assert.deepEqual(harness.inspection.registrations.settingsDescriptors, {})
 
   const read = definePreferences(bb.settings)
   assert.deepEqual(await read(), {
