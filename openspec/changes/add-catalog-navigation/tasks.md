@@ -15,4 +15,4 @@
 
 ## 3. Integration
 
-- [ ] 3.1 Review the diff against the scenarios, run strict validation and full plugin checks.
+- [x] 3.1 Review the diff against the scenarios, run strict validation and full plugin checks.
