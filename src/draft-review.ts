@@ -43,10 +43,17 @@ function readLegacy(text: string) {
   }
 }
 
-function validRange({ start, end }: Pick<Annotation, 'start' | 'end'>) {
+function validRange({ start, end, visible }: Pick<Annotation, 'start' | 'end' | 'visible'>) {
   const length = end.offset - start.offset
   const lines = end.line - start.line
   if (length <= 0 || lines < 0 || start.offset < start.column + start.line - 2) return false
+  if (visible) {
+    if (visible.length < 2) return false
+    // Each CRLF accounts for exactly one extra code unit in the original source.
+    const before = start.offset - visible[0].start
+    const within = end.offset - visible.at(-1)!.end - before
+    if (before < 0 || before >= start.line || within < 0 || within > lines) return false
+  }
   return lines === 0 ? length === end.column - start.column : length >= lines + end.column - 1
 }
 
@@ -65,7 +72,9 @@ export function draftReviews(draft: ComposerDraftSnapshot, input: ReviewScope, f
     const newline = text.indexOf('\n', pill.to)
     const body = text.slice(pill.to, newline < 0 ? text.length : newline)
     const { offsets, ...identity } = info
-    const data = offsets ? payload.safeParse({ ...readLine(body, offsets), ...offsets.visible && { visible: offsets.visible } }).data : readLegacy(body)
+    const data = offsets
+      ? payload.safeParse({ ...readLine(body, offsets), ...offsets.visible && { visible: offsets.visible } }).data
+      : readLegacy(body)
     if (!data || !validRange(data) || (data.current && !validRange(data.current))) continue
     const sameFile = fileId && fileId === info.fileId
     const note = { ...input, ...identity, ...data, section: data.section ?? null }

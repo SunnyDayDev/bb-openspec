@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { parseMarker, reviewProvider } from '../src/review-marker.ts'
 import test from 'node:test'
+import { parseMarker, reviewProvider } from '../src/review-marker.ts'
 import { draftReviews, marker, rewrite } from '../src/draft-review.ts'
 import { inline, readLine } from '../src/review-line.ts'
 
@@ -94,4 +94,18 @@ test('edit legacy v1 and v2 reviews alongside a second occurrence and delete eit
     const duplicate = { ...second.pill, id: marker(note).id }
     assert.throws(() => rewrite({ ...draft, mentions: [old, duplicate] }, first))
   }
+})
+
+test('folded selections keep normalized spans across CRLF and reject unrelated highlights', () => {
+  const folded = {
+    ...note, quote: 'one\ntwo', end: { line: 4, column: 4, offset: 19 },
+    visible: [{ start: 3, end: 6 }, { start: 13, end: 16 }],
+  }
+  const { text, pill } = entry(folded)
+  const draft = { text, mentions: [pill], attachments: [] }
+  const [restored] = draftReviews(draft, scope)
+  assert.deepEqual(restored.visible, folded.visible)
+  assert.equal(restored.quote, folded.quote)
+  const shifted = { ...pill, id: pill.id.replace('3-6.13-16', '0-3.10-13') }
+  assert.deepEqual(draftReviews({ ...draft, mentions: [shifted] }, scope), [])
 })

@@ -40,9 +40,9 @@ export function parseMarker(value: string) {
     if (!original || (!current && parts[7] !== '-')) return
     const visible: Offsets[] = []
     for (const part of parts.slice(8)) {
-      const gap = decode(part)
-      if (!gap || gap.start < (visible.at(-1)?.end ?? 0) || gap.end > original.end) return
-      visible.push(gap)
+      const span = decode(part)
+      if (!span || span.start < (visible.at(-1)?.end ?? 0) || span.end > original.end) return
+      visible.push(span)
     }
     if (visible.length && (unique === '1' || visible.length < 2 || visible[0].start > original.start ||
         visible.at(-1)!.end - visible[0].start > original.end - original.start)) return
