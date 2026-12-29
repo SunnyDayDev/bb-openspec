@@ -426,3 +426,13 @@ test('next reveals the only result again after folding', () => {
   fireEvent.click(view.getByText('Next match'))
   assert.equal(view.container.querySelector('details')?.open, true)
 })
+
+test('a selection across folds keeps only the visible quote and original endpoints', () => {
+  const source = '# One\nvisible\n## Fold\nsecret\n# Two\nend'
+  const view = show(source)
+  fireEvent.click(view.getByRole('heading', { name: 'Fold' }))
+  const location = select(view.getByRole('article'), source, view.getByText('visible').firstChild!, 0,
+    view.getByText('end').firstChild!, 3)
+  assert.equal(location?.quote, 'visible\nFold\nTwo\nend')
+  assert.equal(location?.end.offset, source.length)
+})
