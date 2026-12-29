@@ -112,6 +112,7 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError, r
         onClick: () => void session.refetch(), disabled: session.isFetching,
       }, text.catalog.retrySession)),
     view === 'current' && membership && notice(
+      membership.trackingDisabled ? text.catalog.trackingDisabled :
       membership.historyUnavailable ? text.catalog.historyUnavailable : text.catalog.trackingPartial),
     failed && notice(text.catalog.updateFailed),
     declined && notice(text.viewer.declined),
