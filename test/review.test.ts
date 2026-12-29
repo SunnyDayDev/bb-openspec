@@ -35,6 +35,8 @@ test('reject blank, empty, unscoped or unsupported annotations', () => {
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
 const { render, act, cleanup, fireEvent } = await import('@testing-library/react')
+const { installTestPluginRuntime } = await import('@get-bb/plugin-sdk/testing/app')
+installTestPluginRuntime()
 afterEach(cleanup)
 after(() => dom.window.close())
 

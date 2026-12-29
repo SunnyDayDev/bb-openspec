@@ -9,6 +9,8 @@ import { Markdown } from '../src/markdown.ts'
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
 const { cleanup, fireEvent, render } = await import('@testing-library/react')
+const { installTestPluginRuntime } = await import('@get-bb/plugin-sdk/testing/app')
+installTestPluginRuntime()
 afterEach(cleanup)
 after(() => dom.window.close())
 
@@ -304,7 +306,7 @@ test('duplicate outline entries use rendered labels and skip quotes and code', (
 test('find literal rendered phrases, reveal folds, wrap and preserve selection offsets', () => {
   const source = '# First\nSee **a.b**\n# Next\nsee a.b or see axb'
   const view = show(source)
-  fireEvent.click(view.getByText('Collapse all'))
+  fireEvent.click(view.getByRole('button', { name: 'Collapse all' }))
   const article = view.getByRole('article')
   article.focus()
   assert.equal(fireEvent.keyDown(article, { key: 'f', metaKey: true }), false)
@@ -361,7 +363,7 @@ test('keep native shortcuts outside the viewer and clear misses and dismissed se
 
 test('local anchor reveals repeated formatted heading and reports missing fragment', () => {
   const view = show('[Gone](#absent) [Jump](#%C3%A9tape-one-1)\n# Étape: One\n## Étape: **One**')
-  fireEvent.click(view.getByText('Collapse all'))
+  fireEvent.click(view.getByRole('button', { name: 'Collapse all' }))
   fireEvent.click(view.getByRole('link', { name: 'Gone' }))
   assert.equal(view.getByRole('status').textContent, 'Heading not found.')
   fireEvent.click(view.getByRole('link', { name: 'Jump' }))
@@ -420,9 +422,9 @@ test('recover nearby text after insertions and clamp when a shorter revision rem
 
 test('next reveals the only result again after folding', () => {
   const view = show('# First\nsolo')
-  fireEvent.click(view.getByText('Find in document'))
+  fireEvent.click(view.getByRole('button', { name: 'Find in document' }))
   fireEvent.input(view.getByRole('searchbox'), { target: { value: 'solo' } })
-  fireEvent.click(view.getByText('Collapse all'))
+  fireEvent.click(view.getByRole('button', { name: 'Collapse all' }))
   fireEvent.click(view.getByText('Next match'))
   assert.equal(view.container.querySelector('details')?.open, true)
 })
@@ -435,4 +437,23 @@ test('a selection across folds keeps only the visible quote and original endpoin
     view.getByText('end').firstChild!, 3)
   assert.equal(location?.quote, 'visible\nFold\nTwo\nend')
   assert.equal(location?.end.offset, source.length)
+})
+
+test('group named document tools and show keyboard focus through the article', () => {
+  const view = show('# Heading\n\n[Jump](#heading)')
+  const tools = view.getByRole('group', { name: 'Document tools' })
+  assert.ok(tools.classList.contains('flex-wrap'))
+  const outline = view.getByRole('combobox', { name: 'Document outline' })
+  for (const [name, icon] of [['Collapse all', 'ChevronsUp'], ['Expand all', 'ChevronsDown'], ['Find in document', 'Search']]) {
+    const button = view.getByRole('button', { name })
+    assert.ok(tools.contains(button))
+    assert.equal(button.title, name)
+    assert.equal(button.querySelector('[data-icon]')?.getAttribute('data-icon'), icon)
+    assert.match(button.className, /focus-visible:outline-2/)
+  }
+  for (const target of [outline, view.getByRole('article'), view.container.querySelector('summary')!, view.getByRole('link')]) {
+    target.focus()
+    assert.ok(document.activeElement === target)
+    assert.match(target.className, /focus-visible:outline-2/)
+  }
 })

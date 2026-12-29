@@ -1,3 +1,4 @@
+import { iconButton } from './controls.ts'
 import { createContext, createElement as h, useContext, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { messages } from './messages.ts'
 
@@ -157,7 +158,7 @@ export function useDocumentFind(runs: Run[], article: RefObject<HTMLElement | nu
   }
 
   const controls = query === undefined
-    ? h('button', { type: 'button', onClick: open }, labels.find)
+    ? iconButton(labels.find, 'Search', open)
     : h('div', { className: 'flex min-w-0 flex-wrap items-center gap-2' },
       h('input', {
         type: 'search', ref: input, autoFocus: true, 'aria-label': labels.find, placeholder: labels.find,

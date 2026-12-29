@@ -96,6 +96,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       previous: 'Previous match',
       next: 'Next match',
       matches: (current: number, total: number) => number.format(current) + ' of ' + number.format(total),
+      tools: 'Document tools',
       outline: 'Document outline',
       collapse: 'Collapse all',
       expand: 'Expand all',
