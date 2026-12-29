@@ -390,3 +390,30 @@ test('unsafe references are refused without opening a tab or leaking destination
   }
   assert.equal(view.container.querySelector('[href],[src]'), null)
 })
+
+test('recover nearby text after insertions and clamp when a shorter revision removes it', t => {
+  const bookmark = {}
+  let height = 900
+  let anchor = 300
+  const metrics = dom.window.HTMLElement.prototype
+  t.mock.getter(metrics, 'scrollHeight', () => height)
+  t.mock.getter(metrics, 'clientHeight', () => 100)
+  t.mock.method(metrics, 'getBoundingClientRect', function (this: HTMLElement) {
+    const article = this.closest('article')!
+    const top = this === article ? 0 : (this.textContent === 'keep' ? anchor : 10) - article.scrollTop
+    return new dom.window.DOMRect(0, top, 100, 25)
+  })
+  const snapshot = (source: string) => createElement(Markdown, { source, revision: source, bookmark })
+  const view = render(snapshot('old\n\nkeep'))
+  const article = view.getByRole('article')
+  article.scrollTop = 310
+  fireEvent.scroll(article)
+  const previous = article.querySelectorAll('p')[1]
+  t.mock.method(previous, 'getBoundingClientRect', () => new dom.window.DOMRect(0, -10, 100, 25))
+  anchor = 470
+  view.rerender(snapshot('added\n\nold\n\nkeep'))
+  assert.equal(view.getByRole('article').scrollTop, 480)
+  height = 145
+  view.rerender(snapshot('short'))
+  assert.equal(view.getByRole('article').scrollTop, 45)
+})

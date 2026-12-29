@@ -19,7 +19,7 @@
 ## 4. Reading state
 
 - [x] 4.1 Verify switch, isolation and close with native action tab tests.
-- [ ] 4.2 Test revision anchoring and clamping and document recovery limits.
+- [x] 4.2 Test revision anchoring and clamping and document recovery limits.
 
 ## 5. Integration
 
