@@ -12,7 +12,7 @@
 - [x] 2.1 Test and group themed outline, folding and find actions with focus cues.
 - [x] 2.2 Verify accessible find controls, no headings, misses and keyboard return.
 - [x] 2.3 Verify compact review controls and Unicode editing with book confirmation.
-- [ ] 2.4 Preserve modified shortcuts and composition in the editor.
+- [x] 2.4 Preserve modified shortcuts and composition in the editor.
 
 ## 3. Readiness
 

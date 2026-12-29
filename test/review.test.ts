@@ -126,7 +126,11 @@ test('cancel and Escape restore the article without changing earlier comments', 
   view.click('Edit')
   view.type('Discard this')
   const field = view.getByRole('textbox')
-  assert.ok(fireEvent.keyDown(field, { key: 'Escape', isComposing: true }))
+  for (const modifier of [{ isComposing: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
+    assert.ok(fireEvent.keyDown(field, { key: 'Escape', ...modifier }))
+    assert.ok(document.activeElement === field)
+    assert.equal((field as HTMLTextAreaElement).value, 'Discard this')
+  }
   assert.ok(!fireEvent.keyDown(field, { key: 'Escape' }))
   view.getByText('Keep this')
   assert.ok(document.activeElement === view.article)

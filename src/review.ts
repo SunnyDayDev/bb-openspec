@@ -242,6 +242,7 @@ function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
     className: 'flex w-full min-w-0 flex-col gap-1',
     onKeyDown: event => {
       if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
       event.preventDefault()
       event.stopPropagation()
       if (!busy) finish()
