@@ -15,4 +15,4 @@
 
 ## 3. Integration
 
-- [ ] 3.1 Reconcile scenarios with the diff and run strict specs and full plugin checks.
+- [x] 3.1 Reconcile scenarios with the diff and run strict specs and full plugin checks.
