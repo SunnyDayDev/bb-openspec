@@ -2,7 +2,7 @@ import { useSubmission, type SubmissionMemory } from './submission.ts'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { queries } from './activation.ts'
 import { useComposer, useRpc } from '@get-bb/plugin-sdk/app'
-import type { Annotation, ReviewScope } from './annotation.ts'
+import { reviewPath, type Annotation, type ReviewScope } from './annotation.ts'
 import { draftReviews, marker, inline, rewrite } from './draft-review.ts'
 
 export function useChat(input: ReviewScope, memory: SubmissionMemory, revision?: string, fileId?: string) {
@@ -62,14 +62,15 @@ export function useChat(input: ReviewScope, memory: SubmissionMemory, revision?:
     },
     async insert(note: Annotation) {
       if (!ready() || (!note.current && !note.outdated && note.revision !== revision) || note.scopeId !== input.scopeId ||
-          (note.current?.path ?? note.path) !== input.path || note.threadId !== input.threadId || note.environmentId !== input.environmentId) return false
+          reviewPath(note) !== input.path || note.threadId !== input.threadId || note.environmentId !== input.environmentId) return false
       const fresh = await rpc.call('document', input)
       if (!ready()) return false
       if (revision === 'missing') {
         if (fresh !== 'missing' || !note.outdated) return false
       } else if (typeof fresh !== 'object' || fresh.revision !== revision || fresh.fileId !== fileId) return false
-      if (composer.draft.mentions.some(m => m.kind === 'plugin' && m.id === marker(note).id)) return false
-      composer.insert([composer.text && !composer.text.endsWith('\n') ? '\n' : '', marker(note), inline(note), '\n'], { at: 'end' })
+      const pill = marker(note)
+      if (composer.draft.mentions.some(m => m.kind === 'plugin' && m.id === pill.id)) return false
+      composer.insert([composer.text && !composer.text.endsWith('\n') ? '\n' : '', pill, inline(note), '\n'], { at: 'end' })
       if (revision !== 'missing') void attach()
       return true
     },

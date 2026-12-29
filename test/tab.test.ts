@@ -1682,3 +1682,30 @@ test('a conflicting entry stops reconciliation without partially rewriting the d
   assert.equal(slot.inspection.composer.text, text)
   assert.deepEqual(slot.inspection.composer.draft.mentions, mentions)
 })
+
+test('a renamed file with a changed quote permits handoff of the outdated origin', async t => {
+  const tab = await documentTab()
+  const fileId = 'c'.repeat(64)
+  const slot = renderSlot(tab, chatTab, {
+    experimental_rpcContract: queries, rpc: { document: () => ({ ...snapshot, fileId }) },
+  })
+  selectPassage((await slot.findByText(snapshot.source)).firstChild!)
+  fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+  fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Original input' } })
+  slot.lifecycle.unmount()
+  const target = { ...props, params: { ...chatTab.params, path: 'openspec/specs/new/spec.md' } }
+  const moved = renderSlot(tab, target, {
+    pluginId: 'openspec', composer: { scope: chatScope }, experimental_rpcContract: queries,
+    rpc: { document: () => ({ source: 'Gone', revision: 'd'.repeat(64), fileId }), updateSession: () => 'saved' },
+  })
+  t.after(async () => { moved.lifecycle.unmount(); await tab.onClose!(target); await tab.onClose!(chatTab) })
+  await moved.findByDisplayValue('Original input')
+  await act(async () => { fireEvent.click(moved.getByRole('button', { name: 'Add outdated quote to Chat' })) })
+  const { draft } = moved.inspection.composer
+  assert.equal(draft.mentions.length, 1)
+  const body = JSON.parse(draft.text.slice(draft.mentions[0].to))
+  assert.equal(body.path, chatTab.params.path)
+  assert.equal(body.movedTo, target.params.path)
+  assert.equal(body.outdated, true)
+  assert.equal(body.current, undefined)
+})

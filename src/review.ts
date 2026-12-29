@@ -76,7 +76,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   useEffect(() => {
     if (stale || review?.submitting || !review?.reconcile) return
     const changes = (review.pending ?? []).map(original => ({ original, next: project(original) }))
-      .filter(({ original, next }) => original.outdated !== next.outdated ||
+      .filter(({ original, next }) => original.outdated !== next.outdated || original.movedTo !== next.movedTo ||
         JSON.stringify(original.current) !== JSON.stringify(next.current))
     if (!changes.length) return
     try {
