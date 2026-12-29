@@ -111,9 +111,9 @@ export default experimental_defineHostEntry({
         return 'unavailable'
       }
     },
-    async catalog({ root }, { signal }) {
+    async catalog({ root, paths }, { signal }) {
       try {
-        const result = await discover(root, signal)
+        const result = await discover(root, signal, undefined, paths)
         if (result === 'unavailable') return result
         for (const file of result.documents) {
           if (classify(file.path)?.kind !== 'tasks') continue

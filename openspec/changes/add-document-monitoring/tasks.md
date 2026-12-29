@@ -8,7 +8,7 @@
 
 ## 2. Catalog
 
-- [ ] 2.1 Test confined incremental discovery and progress for changed files and directory replacements.
+- [x] 2.1 Test confined incremental discovery and progress for changed files and directory replacements.
 - [ ] 2.2 Verify scoped cache updates and rescan recovery through watched catalog RPCs.
 - [ ] 2.3 Remove catalog polling, document reconciliation and verify idle and manual refresh behavior in the panel.
 

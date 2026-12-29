@@ -277,3 +277,28 @@ test('native watch coalesces OpenSpec hints and releases subscriptions', async t
   await host.experimental_dispose()
   assert.equal(disposed, 2)
 })
+
+test('incremental discovery visits only requested subtrees and verifies every ancestor', async t => {
+  const { root } = await workspace(t)
+  const { root: outside } = await workspace(t)
+  const host = experimental_createHostEntryHarness(entry)
+  t.after(() => host.experimental_dispose())
+  const path = 'openspec/changes/edit/tasks.md'
+  const other = 'openspec/changes/other/tasks.md'
+  for (const name of [path, other]) {
+    await mkdir(dirname(join(root, name)), { recursive: true })
+    await writeFile(join(root, name), '- [x] done')
+  }
+  const external = 'openspec/specs/linked/sub/spec.md'
+  await document(outside, external)
+  await mkdir(join(root, 'openspec/specs'))
+  await symlink(join(outside, 'openspec/specs/linked'), join(root, 'openspec/specs/linked'))
+  const refresh = (paths: string[]) => host.experimental_call('catalog', { root, paths })
+  const file = { path, progress: { done: 1, total: 1 }, mtimeMs: (await stat(join(root, path))).mtimeMs }
+  assert.deepEqual(await refresh([path, external]), { partial: false, documents: [file] })
+  assert.deepEqual(await refresh([dirname(path)]), { partial: false, documents: [file] })
+  await rm(join(root, path))
+  assert.deepEqual(await refresh([path]), { partial: false, documents: [] })
+  await assert.rejects(refresh(['openspec/changes/archive']))
+  await assert.rejects(refresh(['openspec/specs/../specs']))
+})

@@ -1,4 +1,4 @@
-import { relevant } from './monitoring.ts'
+import { catalogHint, relevant } from './monitoring.ts'
 import { defineRpcContract } from '@get-bb/plugin-sdk'
 import { activation, catalog, documentPath, documentResult } from './activation.ts'
 import { z } from 'zod'
@@ -19,7 +19,10 @@ export const hostContract = defineRpcContract({
     output: documentResult,
   },
   catalog: {
-    input: z.strictObject({ root: z.string().min(1) }),
+    input: z.strictObject({
+      root: z.string().min(1),
+      paths: z.array(z.string().refine(path => path !== 'openspec' && catalogHint(path))).optional(),
+    }),
     output: catalog,
   },
   probe: {

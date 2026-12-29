@@ -3,7 +3,7 @@ import { isAbsolute, join } from 'node:path'
 import { classify, type DocumentMetadata } from './catalog.ts'
 import { metadata, sameDirectory } from './host-metadata.ts'
 
-export async function discover(workspace: string, signal: AbortSignal, remaining = 20_000) {
+export async function discover(workspace: string, signal: AbortSignal, remaining = 20_000, paths?: string[]) {
   if (!isAbsolute(workspace)) return 'unavailable'
   const original = await lstat(workspace)
   if (!original.isDirectory()) return 'unavailable'
@@ -63,8 +63,42 @@ export async function discover(workspace: string, signal: AbortSignal, remaining
     partial = true
   }
 
-  await visit('openspec/specs', true)
-  await visit('openspec/changes', true)
+  async function inspect(path: string) {
+    const start = documents.length
+    try {
+      const parents = []
+      const parts = path.split('/')
+      let directory = base
+      for (const part of parts.slice(1, -1)) {
+        signal.throwIfAborted()
+        directory = join(directory, part)
+        const stats = await metadata(directory)
+        if (!stats?.isDirectory() || await realpath(directory) !== directory) return
+        parents.push({ directory, stats })
+      }
+      const target = await metadata(join(root, path))
+      if (target?.isDirectory() && eligibleDirectory(path)) await visit(path)
+      if (target?.isFile() && classify(path)) await record(path)
+      for (const parent of parents) {
+        if (!await sameDirectory(parent.directory, parent.stats)) {
+          documents.length = start
+          partial = true
+          return
+        }
+      }
+    } catch {
+      signal.throwIfAborted()
+      documents.length = start
+      partial = true
+    }
+  }
+
+  if (paths) {
+    for (const path of paths) await inspect(path)
+  } else {
+    await visit('openspec/specs', true)
+    await visit('openspec/changes', true)
+  }
   if (!await sameDirectory(base, before) || !await sameDirectory(workspace, original)) return 'unavailable'
   return { documents, partial }
 }
