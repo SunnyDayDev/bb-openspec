@@ -520,6 +520,19 @@ test('settings outage preserves navigation and manual actions and pauses automat
   assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design] })
 })
 
+test('review settings failure does not discard fresh edits after recovery', async t => {
+  const { harness, input, read, rows, settings } = await tracking(t)
+  await read()
+  assert.ok(settings)
+  const get = t.mock.method(settings, 'get', async () => { throw new Error('offline') })
+  assert.equal(await harness.behavior.callRpc('updateSession', {
+    ...input, path: design, action: 'review',
+  }), 'unavailable')
+  get.mock.restore()
+  rows.push(completion(1, { changes: [{ path: spec, kind: 'add' }] }))
+  assert.deepEqual(await read(), { members: [spec], touched: [spec] })
+})
+
 test('agent edit opt-out retains members and allows manual and review actions', async t => {
   const { harness, input, read, rows, notify, calls } = await tracking(t)
   const update = (path: string, action: string) =>

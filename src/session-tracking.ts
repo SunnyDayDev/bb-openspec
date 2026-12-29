@@ -119,7 +119,7 @@ export function trackSessions(
         return settings && enabled ? tracking.resumedAt : Infinity
       }
       if (update?.action === 'review') {
-        if (!settings) return 'unavailable' as const
+        if (!settings) return 'settings-unavailable' as const
         if (!settings.attachOnReview) return 'skipped' as const
       }
       const saved = await storage.read()
@@ -167,6 +167,7 @@ export function trackSessions(
     })
     if (active.get(threadId) !== current || lifecycle.signal.aborted) return 'unavailable' as const
     if (result === 'skipped') return result
+    if (result === 'settings-unavailable') return 'unavailable' as const
     if (result === 'unavailable') {
       if (!signal.aborted && current?.scopeId === scopeId) active.set(threadId, { ...current, seq: undefined })
       return result
