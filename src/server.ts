@@ -56,11 +56,12 @@ export default function plugin(bb: BbPluginApi): void {
           const status = await host.call('probe', { root }, { hostId, signal })
           const context = { ...input, scopeId: navigationKey(input, root, hostId) }
           if (status === 'empty' || status === 'detected') await sessions.start(context, signal)
-          return { status, context }
+          const commit = status === 'empty' ? await sessions.prepareRefresh(context, []) : undefined
+          return { status, commit }
         })
         if (result === 'unavailable') return result
         // Mount the inventory on failure so it can retry and show a safe warning.
-        if (result.status === 'empty' && !await sessions.refresh(result.context, [])) return 'detected' as const
+        if (result.commit && !await result.commit().catch(() => false)) return 'detected' as const
         return result.status
       })
     },
@@ -78,18 +79,21 @@ export default function plugin(bb: BbPluginApi): void {
           const scan = (paths?: string[]) => host.call('catalog', { root, identities: true, ...paths && { paths } }, { hostId, signal })
           const result = await (monitors.catalog(input)?.read(scopeId, scan) ?? scan())
           if (result === 'unavailable') return result
+          const commit = result.partial ? undefined : await sessions.prepareRefresh({ ...input, scopeId }, result.documents)
+          const documents = result.documents.map(({ fileId, changeId, ...file }) => file)
+          const inventory = { scopeId, documents, partial: result.partial, commit }
           await writes.get(scopeId)
           try {
             const navigation = restoreNavigation(await bb.storage.kv.get(scopeId))
-            return { ...result, scopeId, navigation, storageError: false }
+            return { ...inventory, navigation, storageError: false }
           } catch {
-            return { ...result, scopeId, navigation: restoreNavigation(undefined), storageError: true }
+            return { ...inventory, navigation: restoreNavigation(undefined), storageError: true }
           }
         })
         if (catalog === 'unavailable') return catalog
-        const saved = catalog.partial || await sessions.refresh({ ...input, scopeId: catalog.scopeId }, catalog.documents)
-        const documents = catalog.documents.map(({ fileId, changeId, ...file }) => file)
-        return { ...catalog, documents, ...!saved && { sessionError: true as const } }
+        const { commit, ...inventory } = catalog
+        const failed = commit && !await commit().catch(() => false)
+        return { ...inventory, ...failed && { sessionError: true as const } }
       })
     },
     session(input, { experimental_signal: signal }) {

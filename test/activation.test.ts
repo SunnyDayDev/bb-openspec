@@ -855,3 +855,18 @@ test('failed empty reconciliation reaches the catalog warning and remains retrya
   assert.equal(await query(), 'empty')
   assert.deepEqual(await read(), { members: [], touched: [] })
 })
+
+test('discard a refresh when the host changes while loading saved membership', async t => {
+  const { root, bb, read, catalog, environment, harness, input } = await tracking(t)
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  await rm(join(root, spec))
+  const get = bb.storage.kv.get.bind(bb.storage.kv)
+  const move = t.mock.method(bb.storage.kv, 'get', async (key: string) => {
+    if (key.startsWith('session/')) Object.assign(environment, { hostId: 'other' })
+    return get(key)
+  })
+  assert.equal(await catalog(), 'unavailable')
+  move.mock.restore()
+  Object.assign(environment, { hostId: 'remote' })
+  assert.deepEqual(await read(), { members: [spec], touched: [] })
+})

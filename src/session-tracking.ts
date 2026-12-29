@@ -171,20 +171,21 @@ export function trackSessions(
     return serial(input.threadId, () => reconcile(input, signal, update))
   }
 
-  // Called in the same queue as the scan, after the workspace has been rechecked.
-  async function refresh(input: Context, documents: HostDocument[]) {
+  // Prepare inside the verified read, then commit in the same queue after scope revalidation.
+  async function prepareRefresh(input: Context, documents: HostDocument[]) {
     const storage = store.workspace(input)
     try {
       const saved = await storage.read()
-      if (!saved) return true
+      if (!saved) return
       const session = Membership.restore(saved)
-      if (session.reconcile(documents)) {
+      if (!session.reconcile(documents)) return
+      return async () => {
         await storage.save(session, saved.recent, saved.pages)
         bb.rpc.experimental_invalidate(queries.session.tags(input))
+        return true
       }
-      return true
     } catch {
-      return false
+      return async () => false
     }
   }
 
@@ -215,7 +216,7 @@ export function trackSessions(
     }
   })
   return {
-    run, serial, refresh,
+    run, serial, prepareRefresh,
     async start(input: Context, signal: AbortSignal) {
       if (active.get(input.threadId)?.scopeId !== input.scopeId) await reconcile(input, signal)
     },
