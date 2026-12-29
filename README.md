@@ -5,11 +5,11 @@ A planned BB plugin for reading and reviewing OpenSpec documents. It should acti
 - **Current session** will automatically show specs touched during the session.
 - **All specs** will list project specs by name or by modification date, newest first.
 
-The repository currently provides development tooling and workflow documentation. There is no installable plugin yet.
+The repository root is an installable BB plugin package. The server and app load without registering any review UI, commands or settings. They do not read or edit workspace files.
 
 ## Quick start
 
-Use Git, Node.js 22.20.0 or later and npm. Run these commands from the repository root.
+Use Git, Node.js 24 and npm. Run these commands from the repository root.
 
 ```sh
 export OPENSPEC_TELEMETRY=0
@@ -18,7 +18,7 @@ npm run spec:check
 npm run ci:check
 ```
 
-OpenSpec 2.4.2 validates spec and change structure. An empty index has nothing to validate. The CI tests exercise check selection using temporary Git history. Application tests will accompany the first behavior.
+OpenSpec 2.4.2 validates spec and change structure. An empty index has nothing to validate. The full check runs TypeScript, BB packaging checks, SDK and unit tests, CI selection tests and a build of both plugin bundles. The first build downloads the BB toolchain. No running BB instance is required.
 
 Tasks live in local Beads. Use `bd where` to verify the database and `bd ready --json` to find work. For a fresh clone, follow [local setup](docs/development.md#local-beads).
 
