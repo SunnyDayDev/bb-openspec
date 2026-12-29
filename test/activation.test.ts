@@ -572,3 +572,25 @@ test('recover a missed page of edits on reopen and keep exact touches across res
   t.after(() => next.harness.lifecycle.dispose())
   assert.deepEqual(await next.harness.behavior.callRpc('session', input), expected)
 })
+
+test('detach consumes pending changes and resists replay until a new edit', async t => {
+  const { rows, read, notify, harness, input } = await tracking(t)
+  const changes = [{ kind: 'update', path: spec }]
+  const empty = { members: [], touched: [] }
+  await read()
+  rows.push(completion(1, { changes }))
+  const detach = () => harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'detach' })
+  assert.equal(await detach(), 'saved')
+  await notify()
+  assert.deepEqual(await read(), empty)
+  rows.push({ ...completion(2, {}), data: rows[0].data })
+  await notify()
+  assert.deepEqual(await read(), empty)
+  rows.push(completion(3, { changes }))
+  await notify()
+  assert.deepEqual(await read(), { members: [spec], touched: [spec] })
+  assert.equal(await detach(), 'saved')
+  const next = await harness.lifecycle.reload(plugin)
+  t.after(() => next.harness.lifecycle.dispose())
+  assert.deepEqual(await next.harness.behavior.callRpc('session', input), empty)
+})

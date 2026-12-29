@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
 import type { BbPluginApi, ExperimentalHostClient } from '@get-bb/plugin-sdk'
 import { membership, queries, type Scope } from './activation.ts'
 import { classify } from './catalog.ts'
@@ -9,7 +11,12 @@ type Action = { path: string, action: 'attach' | 'detach' }
 type Scoped = <T>(input: Scope, signal: AbortSignal,
   operation: (root: string, hostId: string, createdAt: number) => Promise<T>) => Promise<T | 'unavailable'>
 
-async function edits(bb: BbPluginApi, threadId: string, root: string, signal: AbortSignal, createdAt: number, afterSeq?: number) {
+const stored = membership.extend({ recent: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(256).optional() })
+
+async function edits(
+  bb: BbPluginApi, threadId: string, root: string, signal: AbortSignal,
+  createdAt: number, recent: Set<string>, afterSeq?: number,
+) {
   const request = { threadId, types: ['item/completed'] as const, signal }
   const events = bb.sdk.threads.events
   const paths = new Set<string>()
@@ -32,11 +39,18 @@ async function edits(bb: BbPluginApi, threadId: string, root: string, signal: Ab
       if (row.type !== 'item/completed' || row.threadId !== threadId) continue
       const { item } = row.data
       if (item.type !== 'fileChange' || item.status !== 'completed' || item.error || item.approvalStatus) continue
+      if (!item.id) continue
+      const identity = JSON.stringify([row.data.providerThreadId, row.scope, item.id])
+      const token = createHash('sha256').update(identity).digest('hex')
+      if (recent.has(token)) continue
       for (const change of item.changes) {
         if (change.kind !== 'add' && change.kind !== 'update') continue
         const destination = slash(change.movePath ?? change.path)
         const path = destination.startsWith(prefix) ? destination.slice(prefix.length) : destination
-        if (classify(path)) paths.add(path)
+        if (classify(path)) {
+          recent.add(token)
+          paths.add(path)
+        }
       }
     }
     if (rows.length < 100) break
@@ -80,10 +94,13 @@ export function trackSessions(
     const current = active.get(threadId)
     const result = await scoped(input, signal, async (root, hostId, createdAt) => {
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
+      const saved = stored.optional().parse(await bb.storage.kv.get(key))
+      const session = Membership.restore(saved)
+      const recent = new Set(saved?.recent)
       let batch
       try {
         observeHistory()
-        batch = await edits(bb, threadId, root, signal, createdAt, current?.scopeId === scopeId ? current.seq : undefined)
+        batch = await edits(bb, threadId, root, signal, createdAt, recent, current?.scopeId === scopeId ? current.seq : undefined)
       } catch {
         // History cannot establish continuity. Start at a fresh head next time.
       }
@@ -96,10 +113,9 @@ export function trackSessions(
         if (update?.action === 'attach' && !verified.has(update.path)) throw new Error()
         for (const path of paths) if (!verified.has(path)) paths.delete(path)
       }
-      const session = Membership.restore(membership.optional().parse(await bb.storage.kv.get(key)))
       for (const path of paths) session.touch(path)
       if (update) session[update.action](update.path)
-      return { snapshot: session.snapshot(), seq: batch?.seq, changed: !!update || paths.size > 0 }
+      return { snapshot: session.snapshot(), recent: [...recent].slice(-256), seq: batch?.seq, changed: !!update || paths.size > 0 }
     })
     if (active.get(threadId) !== current || lifecycle.signal.aborted) return 'unavailable' as const
     if (result === 'unavailable') {
@@ -107,7 +123,7 @@ export function trackSessions(
       return result
     }
     if (result.changed) {
-      await bb.storage.kv.set(key, result.snapshot)
+      await bb.storage.kv.set(key, { ...result.snapshot, recent: result.recent })
       bb.rpc.experimental_invalidate(queries.session.tags(input))
     }
     if (active.get(threadId) === current) {
