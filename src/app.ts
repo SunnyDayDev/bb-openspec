@@ -1,4 +1,4 @@
-import { DocumentTab } from './document-tab.ts'
+import { closeDocument, DocumentTab, documentTab, openDocument } from './document-tab.ts'
 import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   definePluginApp, experimental_useAppPanel, experimental_useRpcQuery, experimental_useTabVisible,
@@ -13,7 +13,6 @@ import { messages } from './messages.ts'
 const text = messages()
 const labels = text.activation
 const catalogTab = { id: 'openspec', context: { kind: 'thread' }, availability: 'fixed' } as const
-const documentTab = { id: 'document', context: { kind: 'thread' }, availability: 'action' } as const
 
 interface Scope {
   threadId: string
@@ -92,13 +91,8 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError }:
     warning && notice(text.catalog.storageError),
     createElement(CatalogTree, {
       documents, choices, update,
-      open(file, title) {
-        const params = { scopeId, path: file.path }
-        setDeclined(!panel.openTab({
-          tab: documentTab, key: JSON.stringify(params), params,
-          title: text.viewer.title(title, file.change ?? text.catalog.specifications,
-            file.kind === 'delta' ? text.catalog.specs : undefined),
-        }))
+      open(file) {
+        setDeclined(!openDocument(panel, { ...input, scopeId, path: file.path }))
       },
     }),
   )
@@ -146,7 +140,7 @@ export default definePluginApp(app => {
   app.slots.experimental_tab({
     ...documentTab,
     title: text.viewer.launcher,
-    layout: 'padded',
+    layout: 'flush',
     icon: 'FileText',
     useVisible(props: ExperimentalThreadTabProps) {
       const { status } = useActivation(props)
@@ -156,5 +150,6 @@ export default definePluginApp(app => {
       panel.openTab({ tab: catalogTab })
     },
     component: DocumentTab,
+    onClose: closeDocument,
   })
 })

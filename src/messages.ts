@@ -35,6 +35,18 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       empty: 'No supported documents. Add an active change or a specification under the openspec directory.',
     },
     viewer: {
+      unsupportedLink: 'This link is not a supported OpenSpec destination.',
+      missingHeading: 'Heading not found.',
+      closeFind: 'Close find',
+      noMatches: 'No matches.',
+      find: 'Find in document',
+      previous: 'Previous match',
+      next: 'Next match',
+      matches: (current: number, total: number) => number.format(current) + ' of ' + number.format(total),
+      outline: 'Document outline',
+      collapse: 'Collapse all',
+      expand: 'Expand all',
+      section: (index: number, title: string) => number.format(index) + '. ' + title,
       location: (start: Point, end: Point) =>
         `Line ${number.format(start.line)}, column ${number.format(start.column)} – ` +
         `line ${number.format(end.line)}, column ${number.format(end.column)}`,

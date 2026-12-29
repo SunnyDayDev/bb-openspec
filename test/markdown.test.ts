@@ -4,11 +4,11 @@ import assert from 'node:assert/strict'
 import test, { after, afterEach } from 'node:test'
 import { JSDOM } from 'jsdom'
 import { createElement } from 'react'
-import { cleanup, fireEvent, render } from '@testing-library/react'
 import { Markdown } from '../src/markdown.ts'
 
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
+const { cleanup, fireEvent, render } = await import('@testing-library/react')
 afterEach(cleanup)
 after(() => dom.window.close())
 
@@ -169,7 +169,7 @@ test('ordinary headings close groups and examples stay ordinary', () => {
   ].join('\n'))
   const requirement = view.getByRole('group', { name: 'Requirement: Valid' })
   const scenario = view.getByRole('group', { name: 'Scenario: Example' })
-  assert.equal(view.getAllByRole('group').length, 2)
+  assert.equal(view.getAllByRole('group', { name: /^(Requirement|Scenario):/ }).length, 2)
   assert.ok(scenario.contains(view.getByText('inside')))
   assert.ok(!scenario.contains(view.getByText('outside')))
   assert.ok(requirement.contains(view.getByText('outside')))
@@ -276,4 +276,163 @@ test('only a leading task marker counts within a multi-paragraph list item', () 
   assert.equal(view.getAllByRole('checkbox').length, 1)
   const start = view.getByText('[ ] continued').firstChild!
   assert.equal(select(view.getByRole('article'), source, start, 0, start, 3)?.quote, '[ ]')
+})
+
+test('fold sections and jump into a nested section while keeping peers closed', () => {
+  const view = show('# Start\n## Child\ninside\n# Peer\nother')
+  const outline = view.getByRole('combobox', { name: 'Document outline' })
+  const sections = view.container.querySelectorAll('details')
+  fireEvent.click(view.getByRole('button', { name: 'Collapse all' }))
+  assert.deepEqual(Array.from(sections, section => section.open), [false, false, false])
+  fireEvent.change(outline, { target: { value: '1' } })
+  assert.deepEqual(Array.from(sections, section => section.open), [true, true, false])
+  assert.equal(document.activeElement, view.getByRole('heading', { name: 'Child' }))
+  fireEvent.click(sections[1].querySelector('summary')!)
+  assert.equal(sections[1].open, false)
+  fireEvent.click(view.getByRole('button', { name: 'Expand all' }))
+  assert.ok(Array.from(sections).every(section => section.open))
+})
+
+test('duplicate outline entries use rendered labels and skip quotes and code', () => {
+  const view = show('## **Same**\n> ### Ignore\n\n~~~\n# Ignore\n~~~\n\nSame\n----')
+  const outline = view.getByRole('combobox') as HTMLSelectElement
+  assert.deepEqual(Array.from(outline.options, option => option.text.trim()), ['Document outline', '1. Same', '2. Same'])
+  fireEvent.change(outline, { target: { value: '1' } })
+  assert.equal(document.activeElement, view.getAllByRole('heading', { name: 'Same' })[1])
+})
+
+test('find literal rendered phrases, reveal folds, wrap and preserve selection offsets', () => {
+  const source = '# First\nSee **a.b**\n# Next\nsee a.b or see axb'
+  const view = show(source)
+  fireEvent.click(view.getByText('Collapse all'))
+  const article = view.getByRole('article')
+  article.focus()
+  assert.equal(fireEvent.keyDown(article, { key: 'f', metaKey: true }), false)
+  const search = view.getByRole('searchbox', { name: 'Find in document' })
+  fireEvent.input(search, { target: { value: 'see a.b' } })
+  assert.equal(document.activeElement, search)
+  const active = () => article.querySelector('[aria-current="true"]')!
+  assert.equal(active().closest('details')?.open, true)
+  assert.equal(view.getByRole('status').textContent, '1 of 2')
+  const marks = article.querySelectorAll('mark')
+  assert.equal(marks.length, 3)
+  assert.equal(select(article, source, marks[0].firstChild!, 0, marks[1].firstChild!, 3)?.quote, 'See a.b')
+  fireEvent.keyDown(search, { key: 'Enter', shiftKey: true })
+  assert.equal(active(), marks[2])
+  assert.equal(active().closest('details')?.open, true)
+  assert.equal(select(article, source, marks[2].firstChild!, 0)?.start.offset, source.indexOf('see'))
+  fireEvent.keyDown(search, { key: 'Enter' })
+  assert.equal(active(), marks[0])
+  fireEvent.click(view.getByRole('button', { name: 'Next match' }))
+  assert.equal(active(), marks[2])
+  fireEvent.click(view.getByRole('button', { name: 'Previous match' }))
+  assert.equal(active(), marks[0])
+  assert.equal(document.activeElement, search)
+})
+
+test('keep native shortcuts outside the viewer and clear misses and dismissed searches', () => {
+  const view = show('hello')
+  const article = view.getByRole('article')
+  const outside = document.body.appendChild(document.createElement('textarea'))
+  outside.focus()
+  for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+    assert.equal(fireEvent.keyDown(outside, { key: 'f', ...modifier }), true)
+  }
+  outside.remove()
+  article.focus()
+  for (const extra of [{ shiftKey: true }, { altKey: true }, { metaKey: true }]) {
+    assert.equal(fireEvent.keyDown(article, { key: 'f', ctrlKey: true, ...extra }), true)
+  }
+  assert.equal(view.queryByRole('searchbox'), null)
+  fireEvent.keyDown(article, { key: 'f', ctrlKey: true })
+  const input = view.getByRole('searchbox')
+  for (const value of ['missing', '']) {
+    fireEvent.input(input, { target: { value: 'hello' } })
+    fireEvent.input(input, { target: { value } })
+    assert.equal(view.getByRole('status').textContent, value ? 'No matches.' : '')
+    assert.equal(article.querySelector('mark'), null)
+  }
+  fireEvent.input(input, { target: { value: 'hello' } })
+  fireEvent.keyDown(input, { key: 'Escape' })
+  assert.equal(view.queryByRole('searchbox'), null)
+  assert.equal(article.querySelector('mark'), null)
+  assert.equal(document.activeElement, article)
+})
+
+test('local anchor reveals repeated formatted heading and reports missing fragment', () => {
+  const view = show('[Gone](#absent) [Jump](#%C3%A9tape-one-1)\n# Étape: One\n## Étape: **One**')
+  fireEvent.click(view.getByText('Collapse all'))
+  fireEvent.click(view.getByRole('link', { name: 'Gone' }))
+  assert.equal(view.getByRole('status').textContent, 'Heading not found.')
+  fireEvent.click(view.getByRole('link', { name: 'Jump' }))
+  assert.equal(view.queryByRole('status'), null)
+  assert.equal(document.activeElement, view.getByRole('heading', { level: 2 }))
+  assert.ok(Array.from(view.container.querySelectorAll('details')).every(section => section.open))
+})
+
+test('unsafe references are refused without opening a tab or leaking destinations', () => {
+  const targets = [
+    'javascript:danger()', 'https://private.test', '//private.test', '/openspec/specs/o/spec.md',
+    '%2fopenspec/specs/o/spec.md', '..%5Ctasks.md', '..%2fspec.md', '%2e%2e/spec.md',
+    '../../../openspec/specs/other/spec.md', '../../changes/archive/a/design.md', '../o/spec.md?query',
+    'file%3A///secret', 'spec.md#%GG', '%00/spec.md', '../README.md',
+  ]
+  const view = render(createElement(Markdown, {
+    source: targets.map((url, i) => '[Link' + i + '](' + url + ')').join('\n\n'),
+    revision: 'v1', path: 'openspec/specs/one/spec.md',
+    openDocument: () => assert.fail('Unexpected navigation'),
+  }))
+  const links = view.getAllByRole('link')
+  assert.equal(links.length, targets.length)
+  for (const link of links) {
+    fireEvent.click(link)
+    assert.equal(view.getByRole('status').textContent, 'This link is not a supported OpenSpec destination.')
+  }
+  assert.equal(view.container.querySelector('[href],[src]'), null)
+})
+
+test('recover nearby text after insertions and clamp when a shorter revision removes it', t => {
+  const bookmark = {}
+  let height = 900
+  let anchor = 300
+  const metrics = dom.window.HTMLElement.prototype
+  t.mock.getter(metrics, 'scrollHeight', () => height)
+  t.mock.getter(metrics, 'clientHeight', () => 100)
+  t.mock.method(metrics, 'getBoundingClientRect', function (this: HTMLElement) {
+    const article = this.closest('article')!
+    const top = this === article ? 0 : (this.textContent === 'keep' ? anchor : 10) - article.scrollTop
+    return new dom.window.DOMRect(0, top, 100, 25)
+  })
+  const snapshot = (source: string) => createElement(Markdown, { source, revision: source, bookmark })
+  const view = render(snapshot('old\n\nkeep'))
+  const article = view.getByRole('article')
+  article.scrollTop = 310
+  fireEvent.scroll(article)
+  const previous = article.querySelectorAll('p')[1]
+  t.mock.method(previous, 'getBoundingClientRect', () => new dom.window.DOMRect(0, -10, 100, 25))
+  anchor = 470
+  view.rerender(snapshot('added\n\nold\n\nkeep'))
+  assert.equal(view.getByRole('article').scrollTop, 480)
+  height = 145
+  view.rerender(snapshot('short'))
+  assert.equal(view.getByRole('article').scrollTop, 45)
+})
+
+test('next reveals the only result again after folding', () => {
+  const view = show('# First\nsolo')
+  fireEvent.click(view.getByText('Find in document'))
+  fireEvent.input(view.getByRole('searchbox'), { target: { value: 'solo' } })
+  fireEvent.click(view.getByText('Collapse all'))
+  fireEvent.click(view.getByText('Next match'))
+  assert.equal(view.container.querySelector('details')?.open, true)
+})
+
+test('a selection across folds keeps only the visible quote and original endpoints', () => {
+  const source = '# One\nvisible\n## Fold\nsecret\n# Two\nend'
+  const view = show(source)
+  fireEvent.click(view.getByRole('heading', { name: 'Fold' }))
+  const location = select(view.getByRole('article'), source, view.getByText('visible').firstChild!, 0,
+    view.getByText('end').firstChild!, 3)
+  assert.equal(location?.quote, 'visible\nFold\nTwo\nend')
+  assert.equal(location?.end.offset, source.length)
 })

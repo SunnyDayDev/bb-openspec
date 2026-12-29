@@ -557,10 +557,10 @@ test('recheck visible documents independently after deletion and recovery', asyn
   failed = true
   await act(async () => t.mock.timers.tick(5000))
   assert.equal(main.container.textContent, 'Document unavailable.')
-  assert.equal(sibling.container.textContent, snapshot.source)
+  assert.equal(sibling.container.querySelector('article')?.textContent, snapshot.source)
   failed = false
   await act(async () => t.mock.timers.tick(5000))
-  assert.equal(main.container.textContent, snapshot.source)
+  assert.equal(main.container.querySelector('article')?.textContent, snapshot.source)
   main.lifecycle.unmount()
   await act(async () => t.mock.timers.tick(5000))
   assert.equal(main.inspection.rpcCalls.length, 3)
@@ -711,4 +711,89 @@ test('skip hidden catalog scans and avoid overlapping progress reads', async t =
       await act(async () => finish())
     }
   }
+})
+
+test('relative references reuse catalog keys, navigate after verification and consume the jump once', async t => {
+  const tab = await documentTab()
+  const target = { scopeId: initial.scopeId, path: 'openspec/changes/cart/design.md' }
+  const opened: { key?: string, params?: unknown, title?: string }[] = []
+  const slot = renderSlot(tab, { ...props, params }, {
+    experimental_panel: { openTab(options) { opened.push(options); return true } },
+    experimental_rpcContract: queries,
+    rpc: { document: () => ({ ...snapshot, source: '[Read](../../changes/cart/./design.md#next)' }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  fireEvent.click(await slot.findByRole('link', { name: 'Read' }))
+  assert.equal(opened[0]?.key, JSON.stringify(target))
+  assert.equal(opened[0].title, 'Design · cart')
+  assert.deepEqual(opened[0].params, target)
+  slot.lifecycle.unmount()
+  for (const [threadId, jump] of [['t2', false], ['t1', true], ['t1', false]] as const) {
+    const reader = renderSlot(tab, { ...props, threadId, params: target }, {
+      experimental_rpcContract: queries,
+      rpc: { document: () => ({ ...snapshot, source: '# Intro\n## Next' }) },
+    })
+    try {
+      const heading = await reader.findByRole('heading', { name: 'Next' })
+      assert.equal(document.activeElement === heading, jump)
+      assert.deepEqual(reader.inspection.rpcCalls, [
+        { method: 'document', input: { ...target, threadId, environmentId: 'e1' } },
+      ])
+    } finally {
+      reader.lifecycle.unmount()
+    }
+  }
+})
+
+test('report declined references and panel errors without disclosing diagnostics', async () => {
+  const tab = await documentTab()
+  for (const fail of [false, true]) {
+    const slot = renderSlot(tab, { ...props, params }, {
+      experimental_panel: { openTab() {
+        if (fail) throw new Error('private')
+        return false
+      } },
+      experimental_rpcContract: queries,
+      rpc: { document: () => ({ ...snapshot, source: '[Read](../other/spec.md#missing)' }) },
+    })
+    try {
+      fireEvent.click(await slot.findByRole('link'))
+      assert.equal(slot.getByRole('status').textContent, 'Could not open this document.')
+      assert.equal(slot.inspection.rpcCalls.length, 1)
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+})
+
+test('restore reading position and folds across switches, isolate scope and forget on close', async t => {
+  const tab = await documentTab()
+  const file = { scopeId: initial.scopeId, path: 'openspec/specs/reading/spec.md' }
+  const metrics = dom.window.HTMLElement.prototype
+  t.mock.getter(metrics, 'scrollHeight', () => 600)
+  t.mock.getter(metrics, 'clientHeight', () => 100)
+  async function check(threadId: string, scopeId: string, expected: number, save = false) {
+    const slot = renderSlot(tab, { ...props, threadId, params: { ...file, scopeId } }, {
+      experimental_rpcContract: queries,
+      rpc: { document: () => ({ ...snapshot, source: '# One\ncontent\n# Two' }) },
+    })
+    try {
+      const article = await slot.findByRole('article')
+      assert.equal(article.scrollTop, expected)
+      assert.equal(article.querySelector('details')?.open, expected === 0)
+      if (save) {
+        fireEvent.click(article.querySelector('summary')!)
+        article.scrollTop = 241
+        fireEvent.scroll(article)
+      }
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+  await check('t1', file.scopeId, 0, true)
+  await check('t2', file.scopeId, 0)
+  await check('t1', 'c'.repeat(64), 0)
+  await check('t1', file.scopeId, 241)
+  await tab.onClose!({ ...props, params: file })
+  await check('t1', file.scopeId, 0)
 })
