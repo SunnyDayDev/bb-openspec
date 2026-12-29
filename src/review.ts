@@ -20,7 +20,11 @@ function CopyQuote({ quote, copy }: { quote: string, copy: Copy }) {
     notice && h('span', { role: 'status' }, notice))
 }
 
-export type Review = { scope: ReviewScope, copy: Copy }
+export type Review = {
+  scope: ReviewScope
+  copy: Copy
+  insert?: (annotation: Annotation) => Promise<boolean>
+}
 
 function book() {
   return h('svg', {
@@ -35,6 +39,9 @@ const primary = 'inline-flex items-center gap-1 rounded bg-primary px-2 py-1 tex
 export function useReview(article: RefObject<HTMLElement | null>, review?: Review, selection?: Passage, stale?: boolean) {
   const [notes, setNotes] = useState<Annotation[]>([])
   const [editing, setEditing] = useState<Annotation>()
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const insert = review?.insert
   const canStart = review && !editing && !stale && selection?.quote.trim()
 
   function begin() {
@@ -51,9 +58,23 @@ export function useReview(article: RefObject<HTMLElement | null>, review?: Revie
     begin()
   }
 
-  function keep() {
-    if (!editing) return
-    setNotes([...notes, withComment(editing, editing.comment ?? '')])
+  async function confirm() {
+    if (!editing || busy) return
+    const note = withComment(editing, editing.comment ?? '')
+    if (insert) {
+      if (stale) return
+      setBusy(true)
+      setFailed(false)
+      try {
+        if (!await insert(note)) return setFailed(true)
+      } catch {
+        return setFailed(true)
+      } finally {
+        setBusy(false)
+      }
+    } else {
+      setNotes([...notes, note])
+    }
     setEditing(undefined)
     article.current?.focus({ preventScroll: true })
   }
@@ -74,12 +95,15 @@ export function useReview(article: RefObject<HTMLElement | null>, review?: Revie
   editing && h('div', { className: 'flex w-full min-w-0 flex-col gap-1' },
     h('blockquote', { className: 'truncate border-s-2 ps-2' }, editing.quote),
     h('textarea', {
-      rows: 2, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
+      rows: 2, readOnly: busy, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
       className: 'resize-y rounded border bg-background p-1 text-sm', value: editing.comment ?? '',
       onInput: (event: React.FormEvent<HTMLTextAreaElement>) => setEditing({ ...editing, comment: event.currentTarget.value }),
     }),
-    h('span', { className: 'text-muted-foreground' }, labels.local),
-    h('div', null, h('button', { type: 'button', className: primary, onClick: keep }, labels.keep))),
+    !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
+    failed && h('span', { role: 'alert' }, labels.failed),
+    h('div', null, h('button', {
+      type: 'button', className: primary, disabled: busy || (!!insert && stale), onClick: confirm,
+    }, insert ? labels.insert : labels.keep))),
   notes.length > 0 && h('span', null, labels.unsent(notes.length)))
   return { controls, onKeyDown }
 }

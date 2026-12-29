@@ -27,3 +27,56 @@ test('reject blank, empty, unscoped or unsupported annotations', () => {
   assert.ok(!annotate({ ...scope, scopeId: '' }, passage))
   assert.ok(!annotate(scope, { ...passage, revision: '' }))
 })
+
+import { JSDOM } from 'jsdom'
+import { createElement as h } from 'react'
+import { after, afterEach } from 'node:test'
+import { Markdown } from '../src/markdown.ts'
+import type { Annotation } from '../src/annotation.ts'
+
+const dom = new JSDOM()
+Object.assign(globalThis, { window: dom.window, document: dom.window.document })
+const { render, act, cleanup, fireEvent } = await import('@testing-library/react')
+afterEach(cleanup)
+after(() => dom.window.close())
+
+function show(source: string, insert?: (note: Annotation) => Promise<boolean>) {
+  const view = render(h(Markdown, { source, revision: 'v1', path: scope.path,
+    review: { scope, copy: async () => true, insert } }))
+  const article = view.getByRole('article')
+  function click(name: string) {
+    fireEvent.click(view.getByRole('button', { name }))
+  }
+  function prepare(start: Node, left = 0, end = start, right = end.textContent!.length) {
+    document.getSelection()!.setBaseAndExtent(start, left, end, right)
+    fireEvent(document, new window.Event('selectionchange'))
+    click('Add to Chat…')
+  }
+  function type(value: string) {
+    fireEvent.input(view.getByRole('textbox'), { target: { value } })
+  }
+  return { ...view, article, click, prepare, type }
+}
+
+test('failed insertion retains the exact input and stable annotation for retry', async () => {
+  const attempts: Annotation[] = []
+  const view = show('# One\r\n😀', async note => {
+    attempts.push(note)
+    if (attempts.length === 1) throw Error('private')
+    return attempts.length === 3
+  })
+  view.prepare(view.article.querySelector('p span')!.firstChild!)
+  view.type('  check\nthis')
+  for (let i = 0; i < 2; i++) {
+    await act(async () => view.click('Add to Chat'))
+    view.getByText('Could not add to chat. Try again.')
+    assert.ok(!view.container.textContent?.includes('private'))
+    assert.equal((view.getByRole('textbox') as HTMLTextAreaElement).value, '  check\nthis')
+  }
+  await act(async () => view.click('Add to Chat'))
+  assert.ok(!view.queryByRole('textbox'))
+  assert.equal(attempts.length, 3)
+  for (const note of attempts) assert.deepEqual(note, {
+    ...scope, ...passage, id: attempts[0].id, comment: '  check\nthis',
+  })
+})

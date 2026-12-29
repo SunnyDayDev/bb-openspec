@@ -50,6 +50,8 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
     },
     review: {
       add: 'Add to Chat…',
+      insert: 'Add to Chat',
+      failed: 'Could not add to chat. Try again.',
       shortcut: 'Prepare a quote or comment (Alt+Enter)',
       comment: 'Comment (optional)',
       keep: 'Keep locally',

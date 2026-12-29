@@ -8,7 +8,7 @@
 - [x] 2.1 Verify plain text copying through the BB app harness.
 - [x] 2.2 Verify safe clipboard failure and retry.
 - [x] 2.3 Test keyboard preparation and local quote-only confirmation on Tasks.
-- [ ] 2.4 Exercise insertion failure and retry with a test adapter.
+- [x] 2.4 Exercise insertion failure and retry with a test adapter.
 
 ## 3. Local review
 - [ ] 3.1 Test overlapping highlights, find, individual editing and deletion.
