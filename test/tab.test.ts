@@ -171,3 +171,48 @@ test('All specs announces a pending inventory and explains an archive-only works
   await slot.findByText(empty)
   slot.getByRole('heading', { name: 'All specs' })
 })
+
+test('browse the native hierarchy and collapse every level without document actions', async t => {
+  const { tab } = await registration()
+  const name = 'update-checkout-process'
+  const documents = [
+    'tasks.md', 'design.md', 'proposal.md', 'specs/cart/menu/spec.md',
+  ].map(file => ({ path: `openspec/changes/${name}/${file}`, mtimeMs: 1 }))
+  documents.push({ path: 'openspec/specs/store/menu/spec.md', mtimeMs: 2 })
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: { activation: () => 'detected', catalog: () => ({ documents, partial: false }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('store/menu')
+  const button = (name: string) => slot.getByRole('button', { name })
+  const toggle = (name: string) => act(() => button(name).click())
+  const group = button(name)
+  assert.equal(group.title, name)
+  group.focus()
+  assert.equal(document.activeElement, group)
+  assert.equal(group.parentElement?.textContent, name + 'ProposalDesignTasksSpecscart/menu')
+  const icons = new Set<string>()
+  for (const label of ['Proposal', 'Design', 'Tasks', 'cart/menu', 'store/menu']) {
+    const row = slot.getByTitle(label)
+    assert.equal(row.closest('a,button'), null)
+    const icon = row.querySelector('[data-icon]')?.getAttribute('data-icon')
+    assert.ok(icon)
+    icons.add(icon)
+  }
+  assert.equal(icons.size, 5)
+  toggle('Specs')
+  assert.equal(slot.queryByText('cart/menu'), null)
+  slot.getByText('store/menu')
+  toggle('Specs')
+  toggle('Collapse all')
+  for (const root of ['Changes', 'Specifications']) {
+    assert.equal(button(root).getAttribute('aria-expanded'), 'false')
+  }
+  toggle('Changes')
+  assert.equal(button(name).getAttribute('aria-expanded'), 'false')
+  toggle(name)
+  assert.equal(button('Specs').getAttribute('aria-expanded'), 'false')
+  toggle('Specs')
+  slot.getByText('cart/menu')
+})

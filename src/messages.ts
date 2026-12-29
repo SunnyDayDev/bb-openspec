@@ -7,6 +7,13 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       absent: 'No OpenSpec workspace detected.',
     },
     catalog: {
+      collapse: 'Collapse all',
+      changes: 'Changes',
+      specifications: 'Specifications',
+      specs: 'Specs',
+      proposal: 'Proposal',
+      design: 'Design',
+      tasks: 'Tasks',
       loading: 'Loading specs…',
       empty: 'No supported documents. Add an active change or a specification under the openspec directory.',
     },

@@ -1,0 +1,60 @@
+import { createElement as h, Fragment, useMemo, useState, type ReactNode } from 'react'
+import { experimental_Icon as Icon } from '@get-bb/plugin-sdk/app'
+import { groupCatalog, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
+import { messages } from './messages.ts'
+
+const labels = messages().catalog
+const icons = {
+  proposal: 'FileText', design: 'Compass', tasks: 'ListChecks', delta: 'FileDiff', canonical: 'BookOpen',
+}
+const control = 'flex min-h-6 items-center gap-1 rounded px-1 hover:bg-accent focus-visible:outline focus-visible:outline-2'
+
+function icon(name: string) {
+  return h(Icon, { name, 'aria-hidden': true, className: 'size-3.5 shrink-0 text-muted-foreground' })
+}
+
+function documentRow(file: CatalogDocument) {
+  const title = file.capability ?? labels[file.kind]
+  return h('li', {
+    key: file.path, title, className: 'flex min-h-6 items-center gap-1.5 px-1',
+  }, icon(icons[file.kind]), h('bdi', { className: 'truncate' }, title))
+}
+
+export function CatalogTree({ documents }: { documents: DocumentMetadata[] }) {
+  const { changes, specifications } = useMemo(() => groupCatalog(documents), [documents])
+  const [collapsed, setCollapsed] = useState(new Set<string>())
+
+  function group(id: string, title: string, children: () => ReactNode) {
+    const expanded = !collapsed.has(id)
+    return h('li', { key: id },
+      h('button', {
+        type: 'button', title, 'aria-expanded': expanded, className: control + ' w-full font-medium',
+        onClick() {
+          const next = new Set(collapsed)
+          if (expanded) next.add(id)
+          else next.delete(id)
+          setCollapsed(next)
+        },
+      }, icon(expanded ? 'ChevronDown' : 'ChevronRight'), h('bdi', { className: 'truncate' }, title)),
+      expanded && h('ul', { className: 'ms-2 border-s border-border ps-2' }, children()),
+    )
+  }
+
+  return h(Fragment, null,
+    h('button', {
+      type: 'button', title: labels.collapse, 'aria-label': labels.collapse,
+      className: control + ' justify-self-end',
+      onClick: () => setCollapsed(new Set([
+        'changes', 'specifications', ...changes.flatMap(({ name }) => ['change/' + name, 'specs/' + name]),
+      ])),
+    }, icon('ChevronsDownUp')),
+    h('ul', { className: 'col-span-full min-w-0 text-xs' },
+      changes.length > 0 && group('changes', labels.changes, () => changes.map(change =>
+        group('change/' + change.name, change.name, () => [
+          ...change.artifacts.map(documentRow),
+          change.specs.length > 0 && group('specs/' + change.name, labels.specs, () => change.specs.map(documentRow)),
+        ]))),
+      specifications.length > 0 && group('specifications', labels.specifications, () => specifications.map(documentRow)),
+    ),
+  )
+}

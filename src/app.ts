@@ -2,6 +2,7 @@ import { createElement, useEffect, useMemo, useState } from 'react'
 import {
   definePluginApp, experimental_useRpcQuery, type ExperimentalThreadTabProps,
 } from '@get-bb/plugin-sdk/app'
+import { CatalogTree } from './catalog-tree.ts'
 import { queries } from './activation.ts'
 import { messages } from './messages.ts'
 
@@ -32,7 +33,7 @@ function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
 }
 
 function notice(message: string) {
-  return createElement('div', { role: 'status', className: 'text-muted-foreground text-xs' }, message)
+  return createElement('div', { role: 'status', className: 'col-span-full text-muted-foreground text-xs' }, message)
 }
 
 function Inventory({ input }: { input: ReturnType<typeof useActivation>['input'] }) {
@@ -45,7 +46,9 @@ function Inventory({ input }: { input: ReturnType<typeof useActivation>['input']
   }, [refetch])
   if (!ready) return notice(text.catalog.loading)
   if (error || !data || data === 'unavailable') return notice(labels.unavailable)
-  return data.documents.length ? null : notice(text.catalog.empty)
+  return data.documents.length
+    ? createElement(CatalogTree, { documents: data.documents })
+    : notice(text.catalog.empty)
 }
 
 export default definePluginApp(app => {
@@ -68,7 +71,7 @@ export default definePluginApp(app => {
     component: function OpenSpecPanel(props: ExperimentalThreadTabProps) {
       const { status, input } = useActivation(props)
       if (status !== 'empty' && status !== 'detected') return notice(labels[status ?? 'loading'])
-      return createElement('section', { className: 'space-y-2 text-sm' },
+      return createElement('section', { className: 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-1 text-sm' },
         createElement('h2', { className: 'font-medium' }, text.settings.views.all),
         status === 'empty' ? notice(text.catalog.empty) :
           createElement(Inventory, { key: JSON.stringify(input), input }),
