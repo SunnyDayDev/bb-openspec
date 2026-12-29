@@ -1,4 +1,3 @@
-import { restoreNavigation } from '../src/navigation.ts'
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -12,6 +11,7 @@ import { createElement } from 'react'
 import { JSDOM } from 'jsdom'
 import { act, fireEvent, waitFor } from '@testing-library/react'
 import { queries } from '../src/activation.ts'
+import { restoreNavigation } from '../src/navigation.ts'
 
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
@@ -337,11 +337,11 @@ test('search expands matches temporarily and clearing restores nested disclosure
 test('returning to the tab restores choices without saving search or replacing the preferred view', async t => {
   const { tab } = await registration()
   const writes: unknown[] = []
-  let navigation = { view: 'all', sort: 'oldest', collapsed: ['change/edit'] }
+  let navigation = { view: 'current', sort: 'oldest', collapsed: ['change/edit'] }
   const open = () => renderSlot(tab, props, {
     experimental_rpcContract: queries,
     rpc: {
-      activation: () => 'detected', session: emptySession,
+      activation: () => 'detected', session: () => 'unavailable',
       catalog: () => ({ ...inventory, navigation }),
       saveNavigation: input => {
         writes.push(input)
@@ -365,7 +365,7 @@ test('returning to the tab restores choices without saving search or replacing t
     await waitFor(() => assert.equal(writes.length, 2))
     assert.deepEqual(writes[1], {
       threadId: 't1', environmentId: 'e1', scopeId: initial.scopeId,
-      navigation: { view: 'all', sort: 'name', collapsed: ['change/edit', 'specifications'] },
+      navigation: { view: 'current', sort: 'name', collapsed: ['change/edit', 'specifications'] },
     })
   } finally {
     first.lifecycle.unmount()
@@ -1062,4 +1062,28 @@ test('show exact session touches and include new siblings without marking them',
   await slot.behavior.experimental_invalidateRpc(queries.catalog.tags({ threadId: 't1', environmentId: 'e1' }))
   await slot.findByRole('button', { name: 'Proposal' })
   assert.equal(slot.getAllByText('Touched').length, 2)
+})
+
+test('switch while membership is pending without losing search or showing unrelated rows', async t => {
+  const { tab } = await registration()
+  let finish!: () => void
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected', catalog: () => inventory, saveNavigation: () => 'saved',
+      session: async () => {
+        await pending
+        return { members: ['openspec/changes/edit'], touched: [] }
+      },
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('alpha')
+  fireEvent.input(slot.getByRole('searchbox'), { target: { value: 'omega' } })
+  fireEvent.click(slot.getByText('Current session'))
+  assert.ok(!slot.queryByText('omega'))
+  await act(async () => finish())
+  await slot.findByText('No matching specs.')
+  assert.equal((slot.getByRole('searchbox') as HTMLInputElement).value, 'omega')
 })

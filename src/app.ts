@@ -107,7 +107,7 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError, r
     failed && notice(text.catalog.updateFailed),
     declined && notice(text.viewer.declined),
     warning && notice(text.catalog.storageError),
-    !ready && view === 'current' ? notice(text.catalog.loading) : createElement(CatalogTree, {
+    createElement(CatalogTree, {
       view,
       documents, choices, update, pending, toggle,
       session: membership,

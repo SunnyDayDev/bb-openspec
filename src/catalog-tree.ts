@@ -74,6 +74,10 @@ export function CatalogTree({ documents, choices, update, open, session, toggle,
   const [temporary, setTemporary] = useState(new Set<string>())
   const collapsed = query.trim() ? temporary : saved
 
+  if (selected === 'current' && !session) {
+    return h('div', { role: 'status', className: 'col-span-full text-xs text-muted-foreground' }, labels.loading)
+  }
+
   function setCollapsed(next: Set<string>) {
     if (query.trim()) setTemporary(next)
     else update({ ...choices, collapsed: [...next] })
