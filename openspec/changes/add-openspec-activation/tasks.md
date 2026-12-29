@@ -20,7 +20,7 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Review the diff, reconcile scenarios and pass strict validation, full CI and secret checks.
+- [x] 4.1 Review the diff, reconcile scenarios and pass strict validation, full CI and secret checks.
 
 ## Workflow follow-up
 

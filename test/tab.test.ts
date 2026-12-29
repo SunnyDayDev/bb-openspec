@@ -9,7 +9,7 @@ import type { ExperimentalTabRegistration, ExperimentalThreadTabProps } from '@g
 import { loadPluginApp, renderSlot } from '@get-bb/plugin-sdk/testing/app'
 import { createElement } from 'react'
 import { JSDOM } from 'jsdom'
-import { act } from '@testing-library/react'
+import { act, waitFor } from '@testing-library/react'
 import { queries } from '../src/activation.ts'
 
 const dom = new JSDOM()
@@ -26,28 +26,31 @@ async function registration() {
   assert.equal(tab.availability, 'fixed')
   assert.equal(tab.title, 'OpenSpec')
   assert.ok(tab.useVisible)
-  return tab as Extract<ExperimentalTabRegistration, { availability: 'fixed', context: { kind: 'thread' } }>
+  const fixed = tab as Extract<ExperimentalTabRegistration, { availability: 'fixed', context: { kind: 'thread' } }>
+  function Surface(p: ExperimentalThreadTabProps) {
+    return createElement('div', null,
+      createElement('span', null, fixed.useVisible!(p) ? 'visible' : 'hidden'),
+      createElement(fixed.component, p),
+    )
+  }
+  return { tab: fixed, Surface }
 }
 
 test('the fixed tab is hidden until its thread workspace qualifies', async () => {
-  const tab = await registration()
-  function Visibility(props: ExperimentalThreadTabProps) {
-    return tab.useVisible!(props) ? 'visible' : 'hidden'
-  }
+  const { Surface } = await registration()
   for (const result of ['empty', 'detected', 'absent', 'unavailable'] as const) {
     let complete!: (value: typeof result) => void
     const pending = new Promise<typeof result>(resolve => { complete = resolve })
-    const slot = renderSlot({ component: Visibility }, props, {
+    const slot = renderSlot({ component: Surface }, props, {
       experimental_rpcContract: queries,
       rpc: { activation: () => pending },
     })
     try {
-      assert.equal(slot.container.textContent, 'hidden')
-      await act(async () => {
-        complete(result)
-        await new Promise(resolve => setTimeout(resolve, 10))
-      })
-      assert.equal(slot.container.textContent, ['empty', 'detected'].includes(result) ? 'visible' : 'hidden')
+      slot.getByText('hidden')
+      slot.getByText('Checking for OpenSpec…')
+      await act(async () => complete(result))
+      await waitFor(() => assert.notEqual(slot.getByRole('status').textContent, 'Checking for OpenSpec…'))
+      slot.getByText(['empty', 'detected'].includes(result) ? 'visible' : 'hidden')
       assert.deepEqual(slot.inspection.rpcCalls, [
         { method: 'activation', input: { threadId: 't1', environmentId: 'e1' } },
       ])
@@ -58,7 +61,7 @@ test('the fixed tab is hidden until its thread workspace qualifies', async () =>
 })
 
 test('the panel announces loading, unavailable, empty and detected states', async () => {
-  const tab = await registration()
+  const { tab } = await registration()
   for (const [result, message] of [
     ['unavailable', 'OpenSpec is unavailable.'],
     ['empty', 'No entries in specs or changes.'],
@@ -80,18 +83,13 @@ test('the panel announces loading, unavailable, empty and detected states', asyn
 
 test('refresh while hidden, recover after errors and stop polling on unmount', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] })
-  const tab = await registration()
+  const { Surface } = await registration()
   const root = await mkdtemp(join(tmpdir(), 'live-'))
   t.after(() => rm(root, { force: true, recursive: true }))
   const host = experimental_createHostEntryHarness(entry)
   t.after(() => host.experimental_dispose())
   let offline = false
-  const slot = renderSlot({
-    component: () => createElement('div', null,
-      createElement('span', null, tab.useVisible!(props) ? 'visible' : 'hidden'),
-      createElement(tab.component, props),
-    ),
-  }, {}, {
+  const slot = renderSlot({ component: Surface }, props, {
     experimental_rpcContract: queries,
     rpc: { activation: async () => {
       if (offline) throw new Error('offline')
@@ -122,13 +120,7 @@ test('refresh while hidden, recover after errors and stop polling on unmount', a
 })
 
 test('ignore late replies and revalidate on return to a cached thread', async t => {
-  const tab = await registration()
-  function Surface(p: ExperimentalThreadTabProps) {
-    return createElement('div', null,
-      createElement('span', null, tab.useVisible!(p) ? 'visible' : 'hidden'),
-      createElement(tab.component, p),
-    )
-  }
+  const { Surface } = await registration()
   let finish!: (value: 'detected') => void
   const late = new Promise<'detected'>(resolve => { finish = resolve })
   let removed = false
