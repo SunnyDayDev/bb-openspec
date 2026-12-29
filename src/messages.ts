@@ -35,6 +35,10 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       empty: 'No supported documents. Add an active change or a specification under the openspec directory.',
     },
     viewer: {
+      find: 'Find in document',
+      previous: 'Previous match',
+      next: 'Next match',
+      matches: (current: number, total: number) => number.format(current) + ' of ' + number.format(total),
       outline: 'Document outline',
       collapse: 'Collapse all',
       expand: 'Expand all',

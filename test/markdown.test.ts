@@ -4,11 +4,11 @@ import assert from 'node:assert/strict'
 import test, { after, afterEach } from 'node:test'
 import { JSDOM } from 'jsdom'
 import { createElement } from 'react'
-import { cleanup, fireEvent, render } from '@testing-library/react'
 import { Markdown } from '../src/markdown.ts'
 
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
+const { cleanup, fireEvent, render } = await import('@testing-library/react')
 afterEach(cleanup)
 after(() => dom.window.close())
 
@@ -299,4 +299,33 @@ test('duplicate outline entries use rendered labels and skip quotes and code', (
   assert.deepEqual(Array.from(outline.options, option => option.text.trim()), ['Document outline', '1. Same', '2. Same'])
   fireEvent.change(outline, { target: { value: '1' } })
   assert.equal(document.activeElement, view.getAllByRole('heading', { name: 'Same' })[1])
+})
+
+test('find literal rendered phrases, reveal folds, wrap and preserve selection offsets', () => {
+  const source = '# First\nSee **a.b**\n# Next\nsee a.b or see axb'
+  const view = show(source)
+  fireEvent.click(view.getByText('Collapse all'))
+  const article = view.getByRole('article')
+  article.focus()
+  assert.equal(fireEvent.keyDown(article, { key: 'f', metaKey: true }), false)
+  const search = view.getByRole('searchbox', { name: 'Find in document' })
+  fireEvent.input(search, { target: { value: 'see a.b' } })
+  assert.equal(document.activeElement, search)
+  const active = () => article.querySelector('[aria-current="true"]')!
+  assert.equal(active().closest('details')?.open, true)
+  assert.equal(view.getByRole('status').textContent, '1 of 2')
+  const marks = article.querySelectorAll('mark')
+  assert.equal(marks.length, 3)
+  assert.equal(select(article, source, marks[0].firstChild!, 0, marks[1].firstChild!, 3)?.quote, 'See a.b')
+  fireEvent.keyDown(search, { key: 'Enter', shiftKey: true })
+  assert.equal(active(), marks[2])
+  assert.equal(active().closest('details')?.open, true)
+  assert.equal(select(article, source, marks[2].firstChild!, 0)?.start.offset, source.indexOf('see'))
+  fireEvent.keyDown(search, { key: 'Enter' })
+  assert.equal(active(), marks[0])
+  fireEvent.click(view.getByRole('button', { name: 'Next match' }))
+  assert.equal(active(), marks[2])
+  fireEvent.click(view.getByRole('button', { name: 'Previous match' }))
+  assert.equal(active(), marks[0])
+  assert.equal(document.activeElement, search)
 })

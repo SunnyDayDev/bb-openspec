@@ -557,10 +557,10 @@ test('recheck visible documents independently after deletion and recovery', asyn
   failed = true
   await act(async () => t.mock.timers.tick(5000))
   assert.equal(main.container.textContent, 'Document unavailable.')
-  assert.equal(sibling.container.textContent, snapshot.source)
+  assert.equal(sibling.container.querySelector('article')?.textContent, snapshot.source)
   failed = false
   await act(async () => t.mock.timers.tick(5000))
-  assert.equal(main.container.textContent, snapshot.source)
+  assert.equal(main.container.querySelector('article')?.textContent, snapshot.source)
   main.lifecycle.unmount()
   await act(async () => t.mock.timers.tick(5000))
   assert.equal(main.inspection.rpcCalls.length, 3)

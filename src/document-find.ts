@@ -1,0 +1,128 @@
+import { createContext, createElement as h, useContext, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { messages } from './messages.ts'
+
+const labels = messages().viewer
+export type Run = { from: number, value: string, block: number }
+type Piece = { start: number, end: number, index: number }
+
+function find(runs: Run[], query: string) {
+  const pieces = new Map<number, Piece[]>()
+  let count = 0
+  if (query) {
+    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+    for (let i = 0; i < runs.length;) {
+      const first = i
+      let text = ''
+      while (i < runs.length && runs[i].block === runs[first].block) text += runs[i++].value
+      let cursor = first
+      let offset = 0
+      for (const match of text.matchAll(pattern)) {
+        const last = match.index + match[0].length
+        while (offset < last) {
+          const { from, value } = runs[cursor]
+          const next = offset + value.length
+          if (next > match.index) {
+            const list = pieces.get(from) ?? []
+            list.push({ start: Math.max(0, match.index - offset), end: Math.min(last, next) - offset, index: count })
+            pieces.set(from, list)
+          }
+          if (next > last) break
+          offset = next
+          cursor++
+        }
+        count++
+      }
+    }
+  }
+  return { pieces, count }
+}
+
+export const Highlights = createContext({ pieces: new Map<number, Piece[]>(), active: 0 })
+
+export function PassageText({ from, value, keyword }: Run & { keyword: boolean }) {
+  const { pieces, active } = useContext(Highlights)
+  function part(start: number, end: number, match?: number) {
+    if (start === end) return null
+    const current = match === active
+    const style = match !== undefined
+      ? current ? 'bg-primary text-primary-foreground underline' : 'bg-muted text-foreground underline'
+      : keyword ? 'bg-accent text-accent-foreground' : ''
+    return h(keyword || match !== undefined ? 'mark' : 'span', {
+      key: start, 'data-from': from + start, 'aria-current': current || undefined,
+      className: keyword ? 'rounded font-semibold ' + style : style,
+    }, value.slice(start, end))
+  }
+  const matches = pieces.get(from)
+  if (!matches) return part(0, value.length)
+  const result = []
+  let offset = 0
+  for (const { start, end, index } of matches) {
+    result.push(part(offset, start), part(start, end, index))
+    offset = end
+  }
+  result.push(part(offset, value.length))
+  return result
+}
+
+export function reveal(target: HTMLElement, focus: boolean) {
+  for (let section = target.closest('details'); section; section = section.parentElement?.closest('details') ?? null) {
+    section.open = true
+  }
+  if (focus) target.focus({ preventScroll: true })
+  target.scrollIntoView?.({ block: 'center' })
+}
+
+export function useDocumentFind(runs: Run[], article: RefObject<HTMLElement | null>) {
+  const input = useRef<HTMLInputElement>(null)
+  const [query, setQuery] = useState<string>()
+  const [active, setActive] = useState(0)
+  const { pieces, count } = useMemo(() => find(runs, query ?? ''), [runs, query])
+  const highlights = useMemo(() => ({ pieces, active }), [pieces, active])
+
+  useLayoutEffect(() => {
+    const current = article.current?.querySelector<HTMLElement>('mark[aria-current]')
+    if (current) reveal(current, false)
+  }, [article, highlights])
+
+  function open() {
+    setQuery(value => value ?? '')
+    input.current?.select()
+  }
+
+  function move(delta: number) {
+    if (count) setActive((active + delta + count) % count)
+    input.current?.focus()
+  }
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (event.key.toLowerCase() === 'f' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault()
+      event.stopPropagation()
+      open()
+    }
+  }
+
+  const controls = query === undefined
+    ? h('button', { type: 'button', onClick: open }, labels.find)
+    : h('div', { className: 'flex min-w-0 flex-wrap items-center gap-2' },
+      h('input', {
+        type: 'search', ref: input, autoFocus: true, 'aria-label': labels.find, placeholder: labels.find,
+        className: 'min-w-0 flex-1 rounded border bg-background px-1',
+        value: query,
+        onInput: (event: React.FormEvent<HTMLInputElement>) => {
+          setQuery(event.currentTarget.value)
+          setActive(0)
+        },
+        onKeyDown: event => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            move(event.shiftKey ? -1 : 1)
+          }
+        },
+      }),
+      h('span', { role: 'status' }, query && labels.matches(active + 1, count)),
+      h('button', { type: 'button', disabled: !count, onClick: () => move(-1) }, labels.previous),
+      h('button', { type: 'button', disabled: !count, onClick: () => move(1) }, labels.next))
+
+  return { controls, onKeyDown, highlights }
+}

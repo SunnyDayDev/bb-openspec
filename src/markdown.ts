@@ -1,4 +1,5 @@
 import { createElement as h, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Highlights, PassageText, reveal, useDocumentFind, type Run } from './document-find.ts'
 import { locateSelection, sourceMap } from './selection.ts'
 import { messages } from './messages.ts'
 import { isTask, markdown, taskProgress, type TaskCounts } from './task-progress.ts'
@@ -24,19 +25,19 @@ function meter(value: TaskCounts, label: string, key: string) {
 
 function render(source: string, prefix: string, tasks: boolean) {
   const outline: { id: string, label: string, level: number }[] = []
-  const runs: { from: number, value: string }[] = []
+  const runs: Run[] = []
+  let block = 0
   function text(from: number, to: number, keyword = false) {
     if (from >= to) return null
     const value = source.slice(from, to)
-    runs.push({ from, value })
-    return h(keyword ? 'mark' : 'span', {
-      key: from, 'data-from': from,
-      className: keyword ? 'rounded bg-accent font-semibold text-accent-foreground' : undefined,
-    }, value)
+    const run = { from, value, block }
+    runs.push(run)
+    return h(PassageText, { ...run, keyword, key: from })
   }
 
   // Lezer leaves ordinary inline text in gaps between syntax nodes.
   function inline(node: SyntaxNode, from = node.from, to = node.to) {
+    if (/Heading|^(Paragraph|TableCell|Task)$/.test(node.name)) block++
     const result: ReactNode[] = []
     let offset = from
     function prose(end: number) {
@@ -147,6 +148,7 @@ function render(source: string, prefix: string, tasks: boolean) {
   function element(node: SyntaxNode): ReactNode {
     const { from, to, name } = node
     const key = from
+    if (name === 'CodeBlock' || name === 'FencedCode') block++
     const current = heading(node)
     if (current) return current.title
     switch (name) {
@@ -201,18 +203,11 @@ function render(source: string, prefix: string, tasks: boolean) {
 
   try {
     const tree = markdown.parse(source)
-    return { outline, body: documentBlocks(tree.topNode, tasks ? taskProgress(source, tree) : undefined) }
+    return { runs, outline, body: documentBlocks(tree.topNode, tasks ? taskProgress(source, tree) : undefined) }
   } catch {
-    return { outline: [], body: h('pre', { className: 'whitespace-pre-wrap' }, text(0, source.length)) }
+    runs.length = 0
+    return { runs, outline: [], body: h('pre', { className: 'whitespace-pre-wrap' }, text(0, source.length)) }
   }
-}
-
-function reveal(target: HTMLElement, focus: boolean) {
-  for (let section = target.closest('details'); section; section = section.parentElement?.closest('details') ?? null) {
-    section.open = true
-  }
-  if (focus) target.focus({ preventScroll: true })
-  target.scrollIntoView?.({ block: 'center' })
 }
 
 type Snapshot = { source: string, revision: string, tasks?: boolean }
@@ -221,7 +216,8 @@ function Passage({ source, revision, tasks = false }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
   const prefix = useId()
-  const { body, outline } = useMemo(() => render(map.text, prefix, tasks), [map, prefix, tasks])
+  const { body, outline, runs } = useMemo(() => render(map.text, prefix, tasks), [map, prefix, tasks])
+  const find = useDocumentFind(runs, ref)
   const [selection, setSelection] = useState<ReturnType<typeof locateSelection>>()
 
   useEffect(() => {
@@ -239,7 +235,7 @@ function Passage({ source, revision, tasks = false }: Snapshot) {
     ref.current!.querySelectorAll('details').forEach(section => { section.open = open })
   }
 
-  return h('div', { className: 'flex h-full min-h-0 flex-col gap-1 p-2' },
+  return h('div', { onKeyDown: find.onKeyDown, className: 'flex h-full min-h-0 flex-col gap-1 p-2' },
     outline.length > 0 && h('div', { className: 'flex flex-wrap items-center gap-2 text-xs' },
       h('select', {
         'aria-label': labels.outline, value: '', className: 'min-w-0 flex-1 bg-background',
@@ -252,9 +248,10 @@ function Passage({ source, revision, tasks = false }: Snapshot) {
         '  '.repeat(level - 1) + labels.section(i + 1, label)))),
       h('button', { type: 'button', onClick: () => foldAll(false) }, labels.collapse),
       h('button', { type: 'button', onClick: () => foldAll(true) }, labels.expand)),
+    h('div', { className: 'text-xs' }, find.controls),
     h('article', {
       ref, tabIndex: 0, className: 'min-h-0 min-w-0 flex-1 overflow-auto select-text break-words text-sm leading-relaxed',
-    }, body),
+    }, h(Highlights.Provider, { value: find.highlights }, body)),
     selection && h('div', {
       role: 'status', className: 'sticky bottom-0 select-none border-t bg-background py-1 text-xs text-muted-foreground',
     }, labels.location(selection.start, selection.end)),
