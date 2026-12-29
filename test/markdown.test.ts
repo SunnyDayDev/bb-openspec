@@ -417,3 +417,12 @@ test('recover nearby text after insertions and clamp when a shorter revision rem
   view.rerender(snapshot('short'))
   assert.equal(view.getByRole('article').scrollTop, 45)
 })
+
+test('next reveals the only result again after folding', () => {
+  const view = show('# First\nsolo')
+  fireEvent.click(view.getByText('Find in document'))
+  fireEvent.input(view.getByRole('searchbox'), { target: { value: 'solo' } })
+  fireEvent.click(view.getByText('Collapse all'))
+  fireEvent.click(view.getByText('Next match'))
+  assert.equal(view.container.querySelector('details')?.open, true)
+})

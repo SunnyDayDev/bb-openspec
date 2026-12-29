@@ -79,10 +79,12 @@ export function useDocumentFind(runs: Run[], article: RefObject<HTMLElement | nu
   const { pieces, count } = useMemo(() => find(runs, query ?? ''), [runs, query])
   const highlights = useMemo(() => ({ pieces, active }), [pieces, active])
 
-  useLayoutEffect(() => {
+  function revealCurrent() {
     const current = article.current?.querySelector<HTMLElement>('mark[aria-current]')
     if (current) reveal(current, false)
-  }, [article, highlights])
+  }
+
+  useLayoutEffect(revealCurrent, [article, highlights])
 
   function open() {
     setQuery(value => value ?? '')
@@ -91,7 +93,8 @@ export function useDocumentFind(runs: Run[], article: RefObject<HTMLElement | nu
   }
 
   function move(delta: number) {
-    if (count) setActive((active + delta + count) % count)
+    if (count === 1) revealCurrent()
+    else if (count) setActive((active + delta + count) % count)
     input.current?.focus()
   }
 
