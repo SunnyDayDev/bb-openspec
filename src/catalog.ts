@@ -9,7 +9,9 @@ export function classify(path: string) {
   const [root, area, ...parts] = segments
   if (root !== 'openspec') return
   const file = parts.pop()
-  if (area === 'specs' && file === 'spec.md') return { kind: 'canonical', capability: parts.join('/') || file } as const
+  if (area === 'specs' && file === 'spec.md') {
+    return { kind: 'canonical', capability: parts.join('/') || file } as const
+  }
   if (area !== 'changes') return
   const change = parts.shift()
   if (!change || change === 'archive') return
@@ -18,7 +20,9 @@ export function classify(path: string) {
       if (file === kind + '.md') return { kind, change }
     }
   }
-  if (parts[0] === 'specs' && file === 'spec.md') return { kind: 'delta', change, capability: parts.slice(1).join('/') || file } as const
+  if (parts[0] === 'specs' && file === 'spec.md') {
+    return { kind: 'delta', change, capability: parts.slice(1).join('/') || file } as const
+  }
 }
 
 export type CatalogDocument = DocumentMetadata & NonNullable<ReturnType<typeof classify>>

@@ -9,14 +9,12 @@ import { messages } from './messages.ts'
 const text = messages()
 const labels = text.activation
 
-function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
-  const environmentId = environment?.id ?? ''
-  const enabled = !!threadId && !!environmentId
-  const input = useMemo(() => ({ threadId, environmentId }), [threadId, environmentId])
-  const { data, error, refetch, isFetching } = experimental_useRpcQuery({
-    contract: queries, method: 'activation', input, enabled,
-  })
+interface Scope {
+  threadId: string
+  environmentId: string
+}
 
+function useVerified(input: Scope, refetch: () => Promise<void>, enabled = true) {
   // Even a fresh BB cache entry can predate a worktree switch.
   const [verified, setVerified] = useState<typeof input>()
   useEffect(() => {
@@ -28,7 +26,19 @@ function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
     return () => { current = false }
   }, [input, enabled, refetch])
 
-  const status = !enabled || error ? 'unavailable' : verified === input ? data : undefined
+  return verified === input
+}
+
+function useActivation({ threadId, environment }: ExperimentalThreadTabProps) {
+  const environmentId = environment?.id ?? ''
+  const enabled = !!threadId && !!environmentId
+  const input = useMemo(() => ({ threadId, environmentId }), [threadId, environmentId])
+  const { data, error, refetch, isFetching } = experimental_useRpcQuery({
+    contract: queries, method: 'activation', input, enabled,
+  })
+
+  const ready = useVerified(input, refetch, enabled)
+  const status = !enabled || error ? 'unavailable' : ready ? data : undefined
   return { status, input, enabled, refetch, fetching: isFetching }
 }
 
@@ -36,14 +46,9 @@ function notice(message: string) {
   return createElement('div', { role: 'status', className: 'col-span-full text-muted-foreground text-xs' }, message)
 }
 
-function Inventory({ input }: { input: ReturnType<typeof useActivation>['input'] }) {
+function Inventory({ input }: { input: Scope }) {
   const { data, error, refetch } = experimental_useRpcQuery({ contract: queries, method: 'catalog', input })
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    let current = true
-    void refetch().then(() => { if (current) setReady(true) })
-    return () => { current = false }
-  }, [refetch])
+  const ready = useVerified(input, refetch)
   if (!ready) return notice(text.catalog.loading)
   if (error || !data || data === 'unavailable') return notice(labels.unavailable)
   if (!data.documents.length && !data.partial) return notice(text.catalog.empty)
