@@ -369,3 +369,24 @@ test('local anchor reveals repeated formatted heading and reports missing fragme
   assert.equal(document.activeElement, view.getByRole('heading', { level: 2 }))
   assert.ok(Array.from(view.container.querySelectorAll('details')).every(section => section.open))
 })
+
+test('unsafe references are refused without opening a tab or leaking destinations', () => {
+  const targets = [
+    'javascript:danger()', 'https://private.test', '//private.test', '/openspec/specs/o/spec.md',
+    '%2fopenspec/specs/o/spec.md', '..%5Ctasks.md', '..%2fspec.md', '%2e%2e/spec.md',
+    '../../../openspec/specs/other/spec.md', '../../changes/archive/a/design.md', '../o/spec.md?query',
+    'file%3A///secret', 'spec.md#%GG', '%00/spec.md', '../README.md',
+  ]
+  const view = render(createElement(Markdown, {
+    source: targets.map((url, i) => '[Link' + i + '](' + url + ')').join('\n\n'),
+    revision: 'v1', path: 'openspec/specs/one/spec.md',
+    openDocument: () => assert.fail('Unexpected navigation'),
+  }))
+  const links = view.getAllByRole('link')
+  assert.equal(links.length, targets.length)
+  for (const link of links) {
+    fireEvent.click(link)
+    assert.equal(view.getByRole('status').textContent, 'This link is not a supported OpenSpec destination.')
+  }
+  assert.equal(view.container.querySelector('[href],[src]'), null)
+})

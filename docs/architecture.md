@@ -70,7 +70,7 @@ Only a visible [document tab](../src/document-tab.ts) requests a snapshot, on en
 
 ## Markdown and selections
 
-The [reader](../src/markdown.ts) uses Lezer Markdown with GFM extensions. It builds a fixed set of React elements, never interprets HTML and leaves link destinations and image sources inactive. Unsupported syntax can appear literally. Parser failure falls back to selectable plain text.
+The [reader](../src/markdown.ts) uses Lezer Markdown with GFM extensions. It builds a fixed set of React elements, never interprets HTML and never loads link or image resources automatically. Unsupported syntax can appear literally. Parser failure falls back to selectable plain text.
 
 Each text span records its start in LF-normalized input. The [selection adapter](../src/selection.ts) uses the actual DOM range and verifies the selected spans against that input. It joins rendered fragments with a newline between blocks and tabs between table cells. The nearest preceding heading supplies the starting section. The original source interval includes any intervening markup. Lines and UTF-16 columns are one-based, offsets are zero-based, and ends are exclusive. CRLF counts as one break and two original code units. Selections stay local to the current revision.
 
@@ -91,3 +91,5 @@ For the catalog the host reads only discovered active Tasks paths through the co
 The viewer uses native disclosures for document headings, keeping requirement and scenario borders and accessible names. The numbered outline uses rendered labels and excludes headings in quotes and lists. Select a heading to open its ancestors and focus it. Use the disclosure or the bulk controls to fold and expand sections.
 
 Use Cmd+F or Ctrl+F inside the viewer, Enter or Shift+Enter to cycle, and Escape to dismiss. The [find control](../src/document-find.ts) handles events only within the viewer. Literal matching includes folded text and crosses inline formatting within a block. Highlight fragments keep source offsets. Find resets on a new revision or when leaving the viewer.
+
+[Internal links](../src/document-link.ts) support inline Markdown destinations, including same-document fragments. Resolve literal parent segments only within openspec/. Decode each segment once and reject embedded separators, encoded dot segments, protocols, absolute paths and queries. The catalog classifier restricts destinations to supported documents. Heading slugs lowercase rendered labels, strip punctuation except hyphens and underscores, join words with hyphens and suffix duplicates starting at -1. Images, autolinks and reference-style destinations stay inactive.

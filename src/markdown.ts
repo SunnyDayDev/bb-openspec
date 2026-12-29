@@ -1,6 +1,6 @@
 import { createContext, createElement as h, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Highlights, PassageText, reveal, useDocumentFind, type Run } from './document-find.ts'
-import { headingIndex } from './document-link.ts'
+import { destination, headingIndex } from './document-link.ts'
 import { locateSelection, sourceMap } from './selection.ts'
 import { messages } from './messages.ts'
 import { isTask, markdown, taskProgress, type TaskCounts } from './task-progress.ts'
@@ -227,9 +227,12 @@ function render(source: string, prefix: string, tasks: boolean) {
   }
 }
 
-type Snapshot = { source: string, revision: string, tasks?: boolean }
+type Snapshot = {
+  source: string, revision: string, tasks?: boolean, path?: string
+  openDocument?: (path: string, fragment: string) => boolean
+}
 
-function Passage({ source, revision, tasks = false }: Snapshot) {
+function Passage({ source, revision, tasks = false, path, openDocument }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
   const prefix = useId()
@@ -256,11 +259,16 @@ function Passage({ source, revision, tasks = false }: Snapshot) {
   }
 
   function follow(url: string) {
-    if (!url.startsWith('#')) return
-    try {
-      jump(headingIndex(outline, decodeURIComponent(url.slice(1))))
-    } catch {
-      setError(labels.missingHeading)
+    const target = destination(path, url)
+    if (!target) return setError(labels.unsupportedLink)
+    if (target.path && target.path !== path) {
+      setError(openDocument?.(target.path, target.fragment) ? undefined : labels.declined)
+    } else if (target.fragment) {
+      jump(headingIndex(outline, target.fragment))
+    } else {
+      setError(undefined)
+      ref.current!.scrollTop = 0
+      ref.current!.focus()
     }
   }
 
