@@ -74,7 +74,7 @@ export default function plugin(bb: BbPluginApi): void {
       return sessions.serial(input.threadId, async () => {
         const catalog = await scoped(input, signal, async (root, hostId) => {
           const scopeId = navigationKey(input, root, hostId)
-          const scan = (paths?: string[]) => host.call('catalog', paths ? { root, paths } : { root }, { hostId, signal })
+          const scan = (paths?: string[]) => host.call('catalog', { root, identities: true, ...paths && { paths } }, { hostId, signal })
           const result = await (monitors.catalog(input)?.read(scopeId, scan) ?? scan())
           if (result === 'unavailable') return result
           await writes.get(scopeId)
@@ -85,9 +85,10 @@ export default function plugin(bb: BbPluginApi): void {
             return { ...result, scopeId, navigation: restoreNavigation(undefined), storageError: true }
           }
         })
-        if (catalog === 'unavailable' || catalog.partial) return catalog
-        const saved = await sessions.refresh({ ...input, scopeId: catalog.scopeId }, catalog.documents)
-        return saved ? catalog : { ...catalog, sessionError: true as const }
+        if (catalog === 'unavailable') return catalog
+        const saved = catalog.partial || await sessions.refresh({ ...input, scopeId: catalog.scopeId }, catalog.documents)
+        const documents = catalog.documents.map(({ fileId, changeId, ...file }) => file)
+        return { ...catalog, documents, ...!saved && { sessionError: true as const } }
       })
     },
     session(input, { experimental_signal: signal }) {

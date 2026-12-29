@@ -1,6 +1,8 @@
 import type { DocumentMetadata } from './catalog.ts'
 
-type Inventory = { documents: DocumentMetadata[], partial: boolean }
+export type HostDocument = DocumentMetadata & { fileId?: string, changeId?: string }
+
+type Inventory = { documents: HostDocument[], partial: boolean }
 type Scan = (paths?: string[]) => Promise<Inventory | 'unavailable'>
 
 function hasParent(path: string, paths: Set<string>) {
@@ -13,7 +15,7 @@ function hasParent(path: string, paths: Set<string>) {
 // Only an event-driven read with a complete baseline can use a patch.
 // Entry, explicit refresh and lost events all go through full discovery.
 export class CatalogCache {
-  private base?: { scopeId: string, documents: DocumentMetadata[] }
+  private base?: { scopeId: string, documents: HostDocument[] }
   private dirty = new Set<string>()
   private generation = 0
 

@@ -1,9 +1,20 @@
 import { lstat, opendir, realpath } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import { classify, type DocumentMetadata } from './catalog.ts'
+import { createHash } from 'node:crypto'
+import type { Stats } from 'node:fs'
+import type { HostDocument } from './catalog-cache.ts'
+import { classify } from './catalog.ts'
 import { metadata, sameDirectory } from './host-metadata.ts'
 
-export async function discover(workspace: string, signal: AbortSignal, remaining = 20_000, paths?: string[]) {
+function identity(stats: Stats) {
+  if (!Number.isSafeInteger(stats.ino) || !stats.ino || !(stats.birthtimeMs > 0)) return
+  if (stats.isFile() && stats.nlink !== 1) return
+  return createHash('sha256').update(JSON.stringify([stats.dev, stats.ino, stats.birthtimeMs])).digest('hex')
+}
+
+export async function discover(
+  workspace: string, signal: AbortSignal, remaining = 20_000, paths?: string[], identities = false,
+) {
   if (!isAbsolute(workspace)) return 'unavailable'
   const original = await lstat(workspace)
   if (!original.isDirectory()) return 'unavailable'
@@ -14,9 +25,9 @@ export async function discover(workspace: string, signal: AbortSignal, remaining
   if (!before.isDirectory() || await realpath(base) !== base) return 'unavailable'
 
   let partial = false
-  const documents: DocumentMetadata[] = []
+  const documents: HostDocument[] = []
 
-  async function visit(relative: string, marker = false) {
+  async function visit(relative: string, marker = false, changeId?: string) {
     const directory = join(root, relative)
     const start = documents.length
     try {
@@ -26,6 +37,7 @@ export async function discover(workspace: string, signal: AbortSignal, remaining
         partial = true
         return
       }
+      if (identities && /^openspec\/changes\/[^/]+$/.test(relative)) changeId = identity(initial)
       try {
         for await (const entry of await opendir(directory)) {
           signal.throwIfAborted()
@@ -34,8 +46,8 @@ export async function discover(workspace: string, signal: AbortSignal, remaining
             break
           }
           const path = relative + '/' + entry.name
-          if (entry.isDirectory() && eligibleDirectory(path)) await visit(path)
-          if (entry.isFile() && classify(path)) await record(path)
+          if (entry.isDirectory() && eligibleDirectory(path)) await visit(path, false, changeId)
+          if (entry.isFile() && classify(path)) await record(path, changeId)
         }
       } catch {
         signal.throwIfAborted()
@@ -50,11 +62,13 @@ export async function discover(workspace: string, signal: AbortSignal, remaining
     partial = true
   }
 
-  async function record(path: string) {
+  async function record(path: string, changeId?: string) {
     try {
       const stats = await lstat(join(root, path))
       if (stats.isFile()) {
-        documents.push({ path, mtimeMs: stats.mtimeMs })
+        documents.push({
+          path, mtimeMs: stats.mtimeMs, ...identities && { fileId: identity(stats), changeId },
+        })
         return
       }
     } catch {
@@ -76,9 +90,10 @@ export async function discover(workspace: string, signal: AbortSignal, remaining
         if (!stats?.isDirectory() || await realpath(directory) !== directory) return
         parents.push({ directory, stats })
       }
+      const changeId = identities && parts[1] === 'changes' && parents[1] ? identity(parents[1].stats) : undefined
       const target = await metadata(join(root, path))
-      if (target?.isDirectory() && eligibleDirectory(path)) await visit(path)
-      if (target?.isFile() && classify(path)) await record(path)
+      if (target?.isDirectory() && eligibleDirectory(path)) await visit(path, false, changeId)
+      if (target?.isFile() && classify(path)) await record(path, changeId)
       for (const parent of parents) {
         if (!await sameDirectory(parent.directory, parent.stats)) {
           documents.length = start

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { createFakePluginHost, makeThreadResponse } from '@get-bb/plugin-sdk/testing'
-import { chmod, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
@@ -95,7 +95,7 @@ test('catalog accepts only a verified thread context on its primary host', async
   assert.equal(result.partial, false)
   await assert.rejects(catalog({ ...scope, path: '/main' }), { code: 'invalid_input' })
   assert.equal(await catalog({ ...scope, environmentId: 'other' }), 'unavailable')
-  assert.deepEqual(calls, [{ method: 'catalog', hostId: 'remote', input: { root: '/linked' } }])
+  assert.deepEqual(calls, [{ method: 'catalog', hostId: 'remote', input: { identities: true, root: '/linked' } }])
 })
 
 test('discard catalogs after a host switch or a failed call', async t => {
@@ -259,7 +259,7 @@ test('apply one catalog patch per burst, reconcile moves and rescan lost updates
   await writeFile(join(root, path), '- [ ] new')
   await signal([path, path])
   assert.deepEqual((await read()).map(file => file.path).sort(), [path, other])
-  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [path] } })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { identities: true, root, paths: [path] } })
   await writeFile(join(root, 'temp'), '- [x] done')
   await rename(join(root, 'temp'), join(root, path))
   await signal([path])
@@ -275,7 +275,7 @@ test('apply one catalog patch per burst, reconcile moves and rescan lost updates
   await rm(join(root, other))
   await behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'rescan-required' })
   assert.deepEqual(await read(), [])
-  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root } })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { identities: true, root } })
   assert.equal(inspection.experimental_rpcInvalidations.length, 6)
   stop()
 })
@@ -355,7 +355,7 @@ test('session updates verify one file and belong only to the resolved thread wor
   const empty = { members: [], touched: [] }
   assert.deepEqual(await read(), empty)
   assert.equal(await update('attach'), 'saved')
-  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [path] } })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { identities: true, root, paths: [path] } })
   assert.equal(harness.inspection.experimental_rpcInvalidations.length, 1)
   for (const change of [{ hostId: 'other' }, { path: join(root, '.') + '/' }, { id: 'other' }, { threadId: 'other' }]) {
     const saved = { ...environment }
@@ -488,7 +488,7 @@ test('live completed edits verify new and dirty targets and invalidate the sessi
   ] }))
   await notify()
   assert.equal(harness.inspection.experimental_rpcInvalidations.length, 1)
-  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [spec, design] } })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { identities: true, root, paths: [spec, design] } })
   assert.deepEqual(await read(), { members: [spec, 'openspec/changes/edit'], touched: [spec, design] })
 })
 
@@ -512,7 +512,7 @@ test('ignore ambiguous completions, foreign rows and unsafe targets and verify o
   await harness.behavior.emitThreadEvent('experimental_thread.events', { thread: { ...thread, id: 'other' }, sequence: 9 })
   assert.equal(calls.length, before)
   assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design] })
-  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { root, paths: [missing, design] } })
+  assert.deepEqual(calls.at(-1), { hostId: 'remote', method: 'catalog', input: { identities: true, root, paths: [missing, design] } })
 })
 
 test('start forks after inherited history and reject late copies predating the fork', async t => {
@@ -688,4 +688,41 @@ test('stale or incomplete inventory cannot remove saved attachments', async t =>
       await chmod(directory, 0o700)
     }
   }
+})
+
+test('follow verified canonical, change directory and delta moves without exposing identities', async t => {
+  const { root, read, catalog, rows } = await tracking(t)
+  const delta = 'openspec/changes/edit/specs/old/spec.md'
+  await mkdir(join(root, delta, '..'), { recursive: true })
+  await writeFile(join(root, delta), 'delta')
+  await read()
+  rows.push(completion(1, { changes: [spec, design, delta].map(path => ({ kind: 'update', path })) }))
+  await read()
+  const moved = 'openspec/specs/new/spec.md'
+  const group = 'openspec/changes/next'
+  await rename(join(root, spec, '..'), join(root, moved, '..'))
+  await rename(join(root, delta, '..'), join(root, 'openspec/changes/edit/specs/new'))
+  await rename(join(root, 'openspec/changes/edit'), join(root, group))
+  const result = await catalog() as { documents: object[] }
+  assert.ok(result.documents.every(file => Object.keys(file).sort().join() === 'mtimeMs,path'))
+  assert.deepEqual(await read(), {
+    members: [moved, group], touched: [moved, group + '/design.md', group + '/specs/new/spec.md'],
+  })
+})
+
+test('a same-content copy stays outside membership even when it replaces a moved original', async t => {
+  const { root, read, catalog, input, harness } = await tracking(t)
+  const copy = 'openspec/specs/copy/spec.md'
+  await mkdir(join(root, copy, '..'))
+  assert.equal(await harness.behavior.callRpc('updateSession', { ...input, path: spec, action: 'attach' }), 'saved')
+  await copyFile(join(root, spec), join(root, copy))
+  await catalog()
+  assert.deepEqual(await read(), { members: [spec], touched: [] })
+  await rename(join(root, spec), join(root, copy))
+  await copyFile(join(root, copy), join(root, spec))
+  await catalog()
+  assert.deepEqual(await read(), { members: [copy], touched: [] })
+  await rm(join(root, copy))
+  await catalog()
+  assert.deepEqual(await read(), { members: [], touched: [] })
 })

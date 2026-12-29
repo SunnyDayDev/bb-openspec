@@ -9,12 +9,17 @@ function memberKey(path: string) {
   if (identity) return identity.kind === 'canonical' ? path : changeKey(identity.change)
 }
 
+type Located = { path: string, fileId?: string, changeId?: string }
+type Identities = Record<string, string>
+
 export class Membership {
+  private identities: Identities = {}
   private members = new Map<string, Set<string>>()
 
-  static restore(saved?: ReturnType<Membership['snapshot']>) {
+  static restore(saved?: ReturnType<Membership['snapshot']> & { identities?: Identities }) {
     const session = new Membership()
     if (saved) {
+      session.identities = { ...saved.identities }
       for (const key of saved.members) {
         if (memberKey(key) !== key && memberKey(key + '/design.md') !== key) throw new Error()
         session.members.set(key, new Set())
@@ -48,23 +53,56 @@ export class Membership {
     this.ensure(path)?.add(path)
   }
 
-  reconcile(documents: { path: string }[]) {
-    const paths = new Set(documents.map(file => file.path))
-    const keys = new Set(documents.map(file => memberKey(file.path)))
-    let changed = false
-    for (const [key, touches] of this.members) {
-      if (!keys.has(key)) {
-        this.members.delete(key)
-        changed = true
-      }
-      for (const path of touches) {
-        if (!paths.has(path)) {
-          touches.delete(path)
-          changed = true
-        }
-      }
+  remember(documents: Located[]) {
+    for (const { path, fileId, changeId } of documents) {
+      const key = memberKey(path)
+      if (!key || !this.members.has(key)) continue
+      if (changeId) this.identities[key] = changeId
+      if (fileId) this.identities[path] = fileId
     }
-    return changed
+  }
+
+  persisted() {
+    const snapshot = this.snapshot()
+    const identities: Identities = {}
+    for (const key of [...snapshot.members, ...snapshot.touched]) {
+      if (this.identities[key]) identities[key] = this.identities[key]
+    }
+    return { ...snapshot, identities }
+  }
+
+  reconcile(documents: Located[]) {
+    const before = this.persisted()
+    const paths = new Set<string>()
+    const destinations = new Map<string, string | undefined>()
+    function index(path: string, id?: string) {
+      paths.add(path)
+      if (!id) return
+      const ambiguous = destinations.has(id) && destinations.get(id) !== path
+      destinations.set(id, ambiguous ? undefined : path)
+    }
+    for (const { path, fileId, changeId } of documents) {
+      index(path, fileId)
+      const key = memberKey(path)
+      if (key && key !== path) index(key, changeId)
+    }
+
+    const resolve = (path: string) => destinations.get(this.identities[path]) ?? (paths.has(path) ? path : undefined)
+    const next = new Map<string, Set<string>>()
+    for (const [key, touches] of this.members) {
+      const target = resolve(key)
+      if (!target || classify(key)?.kind !== classify(target)?.kind) continue
+      const kept = next.get(target) ?? new Set<string>()
+      for (const path of touches) {
+        const moved = resolve(path)
+        if (moved && memberKey(moved) === target && classify(moved)?.kind === classify(path)?.kind) kept.add(moved)
+      }
+      next.set(target, kept)
+    }
+    this.members = next
+    this.identities = {}
+    this.remember(documents)
+    return JSON.stringify(before) !== JSON.stringify(this.persisted())
   }
 
   snapshot() {

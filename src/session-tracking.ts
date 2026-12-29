@@ -4,6 +4,7 @@ import type { BbPluginApi, ExperimentalHostClient } from '@get-bb/plugin-sdk'
 import { membership, queries, type Scope } from './activation.ts'
 import { classify } from './catalog.ts'
 import type { hostContract, hostSignals } from './host-contract.ts'
+import type { HostDocument } from './catalog-cache.ts'
 import { Membership } from './session.ts'
 
 type Context = Scope & { scopeId: string }
@@ -13,6 +14,7 @@ type Scoped = <T>(input: Scope, signal: AbortSignal,
 
 const replayWindow = 256
 const stored = membership.extend({
+  identities: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
   recent: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(replayWindow).optional(),
 })
 
@@ -116,16 +118,19 @@ export function trackSessions(
       const paths = batch?.paths ?? new Set<string>()
       const targets = new Set(paths)
       if (update?.action === 'attach') targets.add(update.path)
+      let documents: HostDocument[] = []
       if (targets.size) {
-        const scan = await host.call('catalog', { root, paths: [...targets] }, { hostId, signal })
-        const verified = new Set(scan === 'unavailable' ? [] : scan.documents.map(file => file.path))
+        const scan = await host.call('catalog', { root, paths: [...targets], identities: true }, { hostId, signal })
+        documents = scan === 'unavailable' ? [] : scan.documents
+        const verified = new Set(documents.map(file => file.path))
         if (update?.action === 'attach' && !verified.has(update.path)) throw new Error()
         for (const path of paths) if (!verified.has(path)) paths.delete(path)
       }
       for (const path of paths) session.touch(path)
       if (update) session[update.action](update.path)
+      session.remember(documents)
       return {
-        snapshot: session.snapshot(), recent: [...recent].slice(-replayWindow),
+        snapshot: session.snapshot(), identities: session.persisted().identities, recent: [...recent].slice(-replayWindow),
         seq: batch?.seq, changed: !!update || paths.size > 0,
       }
     })
@@ -135,7 +140,7 @@ export function trackSessions(
       return result
     }
     if (result.changed) {
-      await bb.storage.kv.set(key, { ...result.snapshot, recent: result.recent })
+      await bb.storage.kv.set(key, { ...result.snapshot, identities: result.identities, recent: result.recent })
     }
     const unavailable = result.seq === undefined
     if (result.changed || (current && unavailable !== (current.seq === undefined))) {
@@ -161,14 +166,14 @@ export function trackSessions(
   }
 
   // Called in the same queue as the scan, after the workspace has been rechecked.
-  async function refresh(input: Context, documents: { path: string }[]) {
+  async function refresh(input: Context, documents: HostDocument[]) {
     const key = 'session/' + input.scopeId
     try {
       const saved = stored.optional().parse(await bb.storage.kv.get(key))
       if (!saved) return true
       const session = Membership.restore(saved)
       if (session.reconcile(documents)) {
-        await bb.storage.kv.set(key, { ...saved, ...session.snapshot() })
+        await bb.storage.kv.set(key, { ...saved, ...session.persisted() })
         bb.rpc.experimental_invalidate(queries.session.tags(input))
       }
       return true
