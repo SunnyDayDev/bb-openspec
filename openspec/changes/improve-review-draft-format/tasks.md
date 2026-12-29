@@ -6,7 +6,7 @@
 
 ## 2. Composer handoff
 
-- [ ] 2.1 Switch insertion, projection and replacement together. Verify native draft output, stale updates, repeated selections, edit, deletion and marker removal in the BB harness.
+- [x] 2.1 Switch insertion, projection and replacement together. Verify native draft output, stale updates, repeated selections, edit, deletion and marker removal in the BB harness.
 - [ ] 2.2 Verify both previous formats alongside newer feedback, including updates, conflicts and deletion. Document the format and compatibility in the architecture guide.
 
 ## 3. Integration

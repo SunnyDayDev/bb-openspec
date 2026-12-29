@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { parseMarker, reviewProvider } from '../src/review-marker.ts'
 import test from 'node:test'
+import { draftReviews, marker, rewrite } from '../src/draft-review.ts'
 import { inline, readLine } from '../src/review-line.ts'
 
 const scope = { threadId: 't', environmentId: 'e', scopeId: 'a'.repeat(64), path: 'openspec/specs/a/spec.md' }
@@ -48,4 +49,19 @@ test('copied markers validate offset metadata without disclosing any feedback', 
   for (const suffix of ['4-8', '8-4.-', '4-8.3-3', '4-8.-.4-6.5-8', '4-8.-.4-9', '4-9007199254740992.-', '4-8.-.private']) {
     assert.throws(() => reviewProvider.resolve(prefix + suffix), /^Error: Invalid OpenSpec review marker\.$/)
   }
+})
+
+function entry(input: Parameters<typeof marker>[0], from = 0) {
+  const pill = marker(input)
+  const label = '@' + pill.label
+  return { text: label + inline(input) + '\n', pill: { ...pill, from, to: from + label.length } }
+}
+
+test('incomplete or reversed ranges and invalid offsets cannot claim draft text', () => {
+  const { text, pill } = entry(note)
+  for (const body of [text.slice(0, -2), text.replace('2:5', '2:1'), text.replace('2:5', '1:8')]) {
+    assert.equal(draftReviews({ text: body, mentions: [pill], attachments: [] }, scope).length, 0)
+  }
+  const invalid = { ...pill, id: pill.id.replace('4-8', '8-4') }
+  assert.equal(draftReviews({ text, mentions: [invalid], attachments: [] }, scope).length, 0)
 })
