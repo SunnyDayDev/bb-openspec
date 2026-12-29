@@ -5,6 +5,7 @@ This index covers the plugin's customer-visible behavior. The [architecture](../
 | Capability | Canonical spec | Behavioral checks |
 | --- | --- | --- |
 | OpenSpec activation | [Root markers, worktree scope and the native thread tab](specs/openspec-activation/spec.md) | [Host](../test/host.test.ts), [server](../test/activation.test.ts), [tab](../test/tab.test.ts) |
+| Spec catalog | [Document discovery, grouping and All specs](specs/spec-catalog/spec.md) | [Host](../test/host.test.ts), [scope](../test/activation.test.ts), [catalog](../test/catalog.test.ts), [panel](../test/tab.test.ts) |
 
 ## Coverage
 
