@@ -1,3 +1,4 @@
+import { markdown } from '../src/task-progress.ts'
 import { discover } from '../src/discovery.ts'
 import assert from 'node:assert/strict'
 import { stat, chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
@@ -215,4 +216,29 @@ test('catalog returns counts alone for a verified checklist without modifying it
   })
   assert.deepEqual(await read(path), before)
   assert.equal((await stat(join(root, path))).mtimeMs, mtimeMs)
+})
+
+test('isolate missing, empty, invalid and unparseable checklists in the catalog', async t => {
+  const { root, catalog } = await workspace(t)
+  const parse = markdown.parse.bind(markdown)
+  t.mock.method(markdown, 'parse', (source: string) => {
+    if (source === 'broken') throw new Error('private')
+    return parse(source)
+  })
+  const expected = []
+  for (const [file, content] of [
+    ['a/tasks.md', 'broken'], ['b/tasks.md', ''], ['c/tasks.md', Buffer.from([255])],
+    ['d/proposal.md', '- [X] not Tasks'], ['e/tasks.md', '- [ ] pending'],
+  ] as const) {
+    const path = 'openspec/changes/' + file
+    await mkdir(dirname(join(root, path)), { recursive: true })
+    await writeFile(join(root, path), content)
+    expected.push({
+      path, mtimeMs: (await stat(join(root, path))).mtimeMs,
+      ...file === 'e/tasks.md' ? { progress: { done: 0, total: 1 } } : {},
+    })
+  }
+  const result = await catalog()
+  assert.ok(result !== 'unavailable' && !result.partial)
+  assert.deepEqual(result.documents.sort((a, b) => a.path.localeCompare(b.path)), expected)
 })

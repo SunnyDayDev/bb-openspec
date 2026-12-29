@@ -41,6 +41,18 @@ async function inspectMarkers(path: string) {
   return 'absent'
 }
 
+async function readCounts(root: string, path: string, signal: AbortSignal) {
+  try {
+    const snapshot = await readDocument(root, path, signal)
+    if (snapshot === 'unavailable') return
+    signal.throwIfAborted()
+    return taskProgress(snapshot.source.replace(/\r\n?/g, '\n'))?.overall
+  } catch {
+    // A failed checklist read or parse does not invalidate discovery.
+    signal.throwIfAborted()
+  }
+}
+
 export default experimental_defineHostEntry({
   contract: hostContract,
   handlers: {
@@ -57,10 +69,7 @@ export default experimental_defineHostEntry({
         if (result === 'unavailable') return result
         for (const file of result.documents) {
           if (classify(file.path)?.kind !== 'tasks') continue
-          const snapshot = await readDocument(root, file.path, signal).catch(() => undefined)
-          signal.throwIfAborted()
-          if (!snapshot || snapshot === 'unavailable') continue
-          const counts = taskProgress(snapshot.source.replace(/\r\n?/g, '\n'))?.overall
+          const counts = await readCounts(root, file.path, signal)
           if (counts) file.progress = counts
         }
         return result
