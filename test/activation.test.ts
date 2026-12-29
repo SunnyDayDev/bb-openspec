@@ -33,7 +33,7 @@ function setup(t: TestContext, onProbe = () => {}) {
   })
   t.after(() => harness.lifecycle.dispose())
   plugin(bb)
-  return { thread, environment, calls,
+  return { thread, environment, calls, harness, bb,
     catalog: (input: unknown = scope) => harness.behavior.callRpc('catalog', input),
     query: (input: unknown = scope) => harness.behavior.callRpc('activation', input) }
 }
@@ -75,7 +75,9 @@ test('host failures are unavailable without private diagnostics', async t => {
 
 test('catalog accepts only a verified thread context on its primary host', async t => {
   const { calls, catalog } = setup(t)
-  assert.deepEqual(await catalog(), { documents: [], partial: false })
+  const result = await catalog() as { documents: unknown[], partial: boolean }
+  assert.deepEqual(result.documents, [])
+  assert.equal(result.partial, false)
   await assert.rejects(catalog({ ...scope, path: '/main' }), { code: 'invalid_input' })
   assert.equal(await catalog({ ...scope, environmentId: 'other' }), 'unavailable')
   assert.deepEqual(calls, [{ method: 'catalog', hostId: 'remote', input: { root: '/linked' } }])
@@ -86,4 +88,73 @@ test('discard catalogs after a host switch or a failed call', async t => {
   assert.equal(await catalog(), 'unavailable')
   const offline = setup(t, () => { throw new Error('private details') })
   assert.equal(await offline.catalog(), 'unavailable')
+})
+
+const choices = { view: 'all', sort: 'oldest', collapsed: ['changes', 'specs/cart'] }
+
+test('catalog restores saved navigation across plugin reloads without disclosing the root', async t => {
+  const { harness, catalog } = setup(t)
+  const first = await catalog() as { scopeId: string, navigation: unknown }
+  assert.deepEqual(first.navigation, { view: 'current', sort: 'newest', collapsed: [] })
+  assert.ok(first.scopeId && !first.scopeId.includes('/linked'))
+  const update = { ...scope, scopeId: first.scopeId, navigation: choices }
+  assert.equal(await harness.behavior.callRpc('saveNavigation', update), 'saved')
+  const restarted = await harness.lifecycle.reload(plugin)
+  t.after(() => restarted.harness.lifecycle.dispose())
+  assert.deepEqual(await restarted.harness.behavior.callRpc('catalog', scope), { ...first, navigation: choices })
+})
+
+test('reject stale scope writes, extra fields and invalid navigation', async t => {
+  const { harness, environment, catalog } = setup(t)
+  const { scopeId } = await catalog() as { scopeId: string }
+  const update = { ...scope, scopeId, navigation: choices }
+  const save = (input: unknown) => harness.behavior.callRpc('saveNavigation', input)
+  for (const invalid of [{ root: '/elsewhere' }, { navigation: { ...choices, sort: 'bad' } },
+    { navigation: { ...choices, query: 'private' } }]) {
+    await assert.rejects(save({ ...update, ...invalid }), { code: 'invalid_input' })
+  }
+  for (const change of [{ path: '/other' }, { hostId: 'other' }]) {
+    const original = { ...environment }
+    Object.assign(environment, change)
+    assert.equal(await save(update), 'unavailable')
+    const result = await catalog() as { scopeId: string, navigation: unknown }
+    assert.notEqual(result.scopeId, scopeId)
+    assert.notDeepEqual(result.navigation, choices)
+    Object.assign(environment, original)
+  }
+  assert.equal(await save({ ...update, threadId: 'wrong' }), 'unavailable')
+})
+
+test('storage failures leave a usable catalog and return only generic signals', async t => {
+  const { bb, harness, catalog } = setup(t)
+  const fail = async () => { throw new Error('private storage detail') }
+  t.mock.method(bb.storage.kv, 'get', fail)
+  t.mock.method(bb.storage.kv, 'set', fail)
+  const result = await catalog() as { scopeId: string, storageError: boolean, navigation: unknown }
+  assert.equal(result.storageError, true)
+  assert.deepEqual(result.navigation, { view: 'current', sort: 'newest', collapsed: [] })
+  assert.equal(await harness.behavior.callRpc('saveNavigation', {
+    ...scope, scopeId: result.scopeId, navigation: choices,
+  }), 'unavailable')
+})
+
+test('rapid updates persist in request order even when the first write stalls', async t => {
+  const { bb, harness, catalog } = setup(t)
+  const { scopeId } = await catalog() as { scopeId: string }
+  const save = (sort: string) => harness.behavior.callRpc('saveNavigation', {
+    ...scope, scopeId, navigation: { ...choices, sort },
+  })
+  const store = bb.storage.kv.set.bind(bb.storage.kv)
+  let resume!: () => void
+  const pause = new Promise<void>(resolve => { resume = resolve })
+  t.mock.method(bb.storage.kv, 'set', async (key: string, value: typeof choices) => {
+    if (value.sort === 'name') await pause
+    await store(key, value)
+  })
+  const first = save('name')
+  const last = save('oldest')
+  await new Promise(resolve => setImmediate(resolve))
+  resume()
+  assert.deepEqual(await Promise.all([first, last]), ['saved', 'saved'])
+  assert.deepEqual((await catalog() as { navigation: unknown }).navigation, choices)
 })

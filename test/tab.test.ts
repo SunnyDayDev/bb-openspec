@@ -17,6 +17,10 @@ Object.assign(globalThis, { window: dom.window, document: dom.window.document })
 after(() => dom.window.close())
 
 const empty = 'No supported documents. Add an active change or a specification under the openspec directory.'
+const initial = {
+  scopeId: 'a'.repeat(64), storageError: false,
+  navigation: { view: 'current', sort: 'newest', collapsed: [] },
+}
 const props = { threadId: 't1', environment: { id: 'e1' } }
 
 async function registration() {
@@ -44,7 +48,7 @@ test('the fixed tab is hidden until its thread workspace qualifies', async () =>
     const pending = new Promise<typeof result>(resolve => { complete = resolve })
     const slot = renderSlot({ component: Surface }, props, {
       experimental_rpcContract: queries,
-      rpc: { activation: () => pending, catalog: () => ({ documents: [], partial: false }) },
+      rpc: { activation: () => pending, catalog: () => ({ ...initial, documents: [], partial: false }) },
     })
     try {
       slot.getByText('hidden')
@@ -161,7 +165,7 @@ test('All specs announces a pending inventory and explains an archive-only works
     experimental_rpcContract: queries,
     rpc: { activation: () => 'detected', catalog: async () => {
       await listing
-      return { documents: [], partial: false }
+      return { ...initial, documents: [], partial: false }
     } },
   })
   t.after(() => slot.lifecycle.unmount())
@@ -181,7 +185,7 @@ test('browse the native hierarchy and collapse every level without document acti
   documents.push({ path: 'openspec/specs/store/menu/spec.md', mtimeMs: 2 })
   const slot = renderSlot(tab, props, {
     experimental_rpcContract: queries,
-    rpc: { activation: () => 'detected', catalog: () => ({ documents, partial: false }) },
+    rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: false }) },
   })
   t.after(() => slot.lifecycle.unmount())
   await slot.findByText('store/menu')
@@ -222,7 +226,7 @@ test('partial listings warn even without rows and keep verified documents visibl
   for (const documents of [[], [{ path: 'openspec/specs/kept/spec.md', mtimeMs: 1 }]]) {
     const slot = renderSlot(tab, props, {
       experimental_rpcContract: queries,
-      rpc: { activation: () => 'detected', catalog: () => ({ documents, partial: true }) },
+      rpc: { activation: () => 'detected', catalog: () => ({ ...initial, documents, partial: true }) },
     })
     try {
       await slot.findByText('Some entries could not be checked. The list may be incomplete.')
@@ -245,7 +249,7 @@ test('discard cached and late catalogs on thread switches and hide private diagn
       const { threadId } = queries.catalog.input.parse(input)
       if (threadId === 'other') await late
       else if (failed) throw new Error('private data')
-      return { documents: [{ path: `openspec/specs/${threadId}/spec.md`, mtimeMs: 1 }], partial: false }
+      return { ...initial, documents: [{ path: `openspec/specs/${threadId}/spec.md`, mtimeMs: 1 }], partial: false }
     } },
   })
   t.after(() => slot.lifecycle.unmount())
@@ -264,6 +268,7 @@ test('discard cached and late catalogs on thread switches and hide private diagn
 })
 
 const inventory = {
+  ...initial,
   documents: [
     { path: 'openspec/changes/edit/design.md', mtimeMs: 1 },
     { path: 'openspec/changes/edit/specs/cart/spec.md', mtimeMs: 2 },
