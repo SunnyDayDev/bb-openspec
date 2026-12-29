@@ -8,7 +8,7 @@
 
 ## 2. Existing failure and privacy contracts
 
-- [ ] 2.1 Verify changed directories and vanished files during discovery with deterministic host regressions.
+- [x] 2.1 Verify changed directories and vanished files during discovery with deterministic host regressions.
 - [ ] 2.2 Verify replacement, disappearance, cleanup and safe retry during document reads with host regressions.
 - [ ] 2.3 Check inert Markdown and confined links, scope isolation, safe errors and recovery against tests and source. Record evidence in development documentation.
 

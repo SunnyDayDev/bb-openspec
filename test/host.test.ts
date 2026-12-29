@@ -1,6 +1,8 @@
 import { markdown } from '../src/task-progress.ts'
 import { discover } from '../src/discovery.ts'
 import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import { link, rename, stat, chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -17,7 +19,7 @@ async function workspace(t: TestContext) {
     root,
     path: join(root, 'openspec'),
     probe: () => host.experimental_call('probe', { root }),
-    catalog: () => host.experimental_call('catalog', { root }),
+    catalog: (paths?: string[]) => host.experimental_call('catalog', { root, ...paths && { paths } }),
     read: (path: string) => host.experimental_call('document', { root, path }),
   }
 }
@@ -137,6 +139,52 @@ test('unreadable branches leave a partial catalog with verified siblings', {
   } finally {
     await chmod(denied, 0o700)
   }
+})
+
+// Inject a change at an exact metadata boundary without racing the filesystem.
+async function beforeStat<T>(t: TestContext, change: (path: string) => Promise<void>, run: () => Promise<T>) {
+  const original = fs.lstat
+  const mock = t.mock.method(fs, 'lstat', async (path: string, options?: { bigint?: boolean }) => {
+    await change(path)
+    return original(path, options)
+  })
+  syncBuiltinESMExports()
+  try {
+    return await run()
+  } finally {
+    mock.mock.restore()
+    syncBuiltinESMExports()
+  }
+}
+
+test('full and targeted discovery discard earlier rows under a replaced directory', async t => {
+  for (const targeted of [false, true]) {
+    const { root, catalog } = await workspace(t)
+    const keep = await document(root, 'openspec/specs/keep/spec.md')
+    const old = await document(root, 'openspec/specs/old/spec.md')
+    const parent = join(await fs.realpath(root), dirname(old.path))
+    let checks = 0
+    const result = await beforeStat(t, async path => {
+      if (path !== parent || ++checks !== 2) return
+      await rename(parent, join(root, 'retired'))
+      await mkdir(parent)
+    }, () => catalog(targeted ? [keep.path, old.path] : undefined))
+    assert.equal(checks, 2)
+    assert.deepEqual(result, { documents: [keep], partial: true })
+    assert.deepEqual(await catalog(), { documents: [keep], partial: false })
+  }
+})
+
+test('a document that disappears after enumeration makes only that scan partial', async t => {
+  const { root, catalog } = await workspace(t)
+  const keep = await document(root, 'openspec/specs/keep/spec.md')
+  const lost = await document(root, 'openspec/changes/edit/tasks.md')
+  const file = join(await fs.realpath(root), lost.path)
+  const result = await beforeStat(t, async path => {
+    if (path === file) await rm(file)
+  }, catalog)
+  assert.deepEqual(result, { documents: [keep], partial: true })
+  assert.deepEqual(await catalog(), { documents: [keep], partial: false })
 })
 
 test('hitting the entry budget stops the scan without reporting a complete result', async t => {
@@ -308,10 +356,8 @@ test('temporary file I/O failure is retryable without treating denied access as 
   const path = 'openspec/specs/spec.md'
   await mkdir(join(root, 'openspec/specs'), { recursive: true })
   await writeFile(join(root, path), 'ok')
-  const fs = await import('node:fs/promises')
-  const { syncBuiltinESMExports } = await import('node:module')
   let code = 'EIO'
-  const mock = t.mock.method(fs.default, 'open', async () => {
+  const mock = t.mock.method(fs, 'open', async () => {
     throw Object.assign(new Error('private'), { code })
   })
   syncBuiltinESMExports()
