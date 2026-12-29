@@ -8,7 +8,7 @@
 ## 2. Find
 
 - [x] 2.1 Test scoped find, literal inline highlights, source mapping, wrapped navigation and reveal.
-- [ ] 2.2 Verify miss, dismissal and outside keyboard handling and document shortcuts.
+- [x] 2.2 Verify miss, dismissal and outside keyboard handling and document shortcuts.
 
 ## 3. References
 

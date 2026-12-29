@@ -329,3 +329,32 @@ test('find literal rendered phrases, reveal folds, wrap and preserve selection o
   assert.equal(active(), marks[0])
   assert.equal(document.activeElement, search)
 })
+
+test('keep native shortcuts outside the viewer and clear misses and dismissed searches', () => {
+  const view = show('hello')
+  const article = view.getByRole('article')
+  const outside = document.body.appendChild(document.createElement('textarea'))
+  outside.focus()
+  for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+    assert.equal(fireEvent.keyDown(outside, { key: 'f', ...modifier }), true)
+  }
+  outside.remove()
+  article.focus()
+  for (const extra of [{ shiftKey: true }, { altKey: true }, { metaKey: true }]) {
+    assert.equal(fireEvent.keyDown(article, { key: 'f', ctrlKey: true, ...extra }), true)
+  }
+  assert.equal(view.queryByRole('searchbox'), null)
+  fireEvent.keyDown(article, { key: 'f', ctrlKey: true })
+  const input = view.getByRole('searchbox')
+  for (const value of ['missing', '']) {
+    fireEvent.input(input, { target: { value: 'hello' } })
+    fireEvent.input(input, { target: { value } })
+    assert.equal(view.getByRole('status').textContent, value ? 'No matches.' : '')
+    assert.equal(article.querySelector('mark'), null)
+  }
+  fireEvent.input(input, { target: { value: 'hello' } })
+  fireEvent.keyDown(input, { key: 'Escape' })
+  assert.equal(view.queryByRole('searchbox'), null)
+  assert.equal(article.querySelector('mark'), null)
+  assert.equal(document.activeElement, article)
+})

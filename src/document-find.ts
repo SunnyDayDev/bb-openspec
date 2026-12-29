@@ -86,6 +86,7 @@ export function useDocumentFind(runs: Run[], article: RefObject<HTMLElement | nu
 
   function open() {
     setQuery(value => value ?? '')
+    input.current?.focus()
     input.current?.select()
   }
 
@@ -94,11 +95,22 @@ export function useDocumentFind(runs: Run[], article: RefObject<HTMLElement | nu
     input.current?.focus()
   }
 
+  function close() {
+    setQuery(undefined)
+    setActive(0)
+    article.current?.focus({ preventScroll: true })
+  }
+
   function onKeyDown(event: React.KeyboardEvent) {
-    if (event.key.toLowerCase() === 'f' && (event.metaKey || event.ctrlKey)) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.shiftKey || event.altKey) return
+    if ((event.key.toLowerCase() === 'f' || event.code === 'KeyF') && event.metaKey !== event.ctrlKey) {
       event.preventDefault()
       event.stopPropagation()
       open()
+    } else if (query !== undefined && event.key === 'Escape' && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault()
+      event.stopPropagation()
+      close()
     }
   }
 
@@ -114,15 +126,16 @@ export function useDocumentFind(runs: Run[], article: RefObject<HTMLElement | nu
           setActive(0)
         },
         onKeyDown: event => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey) {
             event.preventDefault()
             move(event.shiftKey ? -1 : 1)
           }
         },
       }),
-      h('span', { role: 'status' }, query && labels.matches(active + 1, count)),
+      h('span', { role: 'status' }, query && (count ? labels.matches(active + 1, count) : labels.noMatches)),
       h('button', { type: 'button', disabled: !count, onClick: () => move(-1) }, labels.previous),
-      h('button', { type: 'button', disabled: !count, onClick: () => move(1) }, labels.next))
+      h('button', { type: 'button', disabled: !count, onClick: () => move(1) }, labels.next),
+      h('button', { type: 'button', onClick: close, 'aria-label': labels.closeFind }, '×'))
 
   return { controls, onKeyDown, highlights }
 }

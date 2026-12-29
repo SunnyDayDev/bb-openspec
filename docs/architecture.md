@@ -89,3 +89,5 @@ For the catalog the host reads only discovered active Tasks paths through the co
 ## Document navigation
 
 The viewer uses native disclosures for document headings, keeping requirement and scenario borders and accessible names. The numbered outline uses rendered labels and excludes headings in quotes and lists. Select a heading to open its ancestors and focus it. Use the disclosure or the bulk controls to fold and expand sections.
+
+Use Cmd+F or Ctrl+F inside the viewer, Enter or Shift+Enter to cycle, and Escape to dismiss. The [find control](../src/document-find.ts) handles events only within the viewer. Literal matching includes folded text and crosses inline formatting within a block. Highlight fragments keep source offsets. Find resets on a new revision or when leaving the viewer.
