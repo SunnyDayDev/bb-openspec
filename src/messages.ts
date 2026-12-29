@@ -27,6 +27,8 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       touched: 'Touched',
       emptySession: 'No specs in this session yet.',
       browse: 'Browse All specs',
+      trackingPartial: 'Some agent edits may be missed. Add specs manually in All specs.',
+      historyUnavailable: 'Edit history unavailable. Add specs manually in All specs.',
       sessionUnavailable: 'Current session is unavailable.',
       retrySession: 'Retry session',
       updateFailed: 'Could not update the current session. Try again.',

@@ -11,7 +11,11 @@ BB checks the current worktree on its own host. Nested projects, symlinks in pla
 
 The catalog starts in **Current session**. Use **Browse All specs** or switch to **All specs** to add documents. Press the plus beside a canonical specification or change. A check mark means it is attached. Press the check mark to detach. Opening a document leaves membership unchanged.
 
-A change includes all its documents, including new ones discovered later. **Touched** identifies individual confirmed touches. Attaching a change manually leaves its documents unmarked. This version supports manual selection only. It keeps membership for each thread and worktree in memory until the plugin restarts. If the session is unavailable, browse All specs and use **Retry session**.
+When BB confirms that the agent created or edited a supported file in this thread, **Current session** adds its specification or whole change. **Touched** marks just the edited documents. A change includes new siblings discovered later. Manual attachment leaves them unmarked. Detach removes the marks too. A new confirmed edit can add the member again.
+
+Tracking starts when BB checks the OpenSpec tab in a qualifying workspace. Shell commands and some providers may leave no confirmed file event. Earlier edits, inherited history and gaps during a restart or workspace switch can be missed. Use **All specs** to add missing documents, even when edit history is unavailable.
+
+BB remembers attachments and marks separately for each thread and worktree across restarts. Sending a message, committing or reverting leaves the session intact. If the session is unavailable, browse All specs and use **Retry session**.
 
 Expand **Changes** to see each active change's Proposal, Design, Tasks and Specs, including incomplete changes. **Specifications** lists canonical specs. Both sections preserve nested capability paths. Use Tab and Enter or Space on a group to toggle it. Hover for full names or use **Collapse all** to close every group.
 

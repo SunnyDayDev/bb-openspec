@@ -8,7 +8,7 @@
 - [x] 1.4 Test and exclude ambiguous events, unsafe paths and missing targets.
 - [x] 1.5 Test fork, rewrite and workspace discontinuities and reject stale batches.
 - [x] 1.6 Test paged recovery, restart, pending dismissals and repeated notifications.
-- [ ] 1.7 Explain partial coverage in the panel and docs and test manual control during history failure.
+- [x] 1.7 Explain partial coverage in the panel and docs and test manual control during history failure.
 
 ## 2. Integration
 
