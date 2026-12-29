@@ -14,6 +14,9 @@ function location({ path, start, end }: Pick<Annotation, 'path' | 'start' | 'end
 
 export function inline(note: Annotation) {
   const parts = [location(note)]
+  if (note.outdated) parts.unshift(fields.outdated)
+  if (note.movedTo) parts.push(fields.movedTo + ': ' + quoted(note.movedTo))
+  if (note.current) parts.push(fields.current + ': ' + location(note.current))
   if (note.section !== null) parts.push(fields.section + ': ' + quoted(note.section))
   parts.push(fields.quote + ': ' + quoted(note.quote))
   if (note.comment !== undefined) parts.push(fields.comment + ': ' + quoted(note.comment))
@@ -23,7 +26,7 @@ export function inline(note: Annotation) {
 export type Offsets = { start: number, end: number }
 
 // Only consume tokens at the cursor. A label inside a quoted value is literal.
-export function readLine(line: string, offsets: Offsets) {
+export function readLine(line: string, offsets: Offsets & { current?: Offsets }) {
   let index = 0
   function take(prefix: string) {
     if (!line.startsWith(prefix, index)) return false
@@ -52,12 +55,19 @@ export function readLine(line: string, offsets: Offsets) {
 
   try {
     if (!take(' ')) return
+    const outdated = take(fields.outdated + separator)
     const original = range(offsets)
+    const movedTo = outdated && take(separator + fields.movedTo + ': ') ? value() : undefined
+    if (offsets.current && (outdated || !take(separator + fields.current + ': '))) return
+    const current = offsets.current && range(offsets.current)
     const section = take(separator + fields.section + ': ') ? value() : undefined
     if (!take(separator + fields.quote + ': ')) return
     const quote = value()
     const comment = take(separator + fields.comment + ': ') ? value() : undefined
-    if (index === line.length) return { ...original, section, quote, comment }
+    if (index === line.length) return {
+      ...original, section, quote, comment,
+      ...outdated && { outdated: true as const }, ...movedTo && { movedTo }, ...current && { current },
+    }
   } catch {
     return undefined
   }

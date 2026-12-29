@@ -22,3 +22,17 @@ test('recover spaces, escapes, Unicode and literal labels within one review line
   assert.doesNotMatch(line, /[\r\n\u2028\u2029]/)
   assert.deepEqual({ ...note, ...readLine(line, { start: 4, end: 8 }) }, literal)
 })
+
+test('distinguish relocated and outdated quotes without losing the original location', () => {
+  const path = 'openspec/specs/new/spec.md'
+  const current = { path, start: { line: 3, column: 1, offset: 7 }, end: { line: 3, column: 5, offset: 11 } }
+  const offsets = { start: 4, end: 8 }
+  const moved = inline({ ...note, current })
+  assert.equal(moved, ' "openspec/specs/a/spec.md" 2:1–2:5 · Current: "openspec/specs/new/spec.md" 3:1–3:5 · Quote: "word"')
+  assert.deepEqual(readLine(moved, { ...offsets, current: { start: 7, end: 11 } })?.current, current)
+  assert.equal(readLine(moved, offsets), undefined)
+  const stale = inline({ ...note, outdated: true, movedTo: path })
+  assert.equal(stale, ' Outdated · "openspec/specs/a/spec.md" 2:1–2:5 · Moved to: "openspec/specs/new/spec.md" · Quote: "word"')
+  assert.equal(readLine(stale, offsets)?.outdated, true)
+  assert.equal(readLine(stale, offsets)?.movedTo, path)
+})
