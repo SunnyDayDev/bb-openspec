@@ -712,3 +712,56 @@ test('skip hidden catalog scans and avoid overlapping progress reads', async t =
     }
   }
 })
+
+test('relative references reuse catalog keys, navigate after verification and consume the jump once', async t => {
+  const tab = await documentTab()
+  const target = { scopeId: initial.scopeId, path: 'openspec/changes/cart/design.md' }
+  const opened: { key?: string, params?: unknown, title?: string }[] = []
+  const slot = renderSlot(tab, { ...props, params }, {
+    experimental_panel: { openTab(options) { opened.push(options); return true } },
+    experimental_rpcContract: queries,
+    rpc: { document: () => ({ ...snapshot, source: '[Read](../../changes/cart/./design.md#next)' }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  fireEvent.click(await slot.findByRole('link', { name: 'Read' }))
+  assert.equal(opened[0]?.key, JSON.stringify(target))
+  assert.equal(opened[0].title, 'Design · cart')
+  assert.deepEqual(opened[0].params, target)
+  slot.lifecycle.unmount()
+  for (const [threadId, jump] of [['t2', false], ['t1', true], ['t1', false]] as const) {
+    const reader = renderSlot(tab, { ...props, threadId, params: target }, {
+      experimental_rpcContract: queries,
+      rpc: { document: () => ({ ...snapshot, source: '# Intro\n## Next' }) },
+    })
+    try {
+      const heading = await reader.findByRole('heading', { name: 'Next' })
+      assert.equal(document.activeElement === heading, jump)
+      assert.deepEqual(reader.inspection.rpcCalls, [
+        { method: 'document', input: { ...target, threadId, environmentId: 'e1' } },
+      ])
+    } finally {
+      reader.lifecycle.unmount()
+    }
+  }
+})
+
+test('report declined references and panel errors without disclosing diagnostics', async () => {
+  const tab = await documentTab()
+  for (const fail of [false, true]) {
+    const slot = renderSlot(tab, { ...props, params }, {
+      experimental_panel: { openTab() {
+        if (fail) throw new Error('private')
+        return false
+      } },
+      experimental_rpcContract: queries,
+      rpc: { document: () => ({ ...snapshot, source: '[Read](../other/spec.md#missing)' }) },
+    })
+    try {
+      fireEvent.click(await slot.findByRole('link'))
+      assert.equal(slot.getByRole('status').textContent, 'Could not open this document.')
+      assert.equal(slot.inspection.rpcCalls.length, 1)
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+})

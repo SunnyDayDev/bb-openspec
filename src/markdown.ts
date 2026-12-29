@@ -1,4 +1,4 @@
-import { createContext, createElement as h, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, createElement as h, useContext, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Highlights, PassageText, reveal, useDocumentFind, type Run } from './document-find.ts'
 import { destination, headingIndex } from './document-link.ts'
 import { locateSelection, sourceMap } from './selection.ts'
@@ -229,10 +229,11 @@ function render(source: string, prefix: string, tasks: boolean) {
 
 type Snapshot = {
   source: string, revision: string, tasks?: boolean, path?: string
+  takeFragment?: () => string | undefined
   openDocument?: (path: string, fragment: string) => boolean
 }
 
-function Passage({ source, revision, tasks = false, path, openDocument }: Snapshot) {
+function Passage({ source, revision, tasks = false, path, openDocument, takeFragment }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
   const prefix = useId()
@@ -257,6 +258,11 @@ function Passage({ source, revision, tasks = false, path, openDocument }: Snapsh
     setError(target ? undefined : labels.missingHeading)
     if (target) reveal(target, true)
   }
+
+  useLayoutEffect(() => {
+    const fragment = takeFragment?.()
+    if (fragment) jump(headingIndex(outline, fragment))
+  }, [outline, takeFragment])
 
   function follow(url: string) {
     const target = destination(path, url)
