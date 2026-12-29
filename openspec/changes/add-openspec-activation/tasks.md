@@ -2,7 +2,7 @@
 
 ## 1. Host recognition
 
-- [ ] 1.1 Detect each direct marker independently in host fixture tests, including malformed YAML.
+- [x] 1.1 Detect each direct marker independently in host fixture tests, including malformed YAML.
 - [ ] 1.2 Reject unrelated entries and links in filesystem tests and document the probe boundary.
 
 ## 2. Workspace authority
