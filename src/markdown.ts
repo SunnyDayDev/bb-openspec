@@ -1,4 +1,6 @@
-import { createElement as h, useMemo, type ReactNode } from 'react'
+import { createElement as h, Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { locateSelection, sourceMap } from './selection.ts'
+import { messages } from './messages.ts'
 import { parser, GFM } from '@lezer/markdown'
 import type { SyntaxNode } from '@lezer/common'
 
@@ -101,7 +103,34 @@ function render(source: string) {
   }
 }
 
-export function Markdown({ source }: { source: string, revision: string }) {
-  const body = useMemo(() => render(source.replace(/\r\n?/g, '\n')), [source])
-  return h('article', { className: 'min-w-0 select-text break-words text-sm leading-relaxed' }, body)
+const labels = messages().viewer
+type Snapshot = { source: string, revision: string }
+
+function Passage({ source, revision }: Snapshot) {
+  const ref = useRef<HTMLElement>(null)
+  const map = useMemo(() => sourceMap(source, revision), [source, revision])
+  const body = useMemo(() => render(map.text), [map])
+  const [selection, setSelection] = useState<ReturnType<typeof locateSelection>>()
+
+  useEffect(() => {
+    const article = ref.current!
+    const document = article.ownerDocument
+    function update() {
+      const current = document.getSelection()
+      setSelection(current?.rangeCount === 1 ? locateSelection(article, current.getRangeAt(0), map) : undefined)
+    }
+    document.addEventListener('selectionchange', update)
+    return () => document.removeEventListener('selectionchange', update)
+  }, [map])
+
+  return h(Fragment, null,
+    h('article', { ref, className: 'min-w-0 select-text break-words text-sm leading-relaxed' }, body),
+    selection && h('div', {
+      role: 'status', className: 'sticky bottom-0 select-none border-t bg-background py-1 text-xs text-muted-foreground',
+    }, labels.location(selection.start, selection.end)),
+  )
+}
+
+export function Markdown(snapshot: Snapshot) {
+  return h(Passage, { ...snapshot, key: snapshot.revision })
 }

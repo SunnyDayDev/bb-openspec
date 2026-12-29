@@ -67,3 +67,9 @@ Check the installed BB SDK before committing to APIs. Resolve questions in the r
 The fixed catalog opens a native action tab keyed by its opaque scope and exact relative path. The launcher returns to the catalog. BB owns tab persistence and deduplication. Revalidate the parameters and current thread even for restored tabs.
 
 Only a visible [document tab](../src/document-tab.ts) requests a snapshot, on entry and every five seconds without overlapping calls. A change of context discards pending responses. The server verifies the scope around the request. The [host reader](../src/read-document.ts) checks directory identities, canonical paths and the opened regular file, using read-only flags and fatal UTF-8 decoding. It rejects observed replacements. Portable Node checks cannot guarantee an atomic snapshot of a concurrently changing directory tree. A content digest identifies the original bytes. The plugin imposes no file size threshold, so memory, runtime and BB transport limits apply.
+
+## Markdown and selections
+
+The [reader](../src/markdown.ts) uses Lezer Markdown with GFM extensions. It builds a fixed set of React elements, never interprets HTML and leaves link destinations and image sources inactive. Unsupported syntax can appear literally. Parser failure falls back to selectable plain text.
+
+Each text span records its start in LF-normalized input. The [selection adapter](../src/selection.ts) uses the actual DOM range and verifies the selected spans against that input. It joins rendered fragments with a newline between blocks and tabs between table cells. The nearest preceding heading supplies the starting section. The original source interval includes any intervening markup. Lines and UTF-16 columns are one-based, offsets are zero-based, and ends are exclusive. CRLF counts as one break and two original code units. Selections stay local to the current revision.

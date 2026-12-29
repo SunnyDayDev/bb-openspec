@@ -40,7 +40,7 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
   }, [rpc, threadId, environmentId, path, scopeId])
   if (!result) return status(labels.loading)
   if (result === 'unavailable') return status(labels.unavailable)
-  return h(Markdown, { ...result, key: result.revision })
+  return h(Markdown, result)
 }
 
 export function DocumentTab({ threadId, environment, params }: ExperimentalThreadActionTabProps) {

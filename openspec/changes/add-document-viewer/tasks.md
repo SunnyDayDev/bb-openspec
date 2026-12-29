@@ -15,9 +15,9 @@
 
 - [x] 3.1 Render structured Markdown with source offsets and verify semantic markup in DOM tests
 - [x] 3.2 Keep unusual content inert and test raw markup, resources and parser fallback
-- [ ] 3.3 Resolve repeated and formatted selections and verify quote, revision, section and positions in DOM ranges
-- [ ] 3.4 Verify multiline Unicode, CRLF and block boundaries against the original source
-- [ ] 3.5 Show current coordinates, test invalidation and document selection conventions
+- [x] 3.3 Resolve repeated and formatted selections and verify quote, revision, section and positions in DOM ranges
+- [x] 3.4 Verify multiline Unicode, CRLF and block boundaries against the original source
+- [x] 3.5 Show current coordinates, test invalidation and document selection conventions
 
 ## 4. Integration
 

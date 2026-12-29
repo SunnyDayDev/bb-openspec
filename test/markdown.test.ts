@@ -1,9 +1,10 @@
+import { locateSelection, sourceMap } from '../src/selection.ts'
 import { MarkdownParser } from '@lezer/markdown'
 import assert from 'node:assert/strict'
 import test, { after, afterEach } from 'node:test'
 import { JSDOM } from 'jsdom'
 import { createElement } from 'react'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { Markdown } from '../src/markdown.ts'
 
 const dom = new JSDOM()
@@ -55,4 +56,70 @@ test('parser failure falls back to readable literal text', t => {
   const view = show(raw)
   assert.equal(view.container.querySelector('pre')?.textContent, raw)
   assert.equal(view.container.querySelector('img'), null)
+})
+
+function select(article: HTMLElement, source: string, start: Node, from: number, end = start, to = from + 4) {
+  const range = document.createRange()
+  range.setStart(start, from)
+  range.setEnd(end, to)
+  return locateSelection(article, range, sourceMap(source, 'v1'))
+}
+
+test('repeated text maps to the selected occurrence in each structure', () => {
+  const lines = [
+    '# First', 'word', '', '## Second *part*', '', '- word **word**', '',
+    '| Title |', '| --- |', '| word |', '', '```', 'word word', '```',
+  ]
+  const source = lines.join('\n')
+  const article = show(source).getByRole('article')
+  for (const [selector, offset, line, column] of [
+    ['li strong span', 0, 6, 10], ['td span', 0, 10, 3], ['pre span', 5, 13, 6],
+  ] as const) {
+    const start = article.querySelector(selector)!.firstChild!
+    const index = lines.slice(0, line - 1).join('\n').length + column
+    assert.deepEqual(select(article, source, start, offset), {
+      quote: 'word', section: 'Second part', revision: 'v1',
+      start: { line, column, offset: index }, end: { line, column: column + 4, offset: index + 4 },
+    })
+  }
+})
+
+test('partial Unicode selections cross formatting, lines and blocks with original CRLF offsets', () => {
+  const source = '😀 **北極** end\r\nnext\r\n\r\n- `café` 😀 ok'
+  const article = show(source).getByRole('article')
+  const start = article.querySelector('strong span')!.firstChild!
+  const last = article.querySelector('li p')!.lastChild!.firstChild!
+  const selected = select(article, source, start, 1, last, 3)
+  assert.deepEqual(selected, {
+    quote: '極 end\nnext\ncafé 😀', section: null, revision: 'v1',
+    start: { line: 1, column: 7, offset: 6 },
+    end: { line: 4, column: 12, offset: source.indexOf(' ok') },
+  })
+  assert.equal(source.slice(selected!.start.offset, selected!.end.offset), '極** end\r\nnext\r\n\r\n- `café` 😀')
+})
+
+test('reject cross-document, collapsed and altered DOM ranges without substituting a match', () => {
+  const source = 'same **same**'
+  const first = show(source).container.querySelector('article')!
+  const other = show(source).container.querySelector('article')!
+  const start = first.querySelector('span')!.firstChild!
+  const end = other.querySelector('span')!.firstChild!
+  assert.equal(select(first, source, start, 0, end, 2), undefined)
+  assert.equal(select(first, source, start, 1, start, 1), undefined)
+  const bold = first.querySelector('strong span')!
+  bold.removeAttribute('data-from')
+  assert.equal(select(first, source, bold.firstChild!, 0), undefined)
+  start.textContent = 'tame '
+  assert.equal(select(first, source, start, 0), undefined)
+})
+
+test('show live coordinates for a backward selection and clear on revision change', () => {
+  const view = show('intro\r\n\r\n**😀 hi**')
+  const bold = view.getByText('😀 hi').firstChild!
+  const selection = document.getSelection()!
+  selection.setBaseAndExtent(bold, 5, bold, 0)
+  fireEvent(document, new window.Event('selectionchange'))
+  assert.equal(view.getByRole('status').textContent, 'Line 3, column 3 – line 3, column 8')
+  view.rerender(createElement(Markdown, { source: 'other', revision: 'v2' }))
+  assert.equal(view.queryByRole('status'), null)
 })
