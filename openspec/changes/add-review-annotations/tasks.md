@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Source binding
-- [ ] 1.1 Test and implement independent source identities and stable comment edits.
+- [x] 1.1 Test and implement independent source identities and stable comment edits.
 - [ ] 1.2 Reject invalid selections with boundary tests.
 
 ## 2. Selection actions
