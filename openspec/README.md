@@ -1,9 +1,10 @@
 # Capability index
 
-This index covers the plugin's customer-visible behavior. There are no implemented capabilities or active product scenarios at initialization. The [product outline](../docs/architecture.md) records intent only.
+This index covers the plugin's customer-visible behavior. The [architecture](../docs/architecture.md) describes the implementation and its boundaries.
 
 | Capability | Canonical spec | Behavioral checks |
 | --- | --- | --- |
+| OpenSpec activation | [Root markers, worktree scope and the native thread tab](specs/openspec-activation/spec.md) | [Host](../test/host.test.ts), [server](../test/activation.test.ts), [tab](../test/tab.test.ts) |
 
 ## Coverage
 
@@ -13,7 +14,7 @@ Keep development workflows, CI, maintenance, helper scripts, tooling, weights, m
 
 ## Gaps and changes
 
-Activation, session tracking, project-wide sorting and annotations are planned. The [package tests](../test/) cover development boundaries only. For uncovered behavior encountered later, inspect code and tests or reproduce with synthetic data. Capture the current path and directly related cases in the baseline first. Describe the requested change separately in its delta.
+For uncovered behavior encountered later, inspect code and tests or reproduce with synthetic data. Capture the current path and directly related cases in the baseline first. Describe the requested change separately in its delta.
 
 From the repository root, run `npx --no-install openspec list` to find [active changes](changes/), and `npx --no-install openspec list --specs` for [canonical specs](specs/). Completed changes live in the [archive](changes/archive/).
 

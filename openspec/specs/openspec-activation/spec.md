@@ -1,0 +1,71 @@
+# openspec-activation Specification
+
+## Purpose
+
+Give BB reviewers an OpenSpec tab only for the current thread's qualifying workspace and keep its status current.
+
+## Requirements
+
+### Requirement: Recognize root markers
+
+The plugin SHALL recognize OpenSpec by direct markers in the workspace's own `openspec/` directory, without requiring the CLI, parsing configuration or editing files.
+
+#### Scenario: Any marker qualifies
+
+- **WHEN** a regular `config.yaml` or `config.yml` file (even malformed), or a `specs/` or `changes/` directory exists there
+- **THEN** the workspace qualifies even if that is its only marker
+
+#### Scenario: A known directory cannot be listed
+
+- **WHEN** a marker directory is confirmed but permission to list its children is denied
+- **THEN** the workspace still qualifies without claiming that the directory is empty
+
+#### Scenario: Unrelated or unsafe entries
+
+- **WHEN** the workspace has only nested roots, installed tooling or skills, an empty `openspec/`, wrong entry types or symbolic links in place of the directory or markers
+- **THEN** it does not qualify and linked targets are not searched
+
+### Requirement: Resolve the thread workspace
+
+The plugin SHALL independently verify the current thread's ready primary environment and use only its host and workspace root for activation.
+
+#### Scenario: Separate worktrees
+
+- **WHEN** a thread uses a worktree on a BB host
+- **THEN** only that worktree determines eligibility, regardless of the main checkout and additional paths
+
+#### Scenario: Missing or changing workspace
+
+- **WHEN** the supplied context is invalid, mismatched, not ready or changes during detection
+- **THEN** the plugin withholds activation and never substitutes another workspace or a caller-supplied path
+
+#### Scenario: Access fails
+
+- **WHEN** BB or the filesystem cannot establish eligibility
+- **THEN** activation is unavailable and no path or internal error is displayed
+
+### Requirement: Show a live native thread tab
+
+The plugin SHALL offer a fixed OpenSpec tab only for a qualifying thread and present a compact accessible status for its current workspace.
+
+#### Scenario: Conditional entry
+
+- **WHEN** eligibility is pending, absent or unavailable
+- **THEN** the tab stays hidden
+- **AND** a positive result reveals one native OpenSpec thread tab
+
+#### Scenario: Status in the panel
+
+- **WHEN** the panel renders
+- **THEN** it distinguishes loading and unavailable states from an initialized workspace with no entries under specs or changes
+- **AND** when entries exist it confirms detection without claiming a document count
+
+#### Scenario: Live initialization and removal
+
+- **WHEN** the first marker appears or the last marker disappears while the thread is open
+- **THEN** the tab appears or disappears on refresh without restarting BB, including after recovery from failed checks
+
+#### Scenario: Switch context
+
+- **WHEN** the user switches threads, projects or environments while a check is pending
+- **THEN** the previous context's result cannot reveal the tab or supply status in the new context
