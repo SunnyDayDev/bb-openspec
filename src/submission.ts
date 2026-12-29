@@ -64,9 +64,10 @@ export function useSubmission(memory: SubmissionMemory, composer?: Composer, liv
     }
   }, [live, key, submitting, attempt, recovery, state])
 
+  const recovering = useMemo(() => [...recovery, ...attempt ?? []].filter(absent), [recovery, attempt, live])
   return {
     submitting,
-    recovering: [...recovery, ...attempt ?? []].filter(absent),
+    recovering,
     dismiss(id: string) {
       state.recovery = state.recovery.filter(note => note.id !== id)
       refresh()

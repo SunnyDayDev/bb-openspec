@@ -64,10 +64,11 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   const [local, setLocal] = useState<Annotation[]>(memory?.notes ?? [])
   const [position, setIndex] = useState(memory?.index ?? 0)
   const [draft, setDraft] = useState(memory?.draft)
-  const notes = useMemo(() => local.concat(review?.pending ?? [], review?.recovering ?? []),
-    [local, review?.pending, review?.recovering])
+  const notes = useMemo(() => local.concat(review?.pending ?? [], review?.recovering ?? []).map(project),
+    [local, review?.pending, review?.recovering, locations, review?.scope.path])
+  const outdated = notes.filter(note => note.outdated).length
   const index = Math.min(position, Math.max(0, notes.length - 1))
-  const editing = draft && project(draft.note)
+  const editing = useMemo(() => draft && project(draft.note), [draft?.note, locations, review?.scope.path])
   useLayoutEffect(() => {
     if (memory) Object.assign(memory, { notes: local, index, draft })
   }, [memory, local, index, draft])
@@ -85,15 +86,14 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
       setConflict(true)
     }
   }, [locations, review?.pending, review?.submitting, stale])
-  const current = notes[index] && project(notes[index])
+  const current = notes[index]
   const recovering = index >= local.length + (review?.pending?.length ?? 0)
   const inChat = index >= local.length && !recovering
   const locked = index >= local.length && review?.submitting
   const marks = useMemo(() => {
     const active = editing ?? current
-    const passages = editing && !draft?.chat && editing.id !== current?.id ? [...notes, editing] : notes
-    return reviewMarks(passages.flatMap(item => {
-      const note = project(item)
+    const marked = editing && !draft?.chat && editing.id !== current?.id ? [...notes, editing] : notes
+    return reviewMarks(marked.flatMap(note => {
       if (note.outdated) return []
       const ranges = note.visible ?? [{ start: map.normalized((note.current ?? note).start), end: map.normalized((note.current ?? note).end) }]
       if (!ranges.every(({ start, end }) => start >= 0 && start < end && end <= map.text.length)) return []
@@ -122,7 +122,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   function move(delta: number) {
     const next = (index + delta + notes.length) % notes.length
     setIndex(next)
-    const note = project(notes[next])
+    const note = notes[next]
     if (note.outdated) return
     const span = article.current?.querySelector<HTMLElement>('[data-from="' + map.normalized((note.current ?? note).start) + '"]')
     if (span) reveal(span, false)
@@ -176,7 +176,8 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     h('button', { type: 'button', className: action, onClick: review.retry }, labels.retry)),
   target && h('span', { role: 'status', className: 'select-none text-muted-foreground' },
     viewer.location(target.start, target.end)),
-  (editing || current) && earlier && h('span', { role: 'status' }, labels.earlier),
+  earlier && h('span', { role: 'status' }, labels.earlier),
+  !earlier && outdated > 0 && h('span', { role: 'status' }, labels.outdated(outdated)),
   canStart && h('button', {
     type: 'button', className: action, 'aria-keyshortcuts': 'Alt+Enter', title: labels.shortcut,
     onMouseDown: event => event.preventDefault(), onClick: begin,

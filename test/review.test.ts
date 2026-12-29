@@ -322,3 +322,24 @@ test('an unrelated successful send does not retire recovery from a previous fail
   act(() => accepted())
   assert.deepEqual(hook.result.current.recovering, [note])
 })
+
+test('warn about a second originally repeated quote even when the first note still matches', () => {
+  const review = { scope, memory: {}, copy: async () => true }
+  const doc = (revision: string, source: string) => h(Markdown, { revision, source, review })
+  const view = render(doc('old', 'Unique\n\nSame\n\nSame'))
+  const click = (name: string) => fireEvent.click(view.getByRole('button', { name }))
+  for (const index of [0, 1]) {
+    const node = view.getByRole('article').querySelectorAll('p')[index].querySelector('span')!.firstChild!
+    document.getSelection()!.setBaseAndExtent(node, 0, node, node.textContent!.length)
+    fireEvent(document, new window.Event('selectionchange'))
+    click('Add to Chat…')
+    click('Keep locally')
+  }
+  click('Previous annotation')
+  view.rerender(doc('next', 'Unique\n\nSame'))
+  const marks = view.getByRole('article').querySelectorAll('[data-review]')
+  assert.deepEqual(Array.from(marks, node => node.textContent), ['Unique'])
+  assert.ok(view.queryByText(/1 outdated/))
+  click('Next annotation')
+  view.getByText('Outdated · Original quote and location.')
+})
