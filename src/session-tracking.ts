@@ -67,9 +67,9 @@ export function trackSessions(
   async function process(input: Context, signal: AbortSignal, update?: Action) {
     const { scopeId, threadId } = input
     const key = 'session/' + scopeId
+    const current = active.get(threadId)
     const result = await scoped(input, signal, async (root, hostId, createdAt) => {
       if (workspaceKey(input, root, hostId) !== scopeId) throw new Error()
-      const current = active.get(threadId)
       let batch
       try {
         observeHistory()
@@ -91,12 +91,18 @@ export function trackSessions(
       if (update) session[update.action](update.path)
       return { snapshot: session.snapshot(), seq: batch?.seq, changed: !!update || paths.size > 0 }
     })
-    if (result === 'unavailable') return result
+    if (active.get(threadId) !== current || lifecycle.signal.aborted) return 'unavailable' as const
+    if (result === 'unavailable') {
+      if (!signal.aborted && current?.scopeId === scopeId) active.set(threadId, { ...current, seq: undefined })
+      return result
+    }
     if (result.changed) {
       await bb.storage.kv.set(key, result.snapshot)
       bb.rpc.experimental_invalidate(queries.session.tags(input))
     }
-    active.set(threadId, { threadId, environmentId: input.environmentId, scopeId, seq: result.seq })
+    if (active.get(threadId) === current) {
+      active.set(threadId, { threadId, environmentId: input.environmentId, scopeId, seq: result.seq })
+    }
     return result.snapshot
   }
 
@@ -110,6 +116,8 @@ export function trackSessions(
     return next
   }
 
+  bb.events.on('thread.deleted', ({ thread }) => { active.delete(thread.id) })
+  bb.events.on('thread.archived', ({ thread }) => { active.delete(thread.id) })
   bb.events.on('experimental_thread.events', async ({ thread }) => {
     const context = active.get(thread.id)
     if (context && context.environmentId === thread.environmentId) await run(context, lifecycle.signal)

@@ -447,14 +447,14 @@ function completion(seq: number, item: object) {
   }
 }
 
-async function tracking(t: TestContext) {
+async function tracking(t: TestContext, onProbe?: () => void) {
   const root = await mkdtemp(join(tmpdir(), 'tracking-'))
   t.after(() => rm(root, { force: true, recursive: true }))
   for (const path of [spec, design]) {
     await mkdir(join(root, path, '..'), { recursive: true })
     await writeFile(join(root, path), 'already dirty')
   }
-  const fixture = setup(t, undefined, true)
+  const fixture = setup(t, onProbe, true)
   const { environment, catalog, harness, thread } = fixture
   Object.assign(environment, { path: root })
   const rows: ReturnType<typeof completion>[] = []
@@ -537,4 +537,18 @@ test('discard rewritten or moved history and resume at the new head', async t =>
   rows.push(completion(3, { changes: [{ kind: 'update', path: design }] }))
   await notify()
   assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design] })
+})
+
+test('drop in-flight confirmations across a rewrite or a temporary root switch', async t => {
+  let interrupt: (() => void) | undefined
+  const { rows, read, reset, root, environment, notify } = await tracking(t, () => interrupt?.())
+  await read()
+  for (const change of [() => reset('history-rewritten'), () => Object.assign(environment, { path: '/other' })]) {
+    rows.push(completion(rows.length + 1, { changes: [{ kind: 'add', path: spec }] }))
+    interrupt = change
+    await notify()
+    interrupt = undefined
+    Object.assign(environment, { path: root })
+    assert.deepEqual(await read(), { members: [], touched: [] })
+  }
 })
