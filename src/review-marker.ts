@@ -2,14 +2,14 @@ import { z } from 'zod'
 import { messages } from './messages.ts'
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
-const marker = z.tuple([z.literal('v1'), z.uuidv4(), digest, digest])
+const marker = z.tuple([z.enum(['v1', 'v2']), z.uuidv4(), digest, digest])
 const labels = messages().review
 
 export function parseMarker(value: string) {
   const result = marker.safeParse(value.split('.'))
   if (!result.success) return
-  const [, id, scopeId, revision] = result.data
-  return { id, scopeId, revision }
+  const [version, id, scopeId, revision] = result.data
+  return { id, scopeId, revision, ...version === 'v2' && { unique: true as const } }
 }
 
 // resolve receives no destination. Even a valid, copied ID conveys no read authority.

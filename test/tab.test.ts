@@ -1537,3 +1537,27 @@ test('removing a draft entry during editing clears the mark and cannot recreate 
   slot.getByText('Could not change this review. Check the current draft.')
   assert.equal(slot.inspection.composer.text, '')
 })
+
+test('shift draft highlights and include current coordinates alongside the origin', async t => {
+  const draft = await reviewDraft()
+  const tab = await documentTab()
+  const shifted = { source: 'Intro\r\n\r\n' + snapshot.source, revision: 'd'.repeat(64) }
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', composer: { scope: chatScope, ...draft },
+    experimental_rpcContract: queries, rpc: { document: () => shifted },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  const article = await slot.findByRole('article')
+  assert.equal(article.querySelector('[data-review]')?.textContent, snapshot.source)
+  const { composer } = slot.inspection
+  const body = () => JSON.parse(composer.text.slice(draft.mentions[0].to))
+  assert.equal(body().start.line, 1)
+  assert.equal(body().current.start.line, 3)
+  assert.equal(body().current.start.offset, 9)
+  assert.equal(body().current.end.offset, 17)
+  fireEvent.click(slot.getByRole('button', { name: 'Edit' }))
+  fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Updated' } })
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Update draft' })) })
+  assert.equal(body().comment, 'Updated')
+  assert.equal(body().current.start.line, 3)
+})

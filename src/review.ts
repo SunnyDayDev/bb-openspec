@@ -3,7 +3,7 @@ import type { Run } from './document-find.ts'
 import { reviewMarks, reveal } from './document-find.ts'
 import type { sourceMap } from './selection.ts'
 import { annotate, withComment, type Annotation, type Passage, type ReviewScope } from './annotation.ts'
-import { createElement as h, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
+import { createElement as h, useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
 import { messages } from './messages.ts'
 
 const { review: labels, viewer } = messages()
@@ -66,6 +66,18 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }, [memory, local, index, draft])
 
   const [conflict, setConflict] = useState(false)
+  useEffect(() => {
+    if (stale || !review?.update) return
+    for (const original of review.pending ?? []) {
+      const next = project(original)
+      if (JSON.stringify(original.current) === JSON.stringify(next.current)) continue
+      try {
+        if (!review.update(original, next)) setConflict(true)
+      } catch {
+        setConflict(true)
+      }
+    }
+  }, [locations, review?.pending, stale])
   const current = notes[index] && project(notes[index])
   const inChat = index >= local.length
   const marks = useMemo(() => {

@@ -13,17 +13,18 @@ export function marker(note: Annotation) {
   const preview = chars.slice(0, 36).join('') + (chars.length > 36 ? '…' : '')
   return {
     kind: 'plugin' as const, pluginId: 'openspec', provider: reviewProvider.id, icon: reviewIcon,
-    id: ['v1', id, scopeId, revision].join('.'), label: labels.label(preview),
+    id: [note.unique ? 'v2' : 'v1', id, scopeId, revision].join('.'), label: labels.label(preview),
     from: 0, to: 0,
   }
 }
 
-export function inline({ path, start, end, section, quote, comment, visible }: Annotation) {
-  return ' ' + JSON.stringify({ path, start, end, section: section ?? undefined, quote, comment, visible })
+export function inline({ path, start, end, section, quote, comment, visible, current }: Annotation) {
+  return ' ' + JSON.stringify({ path, start, end, section: section ?? undefined, quote, comment, visible, current })
 }
 
 const point = z.strictObject({ line: z.int().positive(), column: z.int().positive(), offset: z.int().nonnegative() })
 const payload = z.strictObject({
+  current: z.strictObject({ path: z.string(), start: point, end: point }).optional(),
   path: z.string(), start: point, end: point, quote: z.string().refine(value => !!value.trim()),
   section: z.string().optional(), comment: z.string().optional(),
   visible: z.array(z.strictObject({ start: z.int().nonnegative(), end: z.int().positive() })).optional(),

@@ -21,7 +21,14 @@ export function passages(map: Source, runs: Run[]) {
   }
 
   function point(index: number) {
-    const piece = pieces.findLast(item => item.offset <= index)
+    let low = 0
+    let high = pieces.length
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2)
+      if (pieces[mid].offset <= index) low = mid + 1
+      else high = mid
+    }
+    const piece = pieces[low - 1]
     if (!piece || index >= piece.offset + piece.run.value.length) return
     return piece.run.from + index - piece.offset
   }
@@ -42,9 +49,10 @@ export function passages(map: Source, runs: Run[]) {
         ? { ...note, unique: true } : note
     },
     project(note: Annotation, path: string): Annotation {
-      if (note.revision === map.revision) return note
+      const { current, ...original } = note
+      if (note.revision === map.revision) return current ? original : note
       const match = note.unique && !note.visible && unique(note.quote)
-      return match ? { ...note, current: { path, ...match } } : note
+      return match ? { ...original, current: { path, ...match } } : original
     },
   }
 }

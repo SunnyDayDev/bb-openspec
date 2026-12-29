@@ -49,7 +49,7 @@ export function useChat(input: ReviewScope, revision?: string) {
       return true
     },
     async insert(note: Annotation) {
-      if (!ready() || note.revision !== revision || note.scopeId !== input.scopeId ||
+      if (!ready() || (!note.current && note.revision !== revision) || note.scopeId !== input.scopeId ||
           note.path !== input.path || note.threadId !== input.threadId || note.environmentId !== input.environmentId) return false
       const fresh = await rpc.call('document', input)
       if (typeof fresh !== 'object' || fresh.revision !== revision || !ready()) return false
