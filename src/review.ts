@@ -101,6 +101,11 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
       setIndex(notes.length)
       setNotes([...notes, note])
     }
+    finish()
+  }
+
+  function finish() {
+    setFailed(false)
     setEditing(undefined)
     article.current?.focus({ preventScroll: true })
   }
@@ -118,7 +123,15 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   !editing && review && selection?.quote.trim() && h(CopyQuote, {
     key: selection.start.offset + '-' + selection.end.offset, quote: selection.quote, copy: review.copy,
   }),
-  editing && h('div', { className: 'flex w-full min-w-0 flex-col gap-1' },
+  editing && h('div', {
+    className: 'flex w-full min-w-0 flex-col gap-1',
+    onKeyDown: event => {
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!busy) finish()
+    },
+  },
     h('blockquote', { className: 'truncate border-s-2 ps-2' }, editing.quote),
     h('textarea', {
       rows: 2, readOnly: busy, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
@@ -129,7 +142,8 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     failed && h('span', { role: 'alert' }, labels.failed),
     h('div', null, h('button', {
       type: 'button', className: primary, disabled: busy || (!!insert && stale), onClick: confirm,
-    }, insert ? labels.insert : labels.keep))),
+    }, insert ? labels.insert : labels.keep),
+    h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel))),
   !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
     h('span', { role: 'status' }, labels.unsent(notes.length)),
     notes.length > 1 && h('button', {

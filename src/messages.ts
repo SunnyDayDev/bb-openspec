@@ -58,6 +58,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       previous: 'Previous annotation',
       next: 'Next annotation',
       edit: 'Edit',
+      cancel: 'Cancel',
       remove: 'Delete',
       local: 'Chat unavailable. Notes stay here until you close this tab or reload BB.',
       unsent: (count: number) => 'Unsent · ' + number.format(count),
