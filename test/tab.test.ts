@@ -1233,7 +1233,7 @@ test('local annotations follow only a verified open document in the same thread 
       assert.equal(!!article.querySelector('[data-review]'), !!expected && !changed)
       if (expected) {
         slot.getByText(expected)
-        if (changed) slot.getByText('From an earlier version.')
+        if (changed) slot.getByText('Outdated · Original quote and location.')
       } else {
         assert.ok(!slot.queryByText(/Unsent/))
       }
@@ -1604,4 +1604,29 @@ test('open a verified rename with local and draft feedback but ignore copies and
     }
   }
   await tab.onClose!(chatTab)
+})
+
+test('warn about changed or repeated quotes and mark the original draft context outdated', async () => {
+  const draft = await reviewDraft()
+  const tab = await documentTab()
+  for (const source of ['Gone', snapshot.source + '\n' + snapshot.source]) {
+    const slot = renderSlot(tab, chatTab, {
+      pluginId: 'openspec', composer: { scope: chatScope, ...draft },
+      experimental_rpcContract: queries, rpc: { document: () => ({ source, revision: 'd'.repeat(64) }) },
+    })
+    try {
+      const article = await slot.findByRole('article')
+      assert.ok(!article.querySelector('[data-review]'))
+      const body = JSON.parse(slot.inspection.composer.text.slice(draft.mentions[0].to))
+      assert.equal(body.outdated, true)
+      assert.equal(body.current, undefined)
+      assert.equal(body.start.line, 1)
+      assert.equal(body.quote, snapshot.source)
+      assert.equal(body.comment, 'Draft note')
+      slot.getByText(/Outdated/)
+    } finally {
+      slot.lifecycle.unmount()
+      await tab.onClose!(chatTab)
+    }
+  }
 })

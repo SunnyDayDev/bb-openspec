@@ -9,7 +9,7 @@
 
 ## 2. Outdated context
 
-- [ ] 2.1 Verify changed and ambiguous quotes warn, lose marks and keep original draft context.
+- [x] 2.1 Verify changed and ambiguous quotes warn, lose marks and keep original draft context.
 - [ ] 2.2 Verify missing documents allow marked handoff and failed checks keep editor input. Document handoff.
 - [ ] 2.3 Verify draft conflicts leave content intact and warn.
 

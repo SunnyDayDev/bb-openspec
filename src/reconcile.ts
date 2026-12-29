@@ -49,13 +49,13 @@ export function passages(map: Source, runs: Run[]) {
         ? { ...note, unique: true } : note
     },
     project(note: Annotation, path: string): Annotation {
-      const { current, ...original } = note
+      const { current, outdated, ...original } = note
       if (note.revision === map.revision) {
-        if (note.path === path) return current ? original : note
+        if (note.path === path) return current || outdated ? original : note
         return { ...original, current: { path, start: note.start, end: note.end } }
       }
       const match = note.unique && !note.visible && unique(note.quote)
-      return match ? { ...original, current: { path, ...match } } : original
+      return match ? { ...original, current: { path, ...match } } : { ...original, outdated: true }
     },
   }
 }

@@ -18,12 +18,13 @@ export function marker(note: Annotation) {
   }
 }
 
-export function inline({ path, start, end, section, quote, comment, visible, current }: Annotation) {
-  return ' ' + JSON.stringify({ path, start, end, section: section ?? undefined, quote, comment, visible, current })
+export function inline({ path, start, end, section, quote, comment, visible, current, outdated }: Annotation) {
+  return ' ' + JSON.stringify({ path, start, end, section: section ?? undefined, quote, comment, visible, current, outdated })
 }
 
 const point = z.strictObject({ line: z.int().positive(), column: z.int().positive(), offset: z.int().nonnegative() })
 const payload = z.strictObject({
+  outdated: z.literal(true).optional(),
   current: z.strictObject({ path: z.string(), start: point, end: point }).optional(),
   path: z.string(), start: point, end: point, quote: z.string().refine(value => !!value.trim()),
   section: z.string().optional(), comment: z.string().optional(),

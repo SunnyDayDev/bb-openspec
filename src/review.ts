@@ -71,7 +71,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     if (stale || !review?.update) return
     for (const original of review.pending ?? []) {
       const next = project(original)
-      if (JSON.stringify(original.current) === JSON.stringify(next.current)) continue
+      if (original.outdated === next.outdated && JSON.stringify(original.current) === JSON.stringify(next.current)) continue
       try {
         if (!review.update(original, next)) setConflict(true)
       } catch {
@@ -86,13 +86,13 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     const passages = editing && !draft?.chat && editing.id !== current?.id ? [...notes, editing] : notes
     return reviewMarks(passages.flatMap(item => {
       const note = project(item)
-      if (!note.current && note.revision !== map.revision) return []
+      if (note.outdated) return []
       const ranges = note.visible ?? [{ start: map.normalized((note.current ?? note).start), end: map.normalized((note.current ?? note).end) }]
       if (!ranges.every(({ start, end }) => start >= 0 && start < end && end <= map.text.length)) return []
       return ranges.map(range => ({ ...range, selected: note.id === active.id }))
     }))
   }, [notes, current, editing, draft?.chat, map])
-  const earlier = !(editing ?? current)?.current && (editing ?? current)?.revision !== map.revision
+  const earlier = !!(editing ?? current)?.outdated
   const canStart = review && !editing && !stale && selection?.quote.trim()
 
   function begin() {
@@ -115,7 +115,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     const next = (index + delta + notes.length) % notes.length
     setIndex(next)
     const note = project(notes[next])
-    if (!note.current && note.revision !== map.revision) return
+    if (note.outdated) return
     const span = article.current?.querySelector<HTMLElement>('[data-from="' + map.normalized((note.current ?? note).start) + '"]')
     if (span) reveal(span, false)
   }
@@ -145,7 +145,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }
 
   async function saveToChat(note: Annotation) {
-    if (draft?.chat) return !!review?.update?.(draft.note, note)
+    if (draft?.chat) return !!review?.update?.(editing!, note)
     if (!await review?.insert?.(note)) return false
     setLocal(items => items.filter(item => item.id !== note.id))
     return true

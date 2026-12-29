@@ -68,7 +68,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       update: 'Update draft',
       conflict: 'Could not change this review. Check the current draft.',
       cancel: 'Cancel',
-      earlier: 'From an earlier version.',
+      earlier: 'Outdated · Original quote and location.',
       remove: 'Delete',
       local: 'Chat unavailable. Notes stay here until you close this tab or reload BB.',
       unsent: (count: number) => 'Unsent · ' + number.format(count),
