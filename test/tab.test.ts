@@ -6,15 +6,18 @@ import { join } from 'node:path'
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
 import entry from '../src/host.ts'
 import type { ExperimentalTabRegistration, ExperimentalThreadTabProps } from '@get-bb/plugin-sdk/app'
-import { loadPluginApp, renderSlot } from '@get-bb/plugin-sdk/testing/app'
 import { createElement } from 'react'
 import { JSDOM } from 'jsdom'
-import { act, fireEvent, waitFor } from '@testing-library/react'
 import { queries } from '../src/activation.ts'
 import { restoreNavigation } from '../src/navigation.ts'
 
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
+// Detect input support with jsdom present, but keep the SDK query cache on Node timers.
+const { act, fireEvent, waitFor } = await import('@testing-library/react')
+Reflect.deleteProperty(globalThis, 'window')
+const { loadPluginApp, renderSlot } = await import('@get-bb/plugin-sdk/testing/app')
+Object.assign(globalThis, { window: dom.window })
 after(() => dom.window.close())
 
 const empty = 'No supported documents. Add an active change or a specification under the openspec directory.'
@@ -1151,4 +1154,108 @@ test('clear a filtered session with retry and preserve search in All specs', asy
   slot.getByRole('button', { name: /Include specification alpha/, pressed: false })
   fireEvent.input(input, { target: { value: '' } })
   slot.getByRole('button', { name: /Include change edit/, pressed: false })
+})
+
+function selectPassage(start: Node, left = 0, end = start, right = end.textContent!.length) {
+  document.getSelection()!.setBaseAndExtent(start, left, end, right)
+  fireEvent(document, new window.Event('selectionchange'))
+}
+
+test('copy a formatted selection through BB as plain text', async t => {
+  const tab = await documentTab()
+  const slot = renderSlot(tab, { ...props, params }, {
+    experimental_rpcContract: queries,
+    rpc: { document: () => ({ ...snapshot, source: 'Hello **😀**' }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const article = await slot.findByRole('article')
+  selectPassage(article.querySelector('span')!.firstChild!, 1, article.querySelector('strong span')!.firstChild!)
+  assert.ok(fireEvent.keyDown(article, { key: 'c', metaKey: true }))
+  fireEvent.click(slot.getByRole('button', { name: 'Copy' }))
+  await slot.findByText('Copied.')
+  assert.deepEqual(slot.inspection.experimental_clipboardWrites, [{ text: 'ello 😀' }])
+})
+
+test('clipboard denial allows retry without private details', async t => {
+  const tab = await documentTab()
+  let attempts = 0
+  const slot = renderSlot(tab, { ...props, params }, {
+    experimental_rpcContract: queries, rpc: { document: () => snapshot },
+    experimental_copyToClipboard: async () => ++attempts > 1,
+  })
+  t.after(() => slot.lifecycle.unmount())
+  selectPassage((await slot.findByText(snapshot.source)).firstChild!)
+  const copy = slot.getByRole('button', { name: 'Copy' })
+  await act(async () => { fireEvent.click(copy) })
+  slot.getByText('Could not copy. Try again.')
+  fireEvent.click(copy)
+  await slot.findByText('Copied.')
+})
+
+test('prepare a task quote by keyboard and keep it locally without a comment', async t => {
+  const tab = await documentTab()
+  const file = { ...params, path: 'openspec/changes/notes/tasks.md' }
+  const slot = renderSlot(tab, { ...props, params: file }, {
+    experimental_rpcContract: queries,
+    rpc: { document: () => ({ ...snapshot, source: '## Work\r\n- [ ] **Try this**' }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const article = await slot.findByRole('article')
+  selectPassage(article.querySelector('strong span')!.firstChild!)
+  const add = slot.getByRole('button', { name: 'Add to Chat…' })
+  assert.ok(add.querySelector('svg'))
+  assert.ok(!fireEvent.keyDown(article, { key: 'Enter', altKey: true }))
+  const field = slot.getByRole('textbox', { name: 'Comment (optional)' })
+  assert.ok(document.activeElement === field)
+  document.getSelection()!.removeAllRanges()
+  fireEvent(document, new window.Event('selectionchange'))
+  slot.getByText('Chat unavailable. Notes stay here until you close this tab or reload BB.')
+  assert.ok(!slot.queryByRole('button', { name: /send|submit/i }))
+  fireEvent.click(slot.getByRole('button', { name: 'Keep locally' }))
+  slot.getByText('Unsent · 1')
+  assert.ok(article.querySelector('input')?.disabled)
+  assert.deepEqual(slot.inspection.rpcCalls.map(call => call.method), ['document'])
+})
+
+test('local annotations follow only a verified open document in the same thread and workspace', async () => {
+  const tab = await documentTab()
+  const file = { ...params, path: 'openspec/specs/notes/spec.md' }
+  const first = { ...props, params: file }
+  const second = { ...first, threadId: 't2' }
+  async function visit(input: typeof first, expected?: string, write?: string, changed = false) {
+    const slot = renderSlot(tab, input, {
+      experimental_rpcContract: queries,
+      rpc: { document: () => changed ? { ...snapshot, revision: 'c'.repeat(64) } : snapshot },
+    })
+    try {
+      assert.ok(!slot.queryByRole('textbox'))
+      const article = await slot.findByRole('article')
+      assert.equal(!!article.querySelector('[data-review]'), !!expected && !changed)
+      if (expected) {
+        slot.getByText(expected)
+        if (changed) slot.getByText('From an earlier version.')
+      } else {
+        assert.ok(!slot.queryByText(/Unsent/))
+      }
+      if (write) {
+        selectPassage(article.querySelector('span')!.firstChild!)
+        fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+        fireEvent.input(slot.getByRole('textbox'), { target: { value: write } })
+        fireEvent.click(slot.getByRole('button', { name: 'Keep locally' }))
+      }
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+  await visit(first, undefined, 'First thread')
+  await visit(second, undefined, 'Second thread')
+  await visit({ ...first, params: { ...file, scopeId: 'e'.repeat(64) } })
+  await visit({ ...first, environment: { id: 'e2' } })
+  await visit({ ...first, params })
+  await visit(first, 'First thread')
+  await visit(first, 'First thread', undefined, true)
+  await tab.onClose!(first)
+  await visit(first)
+  await visit(second, 'Second thread')
+  await tab.onClose!(second)
 })

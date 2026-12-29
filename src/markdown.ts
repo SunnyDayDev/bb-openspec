@@ -1,5 +1,6 @@
+import { useReview, type Review } from './review.ts'
 import { createContext, createElement as h, useContext, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Highlights, PassageText, reveal, useDocumentFind, type Run } from './document-find.ts'
+import { Highlights, ReviewMarks, PassageText, reveal, useDocumentFind, type Run } from './document-find.ts'
 import { useReadingPosition, type Bookmark } from './reading-position.ts'
 import { destination, headingIndex } from './document-link.ts'
 import { locateSelection, sourceMap } from './selection.ts'
@@ -230,6 +231,7 @@ function render(source: string, prefix: string, tasks: boolean) {
 
 type Snapshot = {
   source: string, revision: string, tasks?: boolean, path?: string
+  review?: Review
   refresh?: ReactNode
   stale?: boolean
   bookmark?: Bookmark
@@ -237,7 +239,7 @@ type Snapshot = {
   openDocument?: (path: string, fragment: string) => boolean
 }
 
-function Passage({ source, revision, tasks = false, path, openDocument, takeFragment, bookmark, refresh, stale }: Snapshot) {
+function Passage({ source, revision, tasks = false, path, openDocument, takeFragment, bookmark, refresh, review, stale }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
   const prefix = useId()
@@ -257,6 +259,8 @@ function Passage({ source, revision, tasks = false, path, openDocument, takeFrag
     document.addEventListener('selectionchange', update)
     return () => document.removeEventListener('selectionchange', update)
   }, [map])
+
+  const feedback = useReview(ref, map, review, selection, stale)
 
   function jump(index: number) {
     const target = ref.current!.querySelectorAll<HTMLElement>('summary > [id]')[index]
@@ -304,11 +308,10 @@ function Passage({ source, revision, tasks = false, path, openDocument, takeFrag
     stale && h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, labels.stale),
     error && h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, error),
     h('article', {
-      ref, tabIndex: 0, className: 'min-h-0 min-w-0 flex-1 overflow-auto select-text break-words text-sm leading-relaxed',
-    }, h(Follow.Provider, { value: follow }, h(Highlights.Provider, { value: find.highlights }, body))),
-    selection && h('div', {
-      role: 'status', className: 'sticky bottom-0 select-none border-t bg-background py-1 text-xs text-muted-foreground',
-    }, labels.location(selection.start, selection.end)),
+      ref, tabIndex: 0, onKeyDown: feedback.onKeyDown, className: 'min-h-0 min-w-0 flex-1 overflow-auto select-text break-words text-sm leading-relaxed',
+    }, h(Follow.Provider, { value: follow }, h(Highlights.Provider, { value: find.highlights },
+      h(ReviewMarks.Provider, { value: feedback.marks }, body)))),
+    feedback.controls,
   )
 }
 

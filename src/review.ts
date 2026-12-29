@@ -1,0 +1,205 @@
+import { reviewMarks, reveal } from './document-find.ts'
+import type { sourceMap } from './selection.ts'
+import { annotate, withComment, type Annotation, type Passage, type ReviewScope } from './annotation.ts'
+import { createElement as h, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
+import { messages } from './messages.ts'
+
+const { review: labels, viewer } = messages()
+type Copy = (content: { text: string }) => Promise<boolean>
+
+function CopyQuote({ quote, copy }: { quote: string, copy: Copy }) {
+  const [notice, setNotice] = useState('')
+  async function write() {
+    setNotice('')
+    try {
+      setNotice(await copy({ text: quote }) ? labels.copied : labels.copyFailed)
+    } catch {
+      setNotice(labels.copyFailed)
+    }
+  }
+  return h('div', { className: 'flex items-center gap-1' },
+    h('button', { type: 'button', onMouseDown: event => event.preventDefault(), onClick: write }, labels.copy),
+    notice && h('span', { role: 'status' }, notice))
+}
+
+export type ReviewMemory = {
+  notes?: Annotation[]
+  index?: number
+  draft?: { note: Annotation, text: string }
+}
+
+export type Review = {
+  memory?: ReviewMemory
+  scope: ReviewScope
+  copy: Copy
+  insert?: (annotation: Annotation) => Promise<boolean>
+}
+
+function book() {
+  return h('svg', {
+    width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+    strokeWidth: 1.8, strokeLinejoin: 'round', 'aria-hidden': true,
+  }, h('path', { d: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 11l2 2 3-4' }))
+}
+
+const action = 'inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-accent'
+const primary = 'inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-primary-foreground'
+
+export function useReview(article: RefObject<HTMLElement | null>, map: ReturnType<typeof sourceMap>,
+  review?: Review, selection?: Passage, stale?: boolean) {
+  const memory = review?.memory
+  const [notes, setNotes] = useState<Annotation[]>(memory?.notes ?? [])
+  const [index, setIndex] = useState(memory?.index ?? 0)
+  const [draft, setDraft] = useState(memory?.draft)
+  const editing = draft?.note
+  useLayoutEffect(() => {
+    if (memory) Object.assign(memory, { notes, index, draft })
+  }, [memory, notes, index, draft])
+
+  const current = notes[index]
+  const marks = useMemo(() => {
+    const active = editing ?? current
+    const passages = editing && editing.id !== current?.id ? [...notes, editing] : notes
+    return reviewMarks(passages.flatMap(note => {
+      if (note.revision !== map.revision) return []
+      const ranges = note.visible ?? [{ start: map.normalized(note.start), end: map.normalized(note.end) }]
+      return ranges.map(range => ({ ...range, selected: note.id === active.id }))
+    }))
+  }, [notes, current, editing, map])
+  const earlier = (editing ?? current)?.revision !== map.revision
+  const canStart = review && !editing && !stale && selection?.quote.trim()
+
+  function begin() {
+    if (!review || !selection || !canStart) return
+    const note = annotate(review.scope, selection)
+    if (!note) return
+    setDraft({ note, text: '' })
+    article.current?.ownerDocument.getSelection()?.removeAllRanges()
+  }
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (!canStart || event.key !== 'Enter' || !event.altKey || event.shiftKey || event.ctrlKey ||
+        event.metaKey || event.nativeEvent.isComposing || event.defaultPrevented) return
+    event.preventDefault()
+    event.stopPropagation()
+    begin()
+  }
+
+  function move(delta: number) {
+    const next = (index + delta + notes.length) % notes.length
+    setIndex(next)
+    const note = notes[next]
+    if (note.revision !== map.revision) return
+    const span = article.current?.querySelector<HTMLElement>('[data-from="' + map.normalized(note.start) + '"]')
+    if (span) reveal(span, false)
+  }
+
+  function remove() {
+    setNotes(notes.filter(note => note !== current))
+    setIndex(Math.max(0, index - 1))
+    article.current?.focus({ preventScroll: true })
+  }
+
+  function keep(note: Annotation) {
+    if (current?.id === note.id) {
+      setNotes(notes.map(item => item === current ? note : item))
+    } else {
+      setIndex(notes.length)
+      setNotes([...notes, note])
+    }
+  }
+
+  function finish() {
+    setDraft(undefined)
+    article.current?.focus({ preventScroll: true })
+  }
+
+  const target = editing ?? selection ?? current
+  const controls = target && h('div', {
+    className: 'flex max-h-[50%] flex-wrap items-center gap-2 overflow-auto border-t bg-background py-1 text-xs',
+  },
+  h('span', { role: 'status', className: 'select-none text-muted-foreground' },
+    viewer.location(target.start, target.end)),
+  (editing || current) && earlier && h('span', { role: 'status' }, labels.earlier),
+  canStart && h('button', {
+    type: 'button', className: action, 'aria-keyshortcuts': 'Alt+Enter', title: labels.shortcut,
+    onMouseDown: event => event.preventDefault(), onClick: begin,
+  }, book(), labels.add),
+  !editing && review && selection?.quote.trim() && h(CopyQuote, {
+    key: selection.start.offset + '-' + selection.end.offset, quote: selection.quote, copy: review.copy,
+  }),
+  draft && h(Editor, {
+    draft, insert: review?.insert, blocked: !!stale || earlier,
+    change: text => setDraft({ ...draft, text }), keep, finish,
+  }),
+  !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
+    h('span', { role: 'status' }, labels.unsent(notes.length)),
+    notes.length > 1 && h('button', {
+      type: 'button', className: action, 'aria-label': labels.previous, onClick: () => move(-1),
+    }, '‹'),
+    notes.length > 1 && h('button', {
+      type: 'button', className: action, 'aria-label': labels.next, onClick: () => move(1),
+    }, '›'),
+    h('div', { className: 'min-w-0 flex-1' },
+      h('blockquote', { className: 'truncate text-muted-foreground' }, current.quote),
+      current.comment && h('div', { className: 'truncate' }, current.comment)),
+    h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, text: current.comment ?? '' }) }, labels.edit),
+    h('button', { type: 'button', className: action, onClick: remove }, labels.remove)))
+  return { controls, onKeyDown, marks }
+}
+
+interface EditorProps {
+  draft: NonNullable<ReviewMemory['draft']>
+  insert: Review['insert']
+  blocked: boolean
+  change: (text: string) => void
+  keep: (note: Annotation) => void
+  finish: () => void
+}
+
+function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function confirm() {
+    if (busy) return
+    const note = withComment(draft.note, draft.text)
+    if (insert) {
+      if (blocked) return
+      setBusy(true)
+      setFailed(false)
+      try {
+        if (!await insert(note)) return setFailed(true)
+      } catch {
+        return setFailed(true)
+      } finally {
+        setBusy(false)
+      }
+    } else {
+      keep(note)
+    }
+    finish()
+  }
+
+  return h('div', {
+    className: 'flex w-full min-w-0 flex-col gap-1',
+    onKeyDown: event => {
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!busy) finish()
+    },
+  },
+    h('blockquote', { className: 'truncate border-s-2 ps-2' }, draft.note.quote),
+    h('textarea', {
+      rows: 2, readOnly: busy, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
+      className: 'resize-y rounded border bg-background p-1 text-sm', value: draft.text,
+      onInput: (event: React.FormEvent<HTMLTextAreaElement>) => change(event.currentTarget.value),
+    }),
+    !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
+    failed && h('span', { role: 'alert' }, labels.failed),
+    h('div', null, h('button', {
+      type: 'button', className: primary, disabled: busy || (!!insert && blocked), onClick: confirm,
+    }, insert ? labels.insert : labels.keep),
+    h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel)))
+}

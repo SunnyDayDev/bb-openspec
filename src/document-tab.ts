@@ -1,16 +1,17 @@
+import type { ReviewMemory } from './review.ts'
 import { refreshButton, useVerified } from './refresh.ts'
 import type { Bookmark } from './reading-position.ts'
 import { Markdown } from './markdown.ts'
 import { classify } from './catalog.ts'
 import { createElement as h, useEffect, useMemo, useState } from 'react'
-import { experimental_useAppPanel, experimental_useTabVisible, experimental_useRpcQuery, type ExperimentalThreadActionTabProps } from '@get-bb/plugin-sdk/app'
+import { experimental_copyToClipboard, experimental_useAppPanel, experimental_useTabVisible, experimental_useRpcQuery, type ExperimentalThreadActionTabProps } from '@get-bb/plugin-sdk/app'
 import type { z } from 'zod'
 import { documentParams, queries } from './activation.ts'
 import { messages } from './messages.ts'
 
 const { viewer: labels, catalog } = messages()
 export const documentTab = { id: 'document', context: { kind: 'thread' }, availability: 'action' } as const
-const bookmarks = new Map<string, Bookmark>()
+const tabs = new Map<string, { bookmark: Bookmark, memory: ReviewMemory }>()
 const fragments = new Map<string, string>()
 type Input = z.infer<typeof queries.document.input>
 
@@ -41,7 +42,7 @@ export function closeDocument({ threadId, environment, params }: ExperimentalThr
   const parsed = documentParams.safeParse(params)
   if (!parsed.success || !environment) return
   const id = identity({ threadId, environmentId: environment.id, ...parsed.data })
-  bookmarks.delete(id)
+  tabs.delete(id)
   fragments.delete(id)
 }
 
@@ -52,8 +53,8 @@ function status(message: string) {
 function Reader({ threadId, environmentId, path, scopeId }: Input) {
   const panel = experimental_useAppPanel()
   const id = identity({ threadId, environmentId, scopeId, path })
-  const [bookmark] = useState<Bookmark>(() => bookmarks.get(id) ?? {})
-  useEffect(() => { bookmarks.set(id, bookmark) }, [id, bookmark])
+  const [tab] = useState(() => tabs.get(id) ?? { bookmark: {}, memory: {} })
+  useEffect(() => { tabs.set(id, tab) }, [id, tab])
   const input = useMemo(() => ({ threadId, environmentId, path, scopeId }), [threadId, environmentId, path, scopeId])
   const { data, error, refetch, isFetching } = experimental_useRpcQuery({ contract: queries, method: 'document', input })
   const ready = useVerified(input, refetch)
@@ -70,8 +71,8 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
     return h('div', { className: 'flex items-center gap-1 p-2' }, status(message), refresh)
   }
   return h(Markdown, {
-    refresh, stale: result === 'temporary',
-    ...snapshot, path, bookmark, tasks: classify(path)?.kind === 'tasks',
+    refresh, review: { scope: input, memory: tab.memory, copy: experimental_copyToClipboard }, stale: result === 'temporary',
+    ...snapshot, path, bookmark: tab.bookmark, tasks: classify(path)?.kind === 'tasks',
     openDocument: (path, fragment) => openDocument(panel, { threadId, environmentId, scopeId, path }, fragment),
     takeFragment() {
       const fragment = fragments.get(id)

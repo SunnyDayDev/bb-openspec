@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict'
+import test, { after, afterEach } from 'node:test'
+import { annotate, withComment } from '../src/annotation.ts'
+import { JSDOM } from 'jsdom'
+import { createElement as h } from 'react'
+import { Markdown } from '../src/markdown.ts'
+import type { Annotation } from '../src/annotation.ts'
+
+const scope = { threadId: 't', environmentId: 'e', scopeId: 's', path: 'openspec/specs/a/spec.md' }
+const passage = {
+  quote: '😀', revision: 'v1', section: 'One',
+  start: { offset: 7, line: 2, column: 1 }, end: { offset: 9, line: 2, column: 3 },
+}
+
+test('repeated passages have independent identities and stable source coordinates', () => {
+  const first = annotate(scope, passage)!
+  const second = annotate(scope, passage)!
+  const other = annotate({ ...scope, path: 'openspec/changes/a/tasks.md' }, passage)!
+  assert.equal(new Set([first.id, second.id, other.id]).size, 3)
+  assert.equal(other.path, 'openspec/changes/a/tasks.md')
+  const edit = withComment(first, '  Check\nthis')
+  assert.deepEqual(edit, { ...scope, ...passage, id: first.id, comment: '  Check\nthis' })
+  assert.equal(first.comment, undefined)
+  assert.equal(withComment(edit, '  ').comment, undefined)
+})
+
+test('reject blank, empty, unscoped or unsupported annotations', () => {
+  assert.ok(!annotate(scope, { ...passage, quote: ' \n' }))
+  assert.ok(!annotate(scope, { ...passage, end: passage.start }))
+  assert.ok(!annotate({ ...scope, path: '../spec.md' }, passage))
+  assert.ok(!annotate({ ...scope, scopeId: '' }, passage))
+  assert.ok(!annotate(scope, { ...passage, revision: '' }))
+})
+
+const dom = new JSDOM()
+Object.assign(globalThis, { window: dom.window, document: dom.window.document })
+const { render, act, cleanup, fireEvent } = await import('@testing-library/react')
+afterEach(cleanup)
+after(() => dom.window.close())
+
+function show(source: string, insert?: (note: Annotation) => Promise<boolean>) {
+  const view = render(h(Markdown, { source, revision: 'v1', path: scope.path,
+    review: { scope, copy: async () => true, insert } }))
+  const article = view.getByRole('article')
+  function click(name: string) {
+    fireEvent.click(view.getByRole('button', { name }))
+  }
+  function prepare(start: Node, left = 0, end = start, right = end.textContent!.length) {
+    document.getSelection()!.setBaseAndExtent(start, left, end, right)
+    fireEvent(document, new window.Event('selectionchange'))
+    click('Add to Chat…')
+  }
+  function type(value: string) {
+    fireEvent.input(view.getByRole('textbox'), { target: { value } })
+  }
+  return { ...view, article, click, prepare, type }
+}
+
+test('failed insertion retains the exact input and stable annotation for retry', async () => {
+  const attempts: Annotation[] = []
+  const view = show('# One\r\n😀', async note => {
+    attempts.push(note)
+    if (attempts.length === 1) throw Error('private')
+    return attempts.length === 3
+  })
+  view.prepare(view.article.querySelector('p span')!.firstChild!)
+  view.type('  check\nthis')
+  for (let i = 0; i < 2; i++) {
+    await act(async () => view.click('Add to Chat'))
+    view.getByText('Could not add to chat. Try again.')
+    assert.ok(!view.container.textContent?.includes('private'))
+    assert.equal((view.getByRole('textbox') as HTMLTextAreaElement).value, '  check\nthis')
+  }
+  await act(async () => view.click('Add to Chat'))
+  assert.ok(!view.queryByRole('textbox'))
+  assert.equal(attempts.length, 3)
+  for (const note of attempts) assert.deepEqual(note, {
+    ...scope, ...passage, id: attempts[0].id, comment: '  check\nthis',
+  })
+})
+
+test('manage overlapping notes independently through find and formatted selections', () => {
+  const view = show('# One\r\nThe **quick** fox')
+  const paragraph = view.article.querySelector('p')!
+  const marked = () => Array.from(paragraph.querySelectorAll('[data-review]'), el => el.textContent).join('')
+  view.prepare(paragraph.firstChild!.firstChild!, 1, paragraph.querySelector('strong span')!.firstChild!, 4)
+  view.type('First')
+  view.click('Keep locally')
+  assert.equal(marked(), 'he quic')
+  view.click('Find in document')
+  fireEvent.input(view.getByRole('searchbox'), { target: { value: 'quick f' } })
+  const hits = paragraph.querySelectorAll('mark[aria-current]')
+  view.prepare(hits[0].firstChild!, 2, hits[hits.length - 1].firstChild!)
+  view.type('Second')
+  view.click('Keep locally')
+  assert.equal(marked(), 'he quick f')
+  view.getByText('Unsent · 2')
+  view.getByText('Second')
+  view.click('Edit')
+  view.type('Updated')
+  view.click('Keep locally')
+  view.getByText('Updated')
+  view.click('Previous annotation')
+  view.getByText('First')
+  view.click('Delete')
+  view.getByText('Updated')
+  assert.equal(marked(), 'ick f')
+  view.click('Delete')
+  assert.equal(marked(), '')
+  assert.equal(paragraph.textContent, 'The quick fox')
+  assert.ok(paragraph.querySelector('mark[aria-current]'))
+})
+
+test('cancel and Escape restore the article without changing earlier comments', () => {
+  const view = show('Try this')
+  const start = () => view.prepare(view.article.querySelector('span')!.firstChild!)
+  start()
+  view.click('Cancel')
+  assert.ok(!view.queryByRole('textbox'))
+  assert.ok(document.activeElement === view.article)
+  start()
+  view.type('Keep this')
+  view.click('Keep locally')
+  view.click('Edit')
+  view.type('Discard this')
+  const field = view.getByRole('textbox')
+  assert.ok(fireEvent.keyDown(field, { key: 'Escape', isComposing: true }))
+  assert.ok(!fireEvent.keyDown(field, { key: 'Escape' }))
+  view.getByText('Keep this')
+  assert.ok(document.activeElement === view.article)
+})
+
+test('review across a fold highlights only visible text even after expansion', () => {
+  const view = show('# One\r\nstart\r\n## Fold\r\nhidden\r\n# Two\r\nend')
+  fireEvent.click(view.getByRole('heading', { name: 'Fold' }))
+  view.prepare(view.getByText('start').firstChild!, 0, view.getByText('end').firstChild!)
+  view.click('Expand all')
+  const marked = () => Array.from(view.article.querySelectorAll('[data-review]'), el => el.textContent)
+  assert.deepEqual(marked(), ['start', 'Fold', 'Two', 'end'])
+  view.click('Keep locally')
+  assert.deepEqual(marked(), ['start', 'Fold', 'Two', 'end'])
+})
+
+test('stale and blank selections cannot start a review, and a new revision blocks an open insertion', () => {
+  let calls = 0
+  const review = { scope, memory: {}, copy: async () => true, insert: async () => { calls++; return true } }
+  const doc = (revision: string, stale = false) => h(Markdown, { revision, stale, source: 'a b', review })
+  const view = render(doc('v1', true))
+  const span = view.getByText('a b').firstChild!
+  const select = (left: number) => {
+    document.getSelection()!.setBaseAndExtent(span, left, span, 2)
+    fireEvent(document, new window.Event('selectionchange'))
+  }
+  select(0)
+  assert.ok(!view.queryByRole('button', { name: 'Add to Chat…' }))
+  view.rerender(doc('v1'))
+  select(1)
+  assert.ok(!view.queryByRole('button', { name: 'Add to Chat…' }))
+  select(0)
+  fireEvent.click(view.getByRole('button', { name: 'Add to Chat…' }))
+  fireEvent.input(view.getByRole('textbox'), { target: { value: 'keep' } })
+  view.rerender(doc('v2'))
+  assert.equal((view.getByRole('textbox') as HTMLTextAreaElement).value, 'keep')
+  assert.ok(view.getByRole('button', { name: 'Add to Chat' }).hasAttribute('disabled'))
+  assert.equal(calls, 0)
+  assert.ok(!view.getByRole('article').querySelector('[data-review]'))
+})
