@@ -4,7 +4,7 @@ import { filterCatalog, groupCatalog, sortOrders, type CatalogDocument, type Doc
 import type { Navigation } from './navigation.ts'
 import { messages } from './messages.ts'
 
-const { catalog: labels, settings } = messages()
+const { catalog: labels, settings, progress } = messages()
 const icons = {
   proposal: 'FileText', design: 'Compass', tasks: 'ListChecks', delta: 'FileDiff', canonical: 'BookOpen',
 }
@@ -14,11 +14,19 @@ function icon(name: string) {
   return h(Icon, { name, 'aria-hidden': true, className: 'size-3.5 shrink-0 text-muted-foreground' })
 }
 
+function rowLabel(title: string, value?: string) {
+  return h(Fragment, null,
+    h('bdi', { className: 'truncate' }, title),
+    value && ' ',
+    value && h('span', { className: 'ms-auto shrink-0 tabular-nums text-muted-foreground' }, value),
+  )
+}
+
 function documentRow(file: CatalogDocument, open: TreeProps['open']) {
   const title = file.capability ?? labels[file.kind]
   return h('li', { key: file.path }, h('button', {
     type: 'button', title, className: control + ' w-full', onClick: () => open(file, title),
-  }, icon(icons[file.kind]), h('bdi', { className: 'truncate' }, title)))
+  }, icon(icons[file.kind]), rowLabel(title, file.progress && progress.counts(file.progress))))
 }
 
 interface TreeProps {
@@ -54,7 +62,7 @@ export function CatalogTree({ documents, choices, update, open }: TreeProps) {
     setCollapsed(next)
   }
 
-  function group(id: string, title: string, children: () => ReactNode) {
+  function group(id: string, title: string, children: () => ReactNode, value?: string) {
     const expanded = !collapsed.has(id)
     return h('li', { key: id },
       h('button', {
@@ -65,7 +73,7 @@ export function CatalogTree({ documents, choices, update, open }: TreeProps) {
           else next.delete(id)
           setCollapsed(next)
         },
-      }, icon(expanded ? 'ChevronDown' : 'ChevronRight'), h('bdi', { className: 'truncate' }, title)),
+      }, icon(expanded ? 'ChevronDown' : 'ChevronRight'), rowLabel(title, value)),
       expanded && h('ul', { className: 'ms-2 border-s border-border ps-2' }, children()),
     )
   }
@@ -101,7 +109,7 @@ export function CatalogTree({ documents, choices, update, open }: TreeProps) {
             group('change/' + change.name, change.name, () => [
               ...change.artifacts.map(row),
               change.specs.length > 0 && group('specs/' + change.name, labels.specs, () => change.specs.map(row)),
-            ]))),
+            ], change.progress && progress.percent(change.progress)))),
           specifications.length > 0 && group('specifications', labels.specifications, () => specifications.map(row)),
         ),
   )

@@ -33,6 +33,7 @@ export type CatalogDocument = DocumentMetadata & NonNullable<ReturnType<typeof c
 interface ChangeGroup {
   name: string
   mtimeMs: number | null
+  progress?: TaskCounts
   artifacts: CatalogDocument[]
   specs: CatalogDocument[]
 }
@@ -77,6 +78,7 @@ export function groupCatalog(documents: readonly DocumentMetadata[], sort: SortO
     if (file.mtimeMs !== null && (group.mtimeMs === null || file.mtimeMs > group.mtimeMs)) {
       group.mtimeMs = file.mtimeMs
     }
+    if (file.kind === 'tasks' && file.progress) group.progress = file.progress
     if (file.kind === 'delta') group.specs.push(file)
     else group.artifacts.push(file)
   }

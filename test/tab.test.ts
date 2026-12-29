@@ -605,3 +605,37 @@ test('refresh progress only for the active Tasks document', async t => {
   await act(async () => t.mock.timers.tick(5000))
   assert.equal(tasks.queryByRole('meter'), null)
 })
+
+test('show progress in full and scoped trees through disclosure and sibling searches', async () => {
+  const { tab } = await registration()
+  for (const view of ['all', 'current']) {
+    const documents = [
+      { path: 'openspec/changes/edit/tasks.md', mtimeMs: 3, progress: { done: 2, total: 3 } },
+      ...inventory.documents.slice(0, view === 'all' ? 4 : 2),
+    ]
+    const slot = renderSlot(tab, props, {
+      experimental_rpcContract: queries,
+      rpc: {
+        activation: () => 'detected', saveNavigation: () => 'saved',
+        catalog: () => ({ ...inventory, documents, navigation: { ...initial.navigation, view } }),
+      },
+    })
+    try {
+      await slot.findByText('Tasks')
+      const group = slot.getByRole('button', { name: 'edit 67%' })
+      slot.getByRole('button', { name: 'Tasks 2/3' })
+      assert.equal(!!slot.queryByText('alpha'), view === 'all')
+      fireEvent.click(group)
+      assert.equal(group.getAttribute('aria-expanded'), 'false')
+      assert.equal(slot.queryByText('2/3'), null)
+      const search = slot.getByRole('searchbox')
+      fireEvent.input(search, { target: { value: 'cart' } })
+      slot.getByRole('button', { name: 'edit 67%' })
+      assert.equal(slot.queryByText('2/3'), null)
+      fireEvent.input(search, { target: { value: '67%' } })
+      slot.getByText('No matching specs.')
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+})
