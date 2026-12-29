@@ -17,7 +17,7 @@
 
 - [x] 3.1 Verify the initial session, empty action, saved view, opening without attaching and shared navigation.
 - [x] 3.2 Verify exact accessible touch indicators in the session and document both views.
-- [ ] 3.3 Review scenario evidence and run strict validation and full plugin checks.
+- [x] 3.3 Review scenario evidence and run strict validation and full plugin checks.
 
 ## Workflow follow-up
 
