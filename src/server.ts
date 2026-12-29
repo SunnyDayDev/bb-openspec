@@ -4,7 +4,7 @@ import { Membership } from './session.ts'
 import { stateKey } from './state-key.ts'
 import type { BbPluginApi } from '@get-bb/plugin-sdk'
 import { monitorReads } from './watch-reads.ts'
-import { queries } from './activation.ts'
+import { membership, queries } from './activation.ts'
 import { hostContract, hostSignals } from './host-contract.ts'
 
 async function resolveWorkspace(bb: BbPluginApi, threadId: string, environmentId: string, signal: AbortSignal) {
@@ -28,7 +28,7 @@ function navigationKey(input: { threadId: string, environmentId: string }, root:
 export default function plugin(bb: BbPluginApi): void {
   const host = bb.hosts.experimental_client({ contract: hostContract, experimental_signals: hostSignals })
   async function load(scopeId: string) {
-    return Membership.restore(await bb.storage.kv.get('session/' + scopeId))
+    return Membership.restore(membership.optional().parse(await bb.storage.kv.get('session/' + scopeId)))
   }
 
   const writes = new Map<string, Promise<'saved' | 'unavailable'>>()
@@ -93,9 +93,13 @@ export default function plugin(bb: BbPluginApi): void {
         return result !== 'unavailable' && result.documents.some(file => file.path === path)
       })
       if (verified !== true) return 'unavailable'
-      const session = await load(scopeId)
-      session[action](path)
-      await bb.storage.kv.set('session/' + scopeId, session.snapshot())
+      try {
+        const session = await load(scopeId)
+        session[action](path)
+        await bb.storage.kv.set('session/' + scopeId, session.snapshot())
+      } catch {
+        return 'unavailable'
+      }
       bb.rpc.experimental_invalidate(queries.session.tags(input))
       return 'saved'
     },

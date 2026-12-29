@@ -418,3 +418,21 @@ test('restore manually attached changes after plugin restart', async t => {
     members: ['openspec/changes/edit'], touched: [],
   })
 })
+
+test('reject invalid session data and fail closed on storage errors until retry', async t => {
+  const { bb, harness, catalog } = setup(t)
+  const { scopeId } = await catalog() as { scopeId: string }
+  const input = { ...scope, scopeId }
+  const path = 'openspec/specs/store/spec.md'
+  const read = () => harness.behavior.callRpc('session', input)
+  const detach = () => harness.behavior.callRpc('updateSession', { ...input, path, action: 'detach' })
+  const get = t.mock.method(bb.storage.kv, 'get', async () => ({ members: [path], touched: ['openspec/changes/edit/design.md'] }))
+  assert.equal(await read(), 'unavailable')
+  assert.equal(await detach(), 'unavailable')
+  get.mock.restore()
+  const set = t.mock.method(bb.storage.kv, 'set', async () => { throw new Error('private storage detail') })
+  assert.equal(await detach(), 'unavailable')
+  set.mock.restore()
+  assert.equal(await detach(), 'saved')
+  assert.deepEqual(await read(), { members: [], touched: [] })
+})
