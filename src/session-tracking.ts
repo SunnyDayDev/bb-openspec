@@ -8,7 +8,7 @@ import type { HostDocument } from './catalog-cache.ts'
 import { Membership } from './session.ts'
 
 type Context = Scope & { scopeId: string }
-type Action = { path: string, action: 'attach' | 'detach' } | { action: 'clear' }
+type Action = { path: string, action: 'attach' | 'detach' | 'review' } | { action: 'clear' }
 type Scoped = <T>(input: Scope, signal: AbortSignal,
   operation: (root: string, hostId: string, createdAt: number) => Promise<T>) => Promise<T | 'unavailable'>
 
@@ -124,17 +124,19 @@ export function trackSessions(
         session.clear()
       }
       const targets = new Set(paths)
-      if (update?.action === 'attach') targets.add(update.path)
+      const adding = update?.action === 'attach' || update?.action === 'review'
+      if (adding) targets.add(update.path)
       let documents: HostDocument[] = []
       if (targets.size) {
         const scan = await host.call('catalog', { root, paths: [...targets], identities: true }, { hostId, signal })
         documents = scan === 'unavailable' ? [] : scan.documents
         const verified = new Set(documents.map(file => file.path))
-        if (update?.action === 'attach' && !verified.has(update.path)) throw new Error()
+        if (adding && !verified.has(update.path)) throw new Error()
         for (const path of paths) if (!verified.has(path)) paths.delete(path)
       }
       for (const path of paths) session.touch(path)
-      if (update && update.action !== 'clear') session[update.action](update.path)
+      if (update?.action === 'review') session.touch(update.path)
+      else if (update && update.action !== 'clear') session[update.action](update.path)
       session.remember(documents)
       return {
         session, recent, pages,
