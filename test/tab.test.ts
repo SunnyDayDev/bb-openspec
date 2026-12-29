@@ -1490,3 +1490,18 @@ test('moving a local note to a recovered composer leaves just the draft review',
   assert.equal(slot.inspection.composer.text, '')
   assert.ok(!slot.queryByText(/Unsent/))
 })
+
+test('a submitting composer retains the quote for retry without changing draft or session', async t => {
+  const tab = await documentTab()
+  const slot = renderSlot(tab, chatTab, {
+    composer: { scope: chatScope, isSubmitting: true, text: 'Original' },
+    experimental_rpcContract: queries, rpc: { document: () => snapshot },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  selectPassage((await slot.findByText(snapshot.source)).firstChild!)
+  fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add to Chat' })) })
+  slot.getByText('Could not add to chat. Try again.')
+  assert.equal(slot.inspection.composer.text, 'Original')
+  assert.deepEqual(slot.inspection.rpcCalls.map(call => call.method), ['document'])
+})
