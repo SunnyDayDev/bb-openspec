@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { parseMarker, reviewProvider } from '../src/review-marker.ts'
 import test from 'node:test'
 import { inline, readLine } from '../src/review-line.ts'
 
@@ -35,4 +36,16 @@ test('distinguish relocated and outdated quotes without losing the original loca
   assert.equal(stale, ' Outdated · "openspec/specs/a/spec.md" 2:1–2:5 · Moved to: "openspec/specs/new/spec.md" · Quote: "word"')
   assert.equal(readLine(stale, offsets)?.outdated, true)
   assert.equal(readLine(stale, offsets)?.movedTo, path)
+})
+
+test('copied markers validate offset metadata without disclosing any feedback', () => {
+  const prefix = ['v3', note.id, note.scopeId, note.revision, '-', '0'].join('.') + '.'
+  const id = prefix + '4-8.-.4-5.7-8'
+  assert.deepEqual(reviewProvider.resolve(id), { context: 'OpenSpec marker. Review content is visible in the message.' })
+  assert.deepEqual(parseMarker(id)?.offsets, {
+    start: 4, end: 8, visible: [{ start: 4, end: 5 }, { start: 7, end: 8 }],
+  })
+  for (const suffix of ['4-8', '8-4.-', '4-8.3-3', '4-8.-.4-6.5-8', '4-8.-.4-9', '4-9007199254740992.-', '4-8.-.private']) {
+    assert.throws(() => reviewProvider.resolve(prefix + suffix), /^Error: Invalid OpenSpec review marker\.$/)
+  }
 })
