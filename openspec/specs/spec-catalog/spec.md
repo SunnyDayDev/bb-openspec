@@ -8,7 +8,7 @@ Help reviewers inspect active changes and canonical specifications in the curren
 
 ### Requirement: Discover supported documents
 
-The catalog SHALL use only metadata of supported regular files under the verified thread workspace's own `openspec/` directory, without reading contents or editing files.
+The catalog SHALL discover documents using only metadata of supported regular files under the verified thread workspace's own `openspec/` directory, without editing files. After discovery only verified active Tasks files may be read for progress.
 
 #### Scenario: Supported paths and incomplete changes
 
@@ -118,3 +118,25 @@ The plugin SHALL restore the chosen view, sort and collapsed groups for the same
 - **WHEN** navigation fields are invalid
 - **THEN** those fields fall back independently while valid choices survive
 - **AND** a failed read or write leaves navigation usable with a generic warning and no private diagnostics
+
+### Requirement: Show change progress
+
+The catalog SHALL show the same whole percentage as the reader on each change and completed and total counts beside Tasks in both All specs and Current session whenever the view is available. Progress SHALL remain read-only.
+
+#### Scenario: Inspect a change in a catalog view
+
+- **WHEN** a listed change has a readable checklist with tasks
+- **THEN** its change row retains the percentage even when collapsed or filtered to a matching sibling
+- **AND** the Tasks row shows the counts without transferring checklist text to the catalog or affecting search or navigation
+
+#### Scenario: Missing, empty or unreadable checklist
+
+- **WHEN** Tasks is absent, empty, unsafe, unreadable or cannot be parsed
+- **THEN** the catalog omits progress for that change without hiding verified entries or revealing diagnostics
+- **AND** another change's progress remains independent
+
+#### Scenario: Refresh progress after saves
+
+- **WHEN** a checklist changes, disappears or becomes readable again
+- **THEN** the next visible catalog refresh reflects the verified result in the current workspace, retaining search and disclosure choices
+- **AND** no counts from a previous workspace are reused
