@@ -63,7 +63,11 @@ const watches = new Map<string, Registration>()
 async function release(id: string) {
   const watch = watches.get(id)
   watches.delete(id)
-  await watch?.subscription?.dispose()
+  try {
+    await watch?.subscription?.dispose()
+  } catch {
+    // The callback is detached. Keep native diagnostics on the host.
+  }
   return null
 }
 

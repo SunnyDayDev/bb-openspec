@@ -269,6 +269,32 @@ test('declined or failed monitoring stays silent and allows a fresh check', asyn
   }
 })
 
+test('release the original watch when project, host or worktree changes during startup', async t => {
+  for (const change of [{ projectId: 'other' }, { hostId: 'next' }, { path: '/next' }]) {
+    const { watcher, calls, harness, environment, thread, query } = setup(t)
+    watcher.start = async () => {
+      if (change.projectId) Object.assign(thread, change)
+      Object.assign(environment, change)
+      return true
+    }
+    const { behavior, inspection } = harness
+    const stop = behavior.experimental_watchRpc('activation', { input: scope })
+    await settle()
+    const { input: { id } } = calls[0] as { input: { id: string } }
+    assert.deepEqual(calls, [
+      { method: 'watch', input: { id, root: '/linked' }, hostId: 'remote' },
+      { method: 'unwatch', input: { id }, hostId: 'remote' },
+    ])
+    await behavior.experimental_emitHostSignal('remote', 'files', { id, kind: 'rescan-required' })
+    assert.equal(inspection.experimental_rpcInvalidations.length, 1)
+    assert.equal(await query(), 'empty')
+    assert.deepEqual(calls.at(-1), { method: 'probe', input: { root: environment.path }, hostId: environment.hostId })
+    stop()
+    await settle()
+    assert.equal(calls.length, 3)
+  }
+})
+
 test('watch only verified reads and invalidate on authenticated events until the last release', async t => {
   const { calls, harness } = setup(t)
   const { behavior, inspection } = harness

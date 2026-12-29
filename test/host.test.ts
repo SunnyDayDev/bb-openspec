@@ -372,3 +372,29 @@ test('unwatch during registration releases the late subscription without forward
   await host.experimental_call('unwatch', { id })
   assert.equal(disposed, 1)
 })
+
+test('failed registration can retry and obsolete callbacks stay silent after a failed disposal', async t => {
+  const { root } = await workspace(t)
+  const listeners: import('@get-bb/plugin-sdk').ExperimentalHostWatchListener[] = []
+  let disposed = 0
+  const host = experimental_createHostEntryHarness(entry, {
+    async experimental_watch(_, listener) {
+      listeners.push(listener)
+      if (listeners.length === 1) throw new Error('private registration details')
+      return { async dispose() {
+        if (++disposed === 1) throw new Error('private disposal details')
+      } }
+    },
+  })
+  t.after(() => host.experimental_dispose())
+  const id = 'retry'
+  const start = () => host.experimental_call('watch', { root, id })
+  assert.equal(await start(), false)
+  assert.equal(await start(), true)
+  assert.equal(await host.experimental_call('unwatch', { id }), null)
+  assert.equal(await start(), true)
+  for (const send of listeners) await send({ kind: 'rescan-required' })
+  assert.deepEqual(host.experimental_getSignals().map(event => event.payload), [{ id, kind: 'rescan-required' }])
+  await host.experimental_dispose()
+  assert.equal(disposed, 2)
+})

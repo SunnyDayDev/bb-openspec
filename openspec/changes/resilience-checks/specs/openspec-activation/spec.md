@@ -35,3 +35,8 @@ The plugin SHALL use native host notifications while the thread context is obser
 - **WHEN** startup fails or verification identifies a different project, host or workspace
 - **THEN** the old registration cannot trigger further refreshes and any subscription it created is released
 - **AND** a still observed view can recheck the current workspace without revealing diagnostics
+
+#### Scenario: Native cleanup fails
+
+- **WHEN** a native subscription reports an error during removal
+- **THEN** its callbacks stay inactive, the error details remain on the host and a new registration can succeed
