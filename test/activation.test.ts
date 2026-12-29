@@ -627,3 +627,15 @@ test('activation cannot publish a stale workspace after starting its checkpoint'
   })
   assert.equal(await query(), 'unavailable')
 })
+
+test('notify an open session on failed live persistence and retry the same edit', async t => {
+  const { rows, read, notify, harness, bb } = await tracking(t)
+  await read()
+  const fail = t.mock.method(bb.storage.kv, 'set', async () => { throw new Error('private storage detail') })
+  rows.push(completion(1, { changes: [{ kind: 'add', path: spec }] }))
+  await notify()
+  assert.equal(harness.inspection.experimental_rpcInvalidations.length, 1)
+  assert.equal(await read(), 'unavailable')
+  fail.mock.restore()
+  assert.deepEqual(await read(), { members: [spec], touched: [spec] })
+})

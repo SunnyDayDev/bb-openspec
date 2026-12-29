@@ -155,7 +155,10 @@ export function trackSessions(
       bb.rpc.experimental_invalidate(queries.session.tags(context))
       return
     }
-    await run(context, lifecycle.signal)
+    const result = await run(context, lifecycle.signal)
+    if (result === 'unavailable' && !lifecycle.signal.aborted) {
+      bb.rpc.experimental_invalidate(queries.session.tags(context))
+    }
   })
   return {
     run,
