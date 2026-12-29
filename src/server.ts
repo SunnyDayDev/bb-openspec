@@ -50,16 +50,14 @@ export default function plugin(bb: BbPluginApi): void {
 
   const sessions = trackSessions(bb, host, scoped, navigationKey)
   bb.rpc.register(queries, {
-    async activation(input, { experimental_signal: signal }) {
-      const result = await scoped(input, signal, async (root, hostId) => ({
-        status: await host.call('probe', { root }, { hostId, signal }),
-        scopeId: navigationKey(input, root, hostId),
-      }))
-      if (result === 'unavailable') return result
-      if (result.status === 'empty' || result.status === 'detected') {
-        await sessions.start({ ...input, scopeId: result.scopeId })
-      }
-      return result.status
+    activation(input, { experimental_signal: signal }) {
+      return scoped(input, signal, async (root, hostId) => {
+        const status = await host.call('probe', { root }, { hostId, signal })
+        if (status === 'empty' || status === 'detected') {
+          await sessions.start({ ...input, scopeId: navigationKey(input, root, hostId) }, signal)
+        }
+        return status
+      })
     },
     document(input, { experimental_signal }) {
       const signal = monitors.document(input, experimental_signal)

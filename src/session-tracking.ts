@@ -159,8 +159,8 @@ export function trackSessions(
   })
   return {
     run,
-    async start(input: Context) {
-      if (active.get(input.threadId)?.scopeId !== input.scopeId) await run(input, lifecycle.signal)
+    async start(input: Context, signal: AbortSignal) {
+      if (active.get(input.threadId)?.scopeId !== input.scopeId) await run(input, signal)
     },
   }
 }

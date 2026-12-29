@@ -618,3 +618,12 @@ test('a live update from a different environment breaks continuity for the origi
   })
   assert.deepEqual(await read(), { members: [], touched: [] })
 })
+
+test('activation cannot publish a stale workspace after starting its checkpoint', async t => {
+  const { query, environment, harness } = await tracking(t)
+  harness.inspection.sdk.stub('threads.events.list', () => {
+    Object.assign(environment, { path: '/other' })
+    return []
+  })
+  assert.equal(await query(), 'unavailable')
+})
