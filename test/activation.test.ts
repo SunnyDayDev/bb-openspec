@@ -499,6 +499,22 @@ async function tracking(t: TestContext, onProbe?: () => void) {
   }
 }
 
+test('agent edit opt-out retains members and allows manual and review actions', async t => {
+  const { harness, input, read, rows, notify, calls } = await tracking(t)
+  const update = (path: string, action: string) =>
+    harness.behavior.callRpc('updateSession', { ...input, path, action })
+  assert.equal(await update(spec, 'attach'), 'saved')
+  await harness.behavior.setSettings({ attachOnAgentEdit: false })
+  const before = calls.length
+  rows.push(completion(1, { changes: [spec, design].map(path => ({ path, kind: 'update' })) }))
+  await notify()
+  assert.deepEqual(await read(), { members: [spec], touched: [], trackingDisabled: true })
+  assert.equal(calls.length, before)
+  assert.equal(await update(spec, 'detach'), 'saved')
+  assert.equal(await update(design, 'review'), 'saved')
+  assert.deepEqual(await read(), { members: ['openspec/changes/edit'], touched: [design], trackingDisabled: true })
+})
+
 test('live completed edits verify new and dirty targets and invalidate the session', async t => {
   const { root, rows, query, notify, read, harness, calls } = await tracking(t)
   await query()

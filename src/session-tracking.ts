@@ -121,7 +121,7 @@ export function trackSessions(
       const paths = new Set<string>()
       for (const [token, files] of candidates) {
         recent.push(token)
-        for (const file of files) paths.add(file)
+        if (settings.attachOnAgentEdit) for (const file of files) paths.add(file)
       }
       if (update?.action === 'clear') {
         paths.clear()
@@ -143,7 +143,7 @@ export function trackSessions(
       else if (update && update.action !== 'clear') session[update.action](update.path)
       session.remember(documents)
       return {
-        session, recent, pages,
+        session, recent, pages, trackingDisabled: !settings.attachOnAgentEdit,
         seq: batch?.seq, changed: !!update || candidates.size > 0,
       }
     })
@@ -162,6 +162,7 @@ export function trackSessions(
     if (active.get(threadId) === current) {
       active.set(threadId, { threadId, environmentId: input.environmentId, scopeId, seq: result.seq })
     }
+    if (result.trackingDisabled) return { ...snapshot, trackingDisabled: true as const }
     return unavailable ? { ...snapshot, historyUnavailable: true as const } : snapshot
   }
 
