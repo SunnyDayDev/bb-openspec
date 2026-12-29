@@ -49,6 +49,9 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       empty: 'No supported documents. Add an active change or a specification under the openspec directory.',
     },
     review: {
+      provider: 'OpenSpec review',
+      invalidMarker: 'Invalid OpenSpec review marker.',
+      markerContext: 'OpenSpec marker. Review content is visible in the message.',
       add: 'Add to Chat…',
       insert: 'Add to Chat',
       failed: 'Could not add to chat. Try again.',
