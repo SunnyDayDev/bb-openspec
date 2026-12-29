@@ -146,7 +146,7 @@ export default definePluginApp(app => {
   app.slots.experimental_tab({
     ...documentTab,
     title: text.viewer.launcher,
-    layout: 'padded',
+    layout: 'flush',
     icon: 'FileText',
     useVisible(props: ExperimentalThreadTabProps) {
       const { status } = useActivation(props)

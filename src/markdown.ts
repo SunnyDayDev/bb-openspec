@@ -1,4 +1,4 @@
-import { createElement as h, Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createElement as h, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { locateSelection, sourceMap } from './selection.ts'
 import { messages } from './messages.ts'
 import { isTask, markdown, taskProgress, type TaskCounts } from './task-progress.ts'
@@ -23,6 +23,7 @@ function meter(value: TaskCounts, label: string, key: string) {
 }
 
 function render(source: string, prefix: string, tasks: boolean) {
+  const outline: { id: string, label: string, level: number }[] = []
   function text(from: number, to: number) {
     if (from >= to) return null
     return h('span', { key: from, 'data-from': from }, source.slice(from, to))
@@ -92,8 +93,8 @@ function render(source: string, prefix: string, tasks: boolean) {
     const size = level === 1 ? 'text-lg' : 'text-base'
     const id = prefix + '-' + node.from
     const title = h('h' + level, {
-      id, key: node.from,
-      className: 'mt-3 mb-1 font-semibold ' + size + (accent ? ' border-s-4 ps-2 ' + accent : ''),
+      id, key: node.from, tabIndex: -1,
+      className: 'inline font-semibold ' + size + (accent ? ' border-s-4 ps-2 ' + accent : ''),
     }, inline(node, end - raw.trimStart().length, start + raw.trimEnd().length))
     return { level, id, title, label }
   }
@@ -101,17 +102,18 @@ function render(source: string, prefix: string, tasks: boolean) {
   function documentBlocks(root: SyntaxNode, totals: ReturnType<typeof taskProgress>) {
     const result: ReactNode[] = []
     if (totals) result.push(meter(totals.overall, progress.overall, 'overall'))
-    const groups: { level: number, id: string, children: ReactNode[] }[] = []
+    const groups: { level: number, id: string, grouped: boolean, children: ReactNode[] }[] = []
     const target = () => groups.at(-1)?.children ?? result
 
     function closeGroups(level: number) {
       while (groups.length && groups.at(-1)!.level >= level) {
         const group = groups.pop()!
-        const className = group.level === 3
+        const className = !group.grouped ? 'my-2' : group.level === 3
           ? 'my-2 rounded-md border border-border px-2 pb-1'
           : 'my-2 border-s-2 border-border ps-2'
-        target().push(h('section', {
-          key: group.id, role: 'group', 'aria-labelledby': group.id, className,
+        target().push(h('details', {
+          key: group.id, open: true, className,
+          'aria-labelledby': group.grouped ? group.id : undefined,
         }, group.children))
       }
     }
@@ -125,9 +127,11 @@ function render(source: string, prefix: string, tasks: boolean) {
       const { level, label, title, id } = current
       closeGroups(level)
       const requirement = level === 3 && /^Requirement:\s+\S/.test(label)
-      const scenario = level === 4 && groups.length && /^Scenario:\s+\S/.test(label)
-      if (requirement || scenario) groups.push({ level, id, children: [] })
-      target().push(title)
+      const scenario = level === 4 && groups.at(-1)?.grouped && /^Scenario:\s+\S/.test(label)
+      outline.push({ level, id, label })
+      groups.push({ level, id, grouped: requirement || !!scenario, children: [
+        h('summary', { key: id, className: 'cursor-pointer' }, title),
+      ] })
       const counts = totals?.groups.get(node.from)
       if (counts) target().push(meter(counts, progress.group, id + '-progress'))
     }
@@ -192,10 +196,18 @@ function render(source: string, prefix: string, tasks: boolean) {
 
   try {
     const tree = markdown.parse(source)
-    return documentBlocks(tree.topNode, tasks ? taskProgress(source, tree) : undefined)
+    return { outline, body: documentBlocks(tree.topNode, tasks ? taskProgress(source, tree) : undefined) }
   } catch {
-    return h('pre', { className: 'whitespace-pre-wrap' }, text(0, source.length))
+    return { outline: [], body: h('pre', { className: 'whitespace-pre-wrap' }, text(0, source.length)) }
   }
+}
+
+function reveal(target: HTMLElement, focus: boolean) {
+  for (let section = target.closest('details'); section; section = section.parentElement?.closest('details') ?? null) {
+    section.open = true
+  }
+  if (focus) target.focus({ preventScroll: true })
+  target.scrollIntoView?.({ block: 'center' })
 }
 
 type Snapshot = { source: string, revision: string, tasks?: boolean }
@@ -204,7 +216,7 @@ function Passage({ source, revision, tasks = false }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
   const prefix = useId()
-  const body = useMemo(() => render(map.text, prefix, tasks), [map, prefix, tasks])
+  const { body, outline } = useMemo(() => render(map.text, prefix, tasks), [map, prefix, tasks])
   const [selection, setSelection] = useState<ReturnType<typeof locateSelection>>()
 
   useEffect(() => {
@@ -218,8 +230,26 @@ function Passage({ source, revision, tasks = false }: Snapshot) {
     return () => document.removeEventListener('selectionchange', update)
   }, [map])
 
-  return h(Fragment, null,
-    h('article', { ref, className: 'min-w-0 select-text break-words text-sm leading-relaxed' }, body),
+  function foldAll(open: boolean) {
+    ref.current!.querySelectorAll('details').forEach(section => { section.open = open })
+  }
+
+  return h('div', { className: 'flex h-full min-h-0 flex-col gap-1 p-2' },
+    outline.length > 0 && h('div', { className: 'flex flex-wrap items-center gap-2 text-xs' },
+      h('select', {
+        'aria-label': labels.outline, value: '', className: 'min-w-0 flex-1 bg-background',
+        onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
+          const item = outline[Number(event.currentTarget.value)]
+          reveal(ref.current!.ownerDocument.getElementById(item.id)!, true)
+        },
+      }, h('option', { value: '', disabled: true }, labels.outline),
+      outline.map(({ id, label, level }, i) => h('option', { key: id, value: i },
+        '  '.repeat(level - 1) + labels.section(i + 1, label)))),
+      h('button', { type: 'button', onClick: () => foldAll(false) }, labels.collapse),
+      h('button', { type: 'button', onClick: () => foldAll(true) }, labels.expand)),
+    h('article', {
+      ref, tabIndex: 0, className: 'min-h-0 min-w-0 flex-1 overflow-auto select-text break-words text-sm leading-relaxed',
+    }, body),
     selection && h('div', {
       role: 'status', className: 'sticky bottom-0 select-none border-t bg-background py-1 text-xs text-muted-foreground',
     }, labels.location(selection.start, selection.end)),
