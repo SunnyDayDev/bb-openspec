@@ -14,7 +14,7 @@ Preserve source identity through focus changes and comment edits. Keep the compo
 - Extend the existing location strip with native buttons and an open-book glyph. Use BB's plain text clipboard helper. Keep browser copy shortcuts intact. Report denial and rejection via English resources.
 - Use one compact editor. Add to Chat opens preparation. Without an insertion adapter the only confirmation keeps a local annotation and explains the limitation. An optional callback accepts one complete annotation and reports success or failure. A failed operation keeps the editor open. No bulk action or submission.
 - Keep local annotations and input in open-tab memory under the same opaque scope and path as reading state. A compact indicator navigates individual passages. Hide feedback until verification, restrict highlights to the original revision and clear on explicit close. Render user text through React.
-- Project original ranges onto normalized text runs and split at boundaries alongside find results. A DOM overlay would lose alignment across wrapping and folds. Preserve the source offsets for subsequent selections.
+- Keep separate visible ranges across folded content. Project original ranges onto normalized text runs and split at boundaries alongside find results. A DOM overlay would lose alignment across wrapping and folds. Preserve the source offsets for subsequent selections.
 
 ## Risks / Trade-offs
 

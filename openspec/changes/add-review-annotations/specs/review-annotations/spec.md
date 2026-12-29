@@ -55,6 +55,11 @@ The viewer SHALL mark unsent passages and support individual edits, cancellation
 - **THEN** highlights and indicators identify the unsent fragments while preserving selection mapping and find
 - **AND** editing or deleting one leaves the others intact
 
+#### Scenario: Select across folded content
+
+- **WHEN** a reviewer prepares a quote across a folded section and expands it
+- **THEN** the highlight during preparation and after local confirmation covers only the originally visible quote
+
 #### Scenario: Cancel preparation or edits
 
 - **WHEN** the reviewer cancels or uses Escape in the editor
@@ -64,4 +69,5 @@ The viewer SHALL mark unsent passages and support individual edits, cancellation
 
 - **WHEN** the reviewer switches files, threads or workspaces
 - **THEN** each open document retains its own local feedback on verified return
-- **AND** a different revision never inherits an old highlight and closing the document clears local feedback
+- **AND** another revision labels earlier feedback, omits its highlights and prevents insertion against the new text
+- **AND** closing the document or reloading BB clears local feedback

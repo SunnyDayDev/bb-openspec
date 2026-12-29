@@ -58,9 +58,15 @@ export function locateSelection(article: HTMLElement, range: Range, map: ReturnT
   let start = 0
   let end = 0
   let quote = ''
+  let gap = false
+  let segment = 0
+  const visible: { start: number, end: number }[] = []
   for (const node of selectedText(range)) {
-    if (node.parentElement?.role === 'meter' ||
-        node.parentElement?.closest('details:not([open]) > :not(summary)')) continue
+    if (node.parentElement?.role === 'meter') continue
+    if (node.parentElement?.closest('details:not([open]) > :not(summary)')) {
+      gap = !!first
+      continue
+    }
     const value = node.textContent!
     const left = node === range.startContainer ? range.startOffset : 0
     const right = node === range.endContainer ? range.endOffset : value.length
@@ -69,10 +75,15 @@ export function locateSelection(article: HTMLElement, range: Range, map: ReturnT
     if (!Number.isSafeInteger(offset) || offset < end || node.parentElement?.childNodes.length !== 1 ||
         !map.text.startsWith(value, offset)) return
     const from = offset + left
+    if (gap) {
+      visible.push({ start: segment, end })
+      segment = from
+      gap = false
+    }
     const cell = node.parentElement.closest<HTMLTableCellElement>('th,td')
     if (!first) {
       first = node
-      start = from
+      segment = start = from
     } else if (map.text.slice(end, from).includes('\n')) quote += '\n'
     else if (cell && previousCell && cell !== previousCell) {
       quote += '\t'.repeat(cell.cellIndex - previousCell.cellIndex)
@@ -83,6 +94,7 @@ export function locateSelection(article: HTMLElement, range: Range, map: ReturnT
   }
   if (!first) return
   return {
+    ...(visible.length ? { visible: [...visible, { start: segment, end }] } : {}),
     quote, section: sectionAt(article, first), revision: map.revision,
     start: map.point(start), end: map.point(end),
   }

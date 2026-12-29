@@ -25,7 +25,7 @@ function CopyQuote({ quote, copy }: { quote: string, copy: Copy }) {
 export type ReviewMemory = {
   notes?: Annotation[]
   index?: number
-  editing?: Annotation
+  draft?: { note: Annotation, text: string }
 }
 
 export type Review = {
@@ -50,15 +50,22 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   const memory = review?.memory
   const [notes, setNotes] = useState<Annotation[]>(memory?.notes ?? [])
   const [index, setIndex] = useState(memory?.index ?? 0)
-  const [editing, setEditing] = useState<Annotation | undefined>(memory?.editing)
+  const [draft, setDraft] = useState(memory?.draft)
+  const editing = draft?.note
   useLayoutEffect(() => {
-    if (memory) Object.assign(memory, { notes, index, editing })
-  }, [memory, notes, index, editing])
+    if (memory) Object.assign(memory, { notes, index, draft })
+  }, [memory, notes, index, draft])
 
   const current = notes[index]
-  const marks = useMemo(() => reviewMarks(notes.filter(note => note.revision === map.revision).map(note => ({
-    start: map.normalized(note.start), end: map.normalized(note.end), selected: note === current,
-  }))), [notes, current, map])
+  const marks = useMemo(() => {
+    const active = editing ?? current
+    const passages = editing && editing.id !== current?.id ? [...notes, editing] : notes
+    return reviewMarks(passages.flatMap(note => {
+      if (note.revision !== map.revision) return []
+      const ranges = note.visible ?? [{ start: map.normalized(note.start), end: map.normalized(note.end) }]
+      return ranges.map(range => ({ ...range, selected: note.id === active.id }))
+    }))
+  }, [notes, current, editing, map])
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const earlier = (editing ?? current)?.revision !== map.revision
@@ -67,7 +74,9 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
 
   function begin() {
     if (!review || !selection || !canStart) return
-    setEditing(annotate(review.scope, selection))
+    const note = annotate(review.scope, selection)
+    if (!note) return
+    setDraft({ note, text: '' })
     article.current?.ownerDocument.getSelection()?.removeAllRanges()
   }
 
@@ -95,8 +104,8 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }
 
   async function confirm() {
-    if (!editing || busy) return
-    const note = withComment(editing, editing.comment ?? '')
+    if (!draft || busy) return
+    const note = withComment(draft.note, draft.text)
     if (insert) {
       if (stale || earlier) return
       setBusy(true)
@@ -119,7 +128,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
 
   function finish() {
     setFailed(false)
-    setEditing(undefined)
+    setDraft(undefined)
     article.current?.focus({ preventScroll: true })
   }
 
@@ -137,7 +146,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   !editing && review && selection?.quote.trim() && h(CopyQuote, {
     key: selection.start.offset + '-' + selection.end.offset, quote: selection.quote, copy: review.copy,
   }),
-  editing && h('div', {
+  draft && h('div', {
     className: 'flex w-full min-w-0 flex-col gap-1',
     onKeyDown: event => {
       if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return
@@ -146,11 +155,11 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
       if (!busy) finish()
     },
   },
-    h('blockquote', { className: 'truncate border-s-2 ps-2' }, editing.quote),
+    h('blockquote', { className: 'truncate border-s-2 ps-2' }, draft.note.quote),
     h('textarea', {
       rows: 2, readOnly: busy, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
-      className: 'resize-y rounded border bg-background p-1 text-sm', value: editing.comment ?? '',
-      onInput: (event: React.FormEvent<HTMLTextAreaElement>) => setEditing({ ...editing, comment: event.currentTarget.value }),
+      className: 'resize-y rounded border bg-background p-1 text-sm', value: draft.text,
+      onInput: (event: React.FormEvent<HTMLTextAreaElement>) => setDraft({ ...draft, text: event.currentTarget.value }),
     }),
     !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
     failed && h('span', { role: 'alert' }, labels.failed),
@@ -169,7 +178,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     h('div', { className: 'min-w-0 flex-1' },
       h('blockquote', { className: 'truncate text-muted-foreground' }, current.quote),
       current.comment && h('div', { className: 'truncate' }, current.comment)),
-    h('button', { type: 'button', className: action, onClick: () => setEditing(current) }, labels.edit),
+    h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, text: current.comment ?? '' }) }, labels.edit),
     h('button', { type: 'button', className: action, onClick: remove }, labels.remove)))
   return { controls, onKeyDown, marks }
 }

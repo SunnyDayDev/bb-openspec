@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { after, afterEach } from 'node:test'
 import { annotate, withComment } from '../src/annotation.ts'
+import { JSDOM } from 'jsdom'
+import { createElement as h } from 'react'
+import { Markdown } from '../src/markdown.ts'
+import type { Annotation } from '../src/annotation.ts'
 
 const scope = { threadId: 't', environmentId: 'e', scopeId: 's', path: 'openspec/specs/a/spec.md' }
 const passage = {
@@ -27,12 +31,6 @@ test('reject blank, empty, unscoped or unsupported annotations', () => {
   assert.ok(!annotate({ ...scope, scopeId: '' }, passage))
   assert.ok(!annotate(scope, { ...passage, revision: '' }))
 })
-
-import { JSDOM } from 'jsdom'
-import { createElement as h } from 'react'
-import { after, afterEach } from 'node:test'
-import { Markdown } from '../src/markdown.ts'
-import type { Annotation } from '../src/annotation.ts'
 
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
@@ -130,4 +128,15 @@ test('cancel and Escape restore the article without changing earlier comments', 
   assert.ok(!fireEvent.keyDown(field, { key: 'Escape' }))
   view.getByText('Keep this')
   assert.ok(document.activeElement === view.article)
+})
+
+test('review across a fold highlights only visible text even after expansion', () => {
+  const view = show('# One\r\nstart\r\n## Fold\r\nhidden\r\n# Two\r\nend')
+  fireEvent.click(view.getByRole('heading', { name: 'Fold' }))
+  view.prepare(view.getByText('start').firstChild!, 0, view.getByText('end').firstChild!)
+  view.click('Expand all')
+  const marked = () => Array.from(view.article.querySelectorAll('[data-review]'), el => el.textContent)
+  assert.deepEqual(marked(), ['start', 'Fold', 'Two', 'end'])
+  view.click('Keep locally')
+  assert.deepEqual(marked(), ['start', 'Fold', 'Two', 'end'])
 })
