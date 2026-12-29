@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict'
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test, { type TestContext } from 'node:test'
+import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
+import entry from '../src/host.ts'
+
+async function workspace(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'activation-'))
+  t.after(() => rm(root, { force: true, recursive: true }))
+  const host = experimental_createHostEntryHarness(entry)
+  t.after(() => host.experimental_dispose())
+  return {
+    root,
+    path: join(root, 'openspec'),
+    probe: () => host.experimental_call('probe', { root }),
+  }
+}
+
+test('each direct marker qualifies on its own, even malformed configuration', async t => {
+  for (const name of ['config.yaml', 'config.yml', 'specs', 'changes']) {
+    const { path, probe } = await workspace(t)
+    await mkdir(path)
+    const marker = join(path, name)
+    if (name.startsWith('config')) await writeFile(marker, 'schema: [')
+    else await mkdir(marker)
+    assert.equal(await probe(), 'empty', name)
+  }
+})
+
+test('ignore nested roots, tooling, empty directories, wrong kinds and links', async t => {
+  const { root, path, probe } = await workspace(t)
+  const nested = join(root, 'pkg', 'openspec')
+  await mkdir(join(nested, 'specs'), { recursive: true })
+  await mkdir(join(root, '.agents', 'skills', 'openspec'), { recursive: true })
+  await writeFile(join(root, 'openspec-cli'), '')
+  assert.equal(await probe(), 'absent')
+  await mkdir(path)
+  assert.equal(await probe(), 'absent')
+  await mkdir(join(path, 'config.yaml'))
+  await writeFile(join(path, 'specs'), '')
+  await symlink(join(nested, 'specs'), join(path, 'changes'))
+  await symlink(join(path, 'specs'), join(path, 'config.yml'))
+  assert.equal(await probe(), 'absent')
+
+  const other = await workspace(t)
+  await symlink(nested, other.path)
+  assert.equal(await other.probe(), 'absent')
+})
+
+test('a missing workspace is unavailable, distinct from an absent marker', async t => {
+  const { root, probe } = await workspace(t)
+  await rm(root, { recursive: true })
+  assert.equal(await probe(), 'unavailable')
+})
+
+test('any entry in either marker directory prevents a false empty status', async t => {
+  for (const name of ['changes', 'specs']) {
+    const { path, probe } = await workspace(t)
+    await mkdir(join(path, 'specs'), { recursive: true })
+    await mkdir(join(path, 'changes'))
+    await writeFile(join(path, name, '.keep'), '')
+    assert.equal(await probe(), 'detected')
+  }
+})
+
+test('a confirmed but unreadable marker still qualifies without claiming emptiness', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, async t => {
+  const { path, probe } = await workspace(t)
+  const marker = join(path, 'specs')
+  await mkdir(marker, { recursive: true })
+  await chmod(marker, 0)
+  try {
+    assert.equal(await probe(), 'detected')
+  } finally {
+    await chmod(marker, 0o700)
+  }
+})

@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. The package has server and app entry points. Both deliberately register no product behavior yet.
+bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. Activation is read-only. Catalog and review actions are outside the current implementation.
 
 | Term | Intended meaning |
 | --- | --- |
@@ -31,9 +31,16 @@ Prefer short methods and cohesive classes with few dependencies. Extract an abst
 - [State keys](../src/state-key.ts) encode the state kind, thread, environment, host and workspace root as a tuple. Pass the resolved workspace identity and skip storage when the key is null. Keep keys private because they contain paths. No persistence or workspace access is required to construct them.
 - [Messages](../src/messages.ts) owns runtime text and formatting. Register another language factory in the typed resource map. TypeScript checks missing keys against English. Keep document text and OpenSpec keywords intact when interpolating. Static plugin identity belongs in the BB manifest.
 
+## Activation
+
+The [server](../src/server.ts) accepts only thread and environment IDs. It verifies the association, project and active, ready environment before and after each probe. Only the primary path and explicit host from BB are used, including for Git worktrees. Access failures return a generic unavailable status. The app receives no paths or diagnostics.
+
+The [host probe](../src/host.ts) checks direct markers in the primary workspace's own `openspec/` folder. Regular `config.yaml` and `config.yml` files qualify regardless of contents. So do `specs/` and `changes/` directories. The probe skips symbolic links and nested projects. It checks for a first entry under each marker directory to distinguish empty roots from potential content. If the host can confirm a marker directory but lacks listing permission, the tab reports detection only. Directory identity checks reduce races during a snapshot. Later document reads must independently enforce confinement.
+
+The [app](../src/app.ts) shares a query keyed by thread and environment between the fixed tab and its visibility hook. Each context needs a fresh result, even on a quick return to a cached thread. The visibility hook polls after five idle seconds and cleans up on unmount. The panel uses a live status region and inherits the BB theme.
+
 ## Questions for exploration
 
-- Which project markers count as OpenSpec, and do nested workspaces qualify?
 - Which BB signals distinguish a session edit from a pre-existing working tree change? How should renames, deletions and reverted edits appear?
 - Do the views include active deltas or archived specs? How are missing dates and ties handled?
 - How should an annotation survive a changed document, and who receives it through which BB surface?

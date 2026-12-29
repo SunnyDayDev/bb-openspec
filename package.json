@@ -15,7 +15,8 @@
     },
     "server": "./src/server.ts",
     "skills": [],
-    "app": "./src/app.ts"
+    "app": "./src/app.ts",
+    "host": "./src/host.ts"
   },
   "scripts": {
     "spec:check": "openspec validate --all --strict --no-interactive",
@@ -29,11 +30,13 @@
     "@get-bb/plugin-sdk": "0.6.343",
     "@testing-library/react": "16.3.3",
     "@types/better-sqlite3": "9.6.0",
+    "@types/jsdom": "30.0.0",
     "@types/node": "22.20.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "bb-app": "0.52.1",
     "cron-parser": "5.12.1",
+    "jsdom": "31.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "5.9.3"
@@ -42,5 +45,8 @@
     "@fission-ai/openspec": {
       "skills": "1.11.0"
     }
+  },
+  "dependencies": {
+    "zod": "4.6.7"
   }
 }
