@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. Activation, catalog discovery and document viewing are read-only. Review actions are outside the current implementation.
+bb-openspec will help reviewers read OpenSpec documents in BB, annotate them and pass comments on. The plugin should only activate in projects that use OpenSpec. This is the intended scope. Activation, catalog discovery and document viewing are read-only. Review annotations stay local to open document tabs.
 
 | Term | Intended meaning |
 | --- | --- |
@@ -57,7 +57,7 @@ The server returns navigation with the verified catalog. It derives an opaque ke
 
 ## Questions for exploration
 
-- How should an annotation survive a changed document, and who receives it through which BB surface?
+- How should a previously selected passage be relocated after revision changes?
 
 Check the installed BB SDK before committing to APIs. Resolve questions in the relevant [change](../openspec/README.md) before implementation.
 
@@ -112,3 +112,11 @@ A private BB KV row per opaque scope stores relative member and touch paths, fil
 Complete inventories and confirmed empty activations reconcile saved membership in the thread queue. A partial result cannot establish deletion. A supported surviving sibling keeps its whole change attached. The host can supply private digests of device, inode and birth time for each file and active change directory. A unique identity takes precedence over a reused path. A touched file can follow a move within the same attached change and document role. Copies cannot claim a different path by matching content. Hard links, missing creation times and unreliable inode numbers prevent move detection. Ordinary same-path saves retain state. Separate refreshes cannot distinguish every unobserved deletion and replacement, and a move split across complete scans can require reattachment.
 
 [Session storage](../src/session-store.ts) groups all workspaces and replay pages under an opaque thread prefix. On BB deletion the plugin drops tracking, waits for queued work and removes that prefix, retrying once on transient failure. Archiving only stops tracking. Cleanup depends on event delivery and available storage. A scope-only row from an earlier development build migrates on first verified access. An unvisited legacy digest has no recoverable thread identifier.
+
+## Local review annotations
+
+Select a passage and choose Copy to put the rendered text on the BB clipboard. Add to Chat… or Alt+Enter opens [review controls](../src/review.ts). Chat insertion is unavailable in this build. Keep locally marks the passage with or without a comment. Use the arrows to navigate unsent annotations. Edit and confirm a change, cancel with Escape or delete a single annotation. The viewer never submits messages or modifies the document.
+
+Each [annotation](../src/annotation.ts) has its own UUID and retains the complete selection plus the verified thread, environment, opaque scope and relative path. The viewer projects endpoints back to LF-normalized offsets and splits rendered runs at find and annotation boundaries. A sweep counts overlapping ranges. A solid underline distinguishes the current note from the dotted marks on other passages.
+
+Local notes and the open editor share the reading position's lifetime and scope. On a new revision the old quote and input remain available with a warning and no highlight. Closing the tab or reloading BB discards the notes. Memory use grows with the retained text. The optional insertion callback receives one annotation on explicit confirmation and must check the live context itself. Failure keeps the editor open. Only the test harness supplies a callback.

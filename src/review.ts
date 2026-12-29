@@ -1,7 +1,7 @@
 import { reviewMarks, reveal } from './document-find.ts'
 import type { sourceMap } from './selection.ts'
 import { annotate, withComment, type Annotation, type Passage, type ReviewScope } from './annotation.ts'
-import { createElement as h, useMemo, useState, type RefObject } from 'react'
+import { createElement as h, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
 import { messages } from './messages.ts'
 
 const { review: labels, viewer } = messages()
@@ -22,7 +22,14 @@ function CopyQuote({ quote, copy }: { quote: string, copy: Copy }) {
     notice && h('span', { role: 'status' }, notice))
 }
 
+export type ReviewMemory = {
+  notes?: Annotation[]
+  index?: number
+  editing?: Annotation
+}
+
 export type Review = {
+  memory?: ReviewMemory
   scope: ReviewScope
   copy: Copy
   insert?: (annotation: Annotation) => Promise<boolean>
@@ -40,15 +47,21 @@ const primary = 'inline-flex items-center gap-1 rounded bg-primary px-2 py-1 tex
 
 export function useReview(article: RefObject<HTMLElement | null>, map: ReturnType<typeof sourceMap>,
   review?: Review, selection?: Passage, stale?: boolean) {
-  const [notes, setNotes] = useState<Annotation[]>([])
-  const [index, setIndex] = useState(0)
+  const memory = review?.memory
+  const [notes, setNotes] = useState<Annotation[]>(memory?.notes ?? [])
+  const [index, setIndex] = useState(memory?.index ?? 0)
+  const [editing, setEditing] = useState<Annotation | undefined>(memory?.editing)
+  useLayoutEffect(() => {
+    if (memory) Object.assign(memory, { notes, index, editing })
+  }, [memory, notes, index, editing])
+
   const current = notes[index]
   const marks = useMemo(() => reviewMarks(notes.filter(note => note.revision === map.revision).map(note => ({
     start: map.normalized(note.start), end: map.normalized(note.end), selected: note === current,
   }))), [notes, current, map])
-  const [editing, setEditing] = useState<Annotation>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const earlier = (editing ?? current)?.revision !== map.revision
   const insert = review?.insert
   const canStart = review && !editing && !stale && selection?.quote.trim()
 
@@ -85,7 +98,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     if (!editing || busy) return
     const note = withComment(editing, editing.comment ?? '')
     if (insert) {
-      if (stale) return
+      if (stale || earlier) return
       setBusy(true)
       setFailed(false)
       try {
@@ -116,6 +129,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   },
   target && h('span', { role: 'status', className: 'select-none text-muted-foreground' },
     viewer.location(target.start, target.end)),
+  (editing || current) && earlier && h('span', { role: 'status' }, labels.earlier),
   canStart && h('button', {
     type: 'button', className: action, 'aria-keyshortcuts': 'Alt+Enter', title: labels.shortcut,
     onMouseDown: event => event.preventDefault(), onClick: begin,
@@ -141,7 +155,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
     failed && h('span', { role: 'alert' }, labels.failed),
     h('div', null, h('button', {
-      type: 'button', className: primary, disabled: busy || (!!insert && stale), onClick: confirm,
+      type: 'button', className: primary, disabled: busy || (!!insert && (stale || earlier)), onClick: confirm,
     }, insert ? labels.insert : labels.keep),
     h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel))),
   !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },

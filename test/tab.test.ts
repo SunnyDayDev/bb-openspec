@@ -1216,3 +1216,46 @@ test('prepare a task quote by keyboard and keep it locally without a comment', a
   assert.ok(article.querySelector('input')?.disabled)
   assert.deepEqual(slot.inspection.rpcCalls.map(call => call.method), ['document'])
 })
+
+test('local annotations follow only a verified open document in the same thread and workspace', async () => {
+  const tab = await documentTab()
+  const file = { ...params, path: 'openspec/specs/notes/spec.md' }
+  const first = { ...props, params: file }
+  const second = { ...first, threadId: 't2' }
+  async function visit(input: typeof first, expected?: string, write?: string, changed = false) {
+    const slot = renderSlot(tab, input, {
+      experimental_rpcContract: queries,
+      rpc: { document: () => changed ? { ...snapshot, revision: 'c'.repeat(64) } : snapshot },
+    })
+    try {
+      assert.ok(!slot.queryByRole('textbox'))
+      const article = await slot.findByRole('article')
+      assert.equal(!!article.querySelector('[data-review]'), !!expected && !changed)
+      if (expected) {
+        slot.getByText(expected)
+        if (changed) slot.getByText('From an earlier version.')
+      } else {
+        assert.ok(!slot.queryByText(/Unsent/))
+      }
+      if (write) {
+        selectPassage(article.querySelector('span')!.firstChild!)
+        fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+        fireEvent.input(slot.getByRole('textbox'), { target: { value: write } })
+        fireEvent.click(slot.getByRole('button', { name: 'Keep locally' }))
+      }
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+  await visit(first, undefined, 'First thread')
+  await visit(second, undefined, 'Second thread')
+  await visit({ ...first, params: { ...file, scopeId: 'e'.repeat(64) } })
+  await visit({ ...first, environment: { id: 'e2' } })
+  await visit({ ...first, params })
+  await visit(first, 'First thread')
+  await visit(first, 'First thread', undefined, true)
+  await tab.onClose!(first)
+  await visit(first)
+  await visit(second, 'Second thread')
+  await tab.onClose!(second)
+})
