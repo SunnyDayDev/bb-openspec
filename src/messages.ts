@@ -49,6 +49,12 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       empty: 'No supported documents. Add an active change or a specification under the openspec directory.',
     },
     review: {
+      add: 'Add to Chat…',
+      shortcut: 'Prepare a quote or comment (Alt+Enter)',
+      comment: 'Comment (optional)',
+      keep: 'Keep locally',
+      local: 'Chat unavailable. Notes stay here until you close this tab or reload BB.',
+      unsent: (count: number) => 'Unsent · ' + number.format(count),
       copy: 'Copy',
       copied: 'Copied.',
       copyFailed: 'Could not copy. Try again.',

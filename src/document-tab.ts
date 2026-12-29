@@ -70,7 +70,7 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
     return h('div', { className: 'flex items-center gap-1 p-2' }, status(message), refresh)
   }
   return h(Markdown, {
-    refresh, copy: experimental_copyToClipboard, stale: result === 'temporary',
+    refresh, review: { scope: input, copy: experimental_copyToClipboard }, stale: result === 'temporary',
     ...snapshot, path, bookmark, tasks: classify(path)?.kind === 'tasks',
     openDocument: (path, fragment) => openDocument(panel, { threadId, environmentId, scopeId, path }, fragment),
     takeFragment() {

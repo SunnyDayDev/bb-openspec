@@ -6,15 +6,18 @@ import { join } from 'node:path'
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host'
 import entry from '../src/host.ts'
 import type { ExperimentalTabRegistration, ExperimentalThreadTabProps } from '@get-bb/plugin-sdk/app'
-import { loadPluginApp, renderSlot } from '@get-bb/plugin-sdk/testing/app'
 import { createElement } from 'react'
 import { JSDOM } from 'jsdom'
-import { act, fireEvent, waitFor } from '@testing-library/react'
 import { queries } from '../src/activation.ts'
 import { restoreNavigation } from '../src/navigation.ts'
 
 const dom = new JSDOM()
 Object.assign(globalThis, { window: dom.window, document: dom.window.document })
+// Detect input support with jsdom present, but keep the SDK query cache on Node timers.
+const { act, fireEvent, waitFor } = await import('@testing-library/react')
+Reflect.deleteProperty(globalThis, 'window')
+const { loadPluginApp, renderSlot } = await import('@get-bb/plugin-sdk/testing/app')
+Object.assign(globalThis, { window: dom.window })
 after(() => dom.window.close())
 
 const empty = 'No supported documents. Add an active change or a specification under the openspec directory.'
@@ -1187,4 +1190,29 @@ test('clipboard denial allows retry without private details', async t => {
   slot.getByText('Could not copy. Try again.')
   fireEvent.click(copy)
   await slot.findByText('Copied.')
+})
+
+test('prepare a task quote by keyboard and keep it locally without a comment', async t => {
+  const tab = await documentTab()
+  const file = { ...params, path: 'openspec/changes/notes/tasks.md' }
+  const slot = renderSlot(tab, { ...props, params: file }, {
+    experimental_rpcContract: queries,
+    rpc: { document: () => ({ ...snapshot, source: '## Work\r\n- [ ] **Try this**' }) },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const article = await slot.findByRole('article')
+  selectPassage(article.querySelector('strong span')!.firstChild!)
+  const add = slot.getByRole('button', { name: 'Add to Chat…' })
+  assert.ok(add.querySelector('svg'))
+  assert.ok(!fireEvent.keyDown(article, { key: 'Enter', altKey: true }))
+  const field = slot.getByRole('textbox', { name: 'Comment (optional)' })
+  assert.ok(document.activeElement === field)
+  document.getSelection()!.removeAllRanges()
+  fireEvent(document, new window.Event('selectionchange'))
+  slot.getByText('Chat unavailable. Notes stay here until you close this tab or reload BB.')
+  assert.ok(!slot.queryByRole('button', { name: /send|submit/i }))
+  fireEvent.click(slot.getByRole('button', { name: 'Keep locally' }))
+  slot.getByText('Unsent · 1')
+  assert.ok(article.querySelector('input')?.disabled)
+  assert.deepEqual(slot.inspection.rpcCalls.map(call => call.method), ['document'])
 })
