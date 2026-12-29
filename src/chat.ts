@@ -1,10 +1,11 @@
+import { useSubmission, type SubmissionMemory } from './submission.ts'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { queries } from './activation.ts'
 import { useComposer, useRpc } from '@get-bb/plugin-sdk/app'
-import type { Annotation, ReviewScope } from './annotation.ts'
+import { reviewPath, type Annotation, type ReviewScope } from './annotation.ts'
 import { draftReviews, marker, inline, rewrite } from './draft-review.ts'
 
-export function useChat(input: ReviewScope, revision?: string) {
+export function useChat(input: ReviewScope, memory: SubmissionMemory, revision?: string, fileId?: string) {
   const composer = useComposer()
   const rpc = useRpc<typeof queries>()
   const key = composer.key
@@ -14,7 +15,7 @@ export function useChat(input: ReviewScope, revision?: string) {
       scope.threadId === input.threadId && scope.environmentId === input.environmentId
   }
   const enabled = matches()
-  const lifetime = useMemo(() => ({ active: false }), [input, revision, enabled, composer, key])
+  const lifetime = useMemo(() => ({ active: false }), [input, revision, fileId, enabled, composer, key])
   useLayoutEffect(() => {
     lifetime.active = true
     return () => { lifetime.active = false }
@@ -38,23 +39,39 @@ export function useChat(input: ReviewScope, revision?: string) {
   }
 
   const draft = enabled ? composer.draft : undefined
-  const pending = useMemo(() => draft && draftReviews(draft, input), [draft, input])
+  const pending = useMemo(() => draft && draftReviews(draft, input, fileId), [draft, input, fileId])
+  const submission = useSubmission(memory, enabled ? composer : undefined, pending)
   if (!enabled) return {}
   return {
+    ...submission,
     pending,
     retry: failed ? attach : undefined,
+    reconcile(changes: { original: Annotation, next: Annotation }[]) {
+      if (!ready()) return false
+      composer.replace(current => {
+        let draft = current
+        for (const { original, next } of changes) draft = { ...draft, ...rewrite(draft, original, next) }
+        return draft
+      })
+      return true
+    },
     update(original: Annotation, next?: Annotation) {
       if (!ready()) return false
       composer.replace(current => rewrite(current, original, next))
       return true
     },
     async insert(note: Annotation) {
-      if (!ready() || note.revision !== revision || note.scopeId !== input.scopeId ||
-          note.path !== input.path || note.threadId !== input.threadId || note.environmentId !== input.environmentId) return false
+      if (!ready() || (!note.current && !note.outdated && note.revision !== revision) || note.scopeId !== input.scopeId ||
+          reviewPath(note) !== input.path || note.threadId !== input.threadId || note.environmentId !== input.environmentId) return false
       const fresh = await rpc.call('document', input)
-      if (typeof fresh !== 'object' || fresh.revision !== revision || !ready()) return false
-      composer.insert([composer.text && !composer.text.endsWith('\n') ? '\n' : '', marker(note), inline(note), '\n'], { at: 'end' })
-      void attach()
+      if (!ready()) return false
+      if (revision === 'missing') {
+        if (fresh !== 'missing' || !note.outdated) return false
+      } else if (typeof fresh !== 'object' || fresh.revision !== revision || fresh.fileId !== fileId) return false
+      const pill = marker(note)
+      if (composer.draft.mentions.some(m => m.kind === 'plugin' && m.id === pill.id)) return false
+      composer.insert([composer.text && !composer.text.endsWith('\n') ? '\n' : '', pill, inline(note), '\n'], { at: 'end' })
+      if (revision !== 'missing') void attach()
       return true
     },
   }

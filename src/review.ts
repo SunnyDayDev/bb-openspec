@@ -1,7 +1,10 @@
+import type { SubmissionMemory } from './submission.ts'
+import { passages } from './reconcile.ts'
+import type { Run } from './document-find.ts'
 import { reviewMarks, reveal } from './document-find.ts'
 import type { sourceMap } from './selection.ts'
 import { annotate, withComment, type Annotation, type Passage, type ReviewScope } from './annotation.ts'
-import { createElement as h, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
+import { createElement as h, useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
 import { messages } from './messages.ts'
 
 const { review: labels, viewer } = messages()
@@ -22,16 +25,21 @@ function CopyQuote({ quote, copy }: { quote: string, copy: Copy }) {
     notice && h('span', { role: 'status' }, notice))
 }
 
-export type ReviewMemory = {
+export type ReviewMemory = SubmissionMemory & {
   notes?: Annotation[]
   index?: number
   draft?: { note: Annotation, text: string, chat?: boolean }
 }
 
 export type Review = {
+  fileId?: string
   memory?: ReviewMemory
   pending?: Annotation[]
+  recovering?: Annotation[]
+  submitting?: boolean
+  dismiss?: (id: string) => void
   retry?: () => void
+  reconcile?: (changes: { original: Annotation, next: Annotation }[]) => boolean
   update?: (original: Annotation, next?: Annotation) => boolean
   scope: ReviewScope
   copy: Copy
@@ -49,39 +57,57 @@ const action = 'inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-accent
 const primary = 'inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-primary-foreground'
 
 export function useReview(article: RefObject<HTMLElement | null>, map: ReturnType<typeof sourceMap>,
-  review?: Review, selection?: Passage, stale?: boolean) {
+  runs: Run[], review?: Review, selection?: Passage, stale?: boolean) {
+  const locations = useMemo(() => passages(map, runs), [map, runs])
+  const project = (note: Annotation) => locations.project(note, review?.scope.path ?? note.path)
   const memory = review?.memory
   const [local, setLocal] = useState<Annotation[]>(memory?.notes ?? [])
   const [position, setIndex] = useState(memory?.index ?? 0)
   const [draft, setDraft] = useState(memory?.draft)
-  const notes = useMemo(() => local.concat(review?.pending ?? []), [local, review?.pending])
+  const notes = useMemo(() => local.concat(review?.pending ?? [], review?.recovering ?? []).map(project),
+    [local, review?.pending, review?.recovering, locations, review?.scope.path])
+  const outdated = notes.filter(note => note.outdated).length
   const index = Math.min(position, Math.max(0, notes.length - 1))
-  const editing = draft?.note
+  const editing = useMemo(() => draft && project(draft.note), [draft?.note, locations, review?.scope.path])
   useLayoutEffect(() => {
     if (memory) Object.assign(memory, { notes: local, index, draft })
   }, [memory, local, index, draft])
 
   const [conflict, setConflict] = useState(false)
+  useEffect(() => {
+    if (stale || review?.submitting || !review?.reconcile) return
+    const changes = (review.pending ?? []).map(original => ({ original, next: project(original) }))
+      .filter(({ original, next }) => original.outdated !== next.outdated || original.movedTo !== next.movedTo ||
+        JSON.stringify(original.current) !== JSON.stringify(next.current))
+    if (!changes.length) return
+    try {
+      setConflict(!review.reconcile(changes))
+    } catch {
+      setConflict(true)
+    }
+  }, [locations, review?.pending, review?.submitting, stale])
   const current = notes[index]
-  const inChat = index >= local.length
+  const recovering = index >= local.length + (review?.pending?.length ?? 0)
+  const inChat = index >= local.length && !recovering
+  const locked = index >= local.length && review?.submitting
   const marks = useMemo(() => {
     const active = editing ?? current
-    const passages = editing && !draft?.chat && editing.id !== current?.id ? [...notes, editing] : notes
-    return reviewMarks(passages.flatMap(note => {
-      if (note.revision !== map.revision) return []
-      const ranges = note.visible ?? [{ start: map.normalized(note.start), end: map.normalized(note.end) }]
+    const marked = editing && !draft?.chat && editing.id !== current?.id ? [...notes, editing] : notes
+    return reviewMarks(marked.flatMap(note => {
+      if (note.outdated) return []
+      const ranges = note.visible ?? [{ start: map.normalized((note.current ?? note).start), end: map.normalized((note.current ?? note).end) }]
       if (!ranges.every(({ start, end }) => start >= 0 && start < end && end <= map.text.length)) return []
       return ranges.map(range => ({ ...range, selected: note.id === active.id }))
     }))
   }, [notes, current, editing, draft?.chat, map])
-  const earlier = (editing ?? current)?.revision !== map.revision
+  const earlier = !!(editing ?? current)?.outdated
   const canStart = review && !editing && !stale && selection?.quote.trim()
 
   function begin() {
     if (!review || !selection || !canStart) return
     const note = annotate(review.scope, selection)
     if (!note) return
-    setDraft({ note, text: '' })
+    setDraft({ note: locations.identify(review.fileId ? { ...note, fileId: review.fileId } : note), text: '' })
     article.current?.ownerDocument.getSelection()?.removeAllRanges()
   }
 
@@ -97,20 +123,22 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     const next = (index + delta + notes.length) % notes.length
     setIndex(next)
     const note = notes[next]
-    if (note.revision !== map.revision) return
-    const span = article.current?.querySelector<HTMLElement>('[data-from="' + map.normalized(note.start) + '"]')
+    if (note.outdated) return
+    const span = article.current?.querySelector<HTMLElement>('[data-from="' + map.normalized((note.current ?? note).start) + '"]')
     if (span) reveal(span, false)
   }
 
   function remove() {
-    if (inChat) {
+    if (recovering) {
+      review?.dismiss?.(current.id)
+    } else if (inChat) {
       try {
         if (!review?.update?.(current)) return setConflict(true)
       } catch {
         return setConflict(true)
       }
     } else {
-      setLocal(local.filter(note => note !== current))
+      setLocal(local.filter(note => note.id !== current.id))
     }
     setConflict(false)
     setIndex(Math.max(0, index - 1))
@@ -119,7 +147,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
 
   function keep(note: Annotation) {
     if (current?.id === note.id) {
-      setLocal(local.map(item => item === current ? note : item))
+      setLocal(local.map(item => item.id === current.id ? note : item))
     } else {
       setIndex(local.length)
       setLocal([...local, note])
@@ -127,8 +155,9 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }
 
   async function saveToChat(note: Annotation) {
-    if (draft?.chat) return !!review?.update?.(draft.note, note)
+    if (draft?.chat) return !!review?.update?.(editing!, note)
     if (!await review?.insert?.(note)) return false
+    review?.dismiss?.(note.id)
     setLocal(items => items.filter(item => item.id !== note.id))
     return true
   }
@@ -138,7 +167,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     article.current?.focus({ preventScroll: true })
   }
 
-  const target = editing ?? selection ?? current
+  const target = editing?.current ?? editing ?? selection ?? current?.current ?? current
   const controls = (target || review?.retry) && h('div', {
     className: 'flex max-h-[50%] flex-wrap items-center gap-2 overflow-auto border-t bg-background py-1 text-xs',
   },
@@ -147,7 +176,8 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     h('button', { type: 'button', className: action, onClick: review.retry }, labels.retry)),
   target && h('span', { role: 'status', className: 'select-none text-muted-foreground' },
     viewer.location(target.start, target.end)),
-  (editing || current) && earlier && h('span', { role: 'status' }, labels.earlier),
+  earlier && h('span', { role: 'status' }, labels.earlier),
+  !earlier && outdated > 0 && h('span', { role: 'status' }, labels.outdated(outdated)),
   canStart && h('button', {
     type: 'button', className: action, 'aria-keyshortcuts': 'Alt+Enter', title: labels.shortcut,
     onMouseDown: event => event.preventDefault(), onClick: begin,
@@ -157,7 +187,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }),
   conflict && h('span', { role: 'alert' }, labels.conflict),
   draft && h(Editor, {
-    draft, insert: draft.chat || review?.insert ? saveToChat : undefined, blocked: !!stale || earlier,
+    draft: { ...draft, note: editing! }, insert: draft.chat || review?.insert ? saveToChat : undefined, blocked: !!stale,
     change: text => setDraft({ ...draft, text }), keep, finish,
   }),
   !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
@@ -171,8 +201,10 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     h('div', { className: 'min-w-0 flex-1' },
       h('blockquote', { className: 'truncate text-muted-foreground' }, current.quote),
       current.comment && h('div', { className: 'truncate' }, current.comment)),
-    h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, chat: inChat, text: current.comment ?? '' }) }, labels.edit),
-    h('button', { type: 'button', className: action, onClick: remove }, labels.remove)))
+    locked && h('span', { role: 'status' }, labels.submitting),
+    recovering && !locked && h('span', { role: 'status' }, labels.unconfirmed),
+    !locked && h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, chat: inChat, text: current.comment ?? '' }) }, recovering ? labels.restore : labels.edit),
+    !locked && h('button', { type: 'button', className: action, onClick: remove }, labels.remove)))
   return { controls, onKeyDown, marks }
 }
 
@@ -229,6 +261,6 @@ function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
     failed && h('span', { role: 'alert' }, draft.chat ? labels.conflict : labels.failed),
     h('div', null, h('button', {
       type: 'button', className: primary, disabled: busy || (!!insert && blocked), onClick: confirm,
-    }, draft.chat ? labels.update : insert ? labels.insert : labels.keep),
+    }, draft.chat ? labels.update : !insert ? labels.keep : draft.note.outdated ? labels.insertOutdated : labels.insert),
     h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel)))
 }

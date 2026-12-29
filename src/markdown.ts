@@ -260,7 +260,7 @@ function Passage({ source, revision, tasks = false, path, openDocument, takeFrag
     return () => document.removeEventListener('selectionchange', update)
   }, [map])
 
-  const feedback = useReview(ref, map, review, selection, stale)
+  const feedback = useReview(ref, map, runs, review, selection, stale)
 
   function jump(index: number) {
     const target = ref.current!.querySelectorAll<HTMLElement>('summary > [id]')[index]

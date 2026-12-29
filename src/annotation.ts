@@ -3,7 +3,16 @@ import type { locateSelection } from './selection.ts'
 
 export type Passage = NonNullable<ReturnType<typeof locateSelection>>
 export type ReviewScope = { threadId: string, environmentId: string, scopeId: string, path: string }
-export type Annotation = Readonly<ReviewScope & Passage & { id: string, comment?: string }>
+export type Annotation = Readonly<ReviewScope & Passage & {
+  id: string, comment?: string, unique?: true, fileId?: string
+  outdated?: true
+  movedTo?: string
+  current?: Pick<Passage, 'start' | 'end'> & { path: string }
+}>
+
+export function reviewPath(note: Annotation) {
+  return note.current?.path ?? note.movedTo ?? note.path
+}
 
 export function annotate(scope: ReviewScope, passage: Passage): Annotation | undefined {
   const { threadId, environmentId, scopeId, path } = scope

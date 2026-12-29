@@ -1225,7 +1225,7 @@ test('local annotations follow only a verified open document in the same thread 
   async function visit(input: typeof first, expected?: string, write?: string, changed = false) {
     const slot = renderSlot(tab, input, {
       experimental_rpcContract: queries,
-      rpc: { document: () => changed ? { ...snapshot, revision: 'c'.repeat(64) } : snapshot },
+      rpc: { document: () => changed ? { ...snapshot, source: 'Changed', revision: 'c'.repeat(64) } : snapshot },
     })
     try {
       assert.ok(!slot.queryByRole('textbox'))
@@ -1233,7 +1233,7 @@ test('local annotations follow only a verified open document in the same thread 
       assert.equal(!!article.querySelector('[data-review]'), !!expected && !changed)
       if (expected) {
         slot.getByText(expected)
-        if (changed) slot.getByText('From an earlier version.')
+        if (changed) slot.getByText('Outdated · Original quote and location.')
       } else {
         assert.ok(!slot.queryByText(/Unsent/))
       }
@@ -1536,4 +1536,176 @@ test('removing a draft entry during editing clears the mark and cannot recreate 
   await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Update draft' })) })
   slot.getByText('Could not change this review. Check the current draft.')
   assert.equal(slot.inspection.composer.text, '')
+})
+
+test('shift draft highlights and include current coordinates alongside the origin', async t => {
+  const draft = await reviewDraft()
+  const tab = await documentTab()
+  const shifted = { source: 'Intro\r\n\r\n' + snapshot.source, revision: 'd'.repeat(64) }
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', composer: { scope: chatScope, ...draft },
+    experimental_rpcContract: queries, rpc: { document: () => shifted },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  const article = await slot.findByRole('article')
+  assert.equal(article.querySelector('[data-review]')?.textContent, snapshot.source)
+  const { composer } = slot.inspection
+  const body = () => JSON.parse(composer.text.slice(draft.mentions[0].to))
+  assert.equal(body().start.line, 1)
+  assert.equal(body().current.start.line, 3)
+  assert.equal(body().current.start.offset, 9)
+  assert.equal(body().current.end.offset, 17)
+  fireEvent.click(slot.getByRole('button', { name: 'Edit' }))
+  fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Updated' } })
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Update draft' })) })
+  assert.equal(body().comment, 'Updated')
+  assert.equal(body().current.start.line, 3)
+})
+
+test('open a verified rename with local and draft feedback but ignore copies and foreign scopes', async () => {
+  const tab = await documentTab()
+  const fileId = 'c'.repeat(64)
+  const options = { experimental_rpcContract: queries,
+    rpc: { document: () => ({ ...snapshot, fileId }), updateSession: () => 'saved' as const } }
+  const slot = renderSlot(tab, chatTab, { pluginId: 'openspec', ...options })
+  async function add(button: string, text: string) {
+    selectPassage((await slot.findByRole('article')).querySelector('span')!.firstChild!)
+    fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+    fireEvent.input(slot.getByRole('textbox'), { target: { value: text } })
+    await act(async () => { fireEvent.click(slot.getByRole('button', { name: button })) })
+  }
+  await add('Keep locally', 'Local')
+  await slot.behavior.setComposerScope(chatScope)
+  await add('Add to Chat', 'Chat')
+  const draft = slot.inspection.composer.draft
+  slot.lifecycle.unmount()
+  const path = 'openspec/specs/moved/spec.md'
+  for (const [scopeId, token, match] of [
+    [initial.scopeId, 'b'.repeat(64), false], ['e'.repeat(64), fileId, false], [initial.scopeId, fileId, true],
+  ] as const) {
+    const target = { ...props, params: { scopeId, path } }
+    const moved = renderSlot(tab, target, {
+      pluginId: 'openspec', composer: { scope: chatScope, ...draft }, experimental_rpcContract: queries,
+      rpc: { document: () => ({ ...snapshot, fileId: token }) },
+    })
+    try {
+      const article = await moved.findByRole('article')
+      assert.equal(!!article.querySelector('[data-review]'), match)
+      if (match) {
+        moved.getByText('Unsent · 2')
+        moved.getByText('Local')
+        const body = JSON.parse(moved.inspection.composer.text.slice(draft.mentions[0].to))
+        assert.equal(body.current.path, path)
+        assert.equal(body.path, chatTab.params.path)
+      }
+    } finally {
+      moved.lifecycle.unmount()
+      await tab.onClose!(target)
+    }
+  }
+  await tab.onClose!(chatTab)
+})
+
+test('warn about changed or repeated quotes and mark the original draft context outdated', async () => {
+  const draft = await reviewDraft()
+  const tab = await documentTab()
+  for (const source of ['Gone', snapshot.source + '\n' + snapshot.source]) {
+    const slot = renderSlot(tab, chatTab, {
+      pluginId: 'openspec', composer: { scope: chatScope, ...draft },
+      experimental_rpcContract: queries, rpc: { document: () => ({ source, revision: 'd'.repeat(64) }) },
+    })
+    try {
+      const article = await slot.findByRole('article')
+      assert.ok(!article.querySelector('[data-review]'))
+      const body = JSON.parse(slot.inspection.composer.text.slice(draft.mentions[0].to))
+      assert.equal(body.outdated, true)
+      assert.equal(body.current, undefined)
+      assert.equal(body.start.line, 1)
+      assert.equal(body.quote, snapshot.source)
+      assert.equal(body.comment, 'Draft note')
+      slot.getByText(/Outdated/)
+    } finally {
+      slot.lifecycle.unmount()
+      await tab.onClose!(chatTab)
+    }
+  }
+})
+
+test('deleted documents keep the editor and allow verified outdated handoff after retry', async t => {
+  const tab = await documentTab()
+  let result: typeof snapshot | 'missing' | 'unavailable' = snapshot
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', composer: { scope: chatScope }, experimental_rpcContract: queries,
+    rpc: { document: () => result },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  selectPassage((await slot.findByText(snapshot.source)).firstChild!)
+  const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
+  click('Add to Chat…')
+  fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Save me' } })
+  result = 'missing'
+  await slot.behavior.experimental_invalidateRpc(queries.document.tags({ ...chatTab.params, threadId: 't1', environmentId: 'e1' }))
+  await slot.findByText('Document no longer exists.')
+  assert.ok(!slot.queryByRole('article'))
+  assert.ok(slot.queryByRole('textbox'))
+  slot.getByText(/Outdated/)
+  result = 'unavailable'
+  await act(async () => { click('Add outdated quote to Chat') })
+  slot.getByDisplayValue('Save me')
+  assert.equal(slot.inspection.composer.text, '')
+  result = 'missing'
+  await act(async () => { click('Add outdated quote to Chat') })
+  const { draft } = slot.inspection.composer
+  const payload = JSON.parse(draft.text.slice(draft.mentions[0].to))
+  assert.equal(payload.outdated, true)
+  assert.equal(payload.path, chatTab.params.path)
+  assert.equal(payload.comment, 'Save me')
+  assert.equal(payload.quote, snapshot.source)
+  assert.equal(payload.start.line, 1)
+  assert.equal(payload.end.line, 1)
+  assert.ok(!slot.inspection.rpcCalls.some(call => call.method === 'updateSession'))
+})
+
+test('a conflicting entry stops reconciliation without partially rewriting the draft', async t => {
+  const first = await reviewDraft('One')
+  const second = await reviewDraft('Two')
+  const text = first.text + second.text.repeat(2)
+  const mentions = [...first.mentions, ...[first.text.length, first.text.length + second.text.length]
+    .flatMap(shift => second.mentions.map(m => ({ ...m, from: m.from + shift, to: m.to + shift })))]
+  const tab = await documentTab()
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', composer: { scope: chatScope, text, mentions },
+    experimental_rpcContract: queries, rpc: { document: () => 'missing' },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  await slot.findByText('Could not change this review. Check the current draft.')
+  assert.equal(slot.inspection.composer.text, text)
+  assert.deepEqual(slot.inspection.composer.draft.mentions, mentions)
+})
+
+test('a renamed file with a changed quote permits handoff of the outdated origin', async t => {
+  const tab = await documentTab()
+  const fileId = 'c'.repeat(64)
+  const slot = renderSlot(tab, chatTab, {
+    experimental_rpcContract: queries, rpc: { document: () => ({ ...snapshot, fileId }) },
+  })
+  selectPassage((await slot.findByText(snapshot.source)).firstChild!)
+  fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+  fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Original input' } })
+  slot.lifecycle.unmount()
+  const target = { ...props, params: { ...chatTab.params, path: 'openspec/specs/new/spec.md' } }
+  const moved = renderSlot(tab, target, {
+    pluginId: 'openspec', composer: { scope: chatScope }, experimental_rpcContract: queries,
+    rpc: { document: () => ({ source: 'Gone', revision: 'd'.repeat(64), fileId }), updateSession: () => 'saved' },
+  })
+  t.after(async () => { moved.lifecycle.unmount(); await tab.onClose!(target); await tab.onClose!(chatTab) })
+  await moved.findByDisplayValue('Original input')
+  await act(async () => { fireEvent.click(moved.getByRole('button', { name: 'Add outdated quote to Chat' })) })
+  const { draft } = moved.inspection.composer
+  assert.equal(draft.mentions.length, 1)
+  const body = JSON.parse(draft.text.slice(draft.mentions[0].to))
+  assert.equal(body.path, chatTab.params.path)
+  assert.equal(body.movedTo, target.params.path)
+  assert.equal(body.outdated, true)
+  assert.equal(body.current, undefined)
 })

@@ -55,12 +55,6 @@ The [navigation model](../src/navigation.ts) accepts effective defaults and reco
 
 The server returns navigation with the verified catalog. It derives an opaque key from the navigation tuple and checks it again against the resolved workspace on every save. The key alone grants no access. Writes run in arrival order per key. A returning panel waits for pending writes. BB plugin KV holds only view, sort and collapsed IDs. The 256 KB row limit can affect exceptionally large collapsed trees. If storage fails, the panel warns and keeps local choices. No search string or document contents are stored.
 
-## Questions for exploration
-
-- How should a previously selected passage be relocated after revision changes?
-
-Check the installed BB SDK before committing to APIs. Resolve questions in the relevant [change](../openspec/README.md) before implementation.
-
 ## Document access
 
 The fixed catalog opens a native action tab keyed by its opaque scope and exact relative path. The launcher returns to the catalog. BB owns tab persistence and deduplication. Revalidate the parameters and current thread even for restored tabs.
@@ -119,7 +113,9 @@ Select a passage and choose Copy to put the rendered text on the BB clipboard. A
 
 Each [annotation](../src/annotation.ts) has its own UUID and retains the complete selection plus the verified thread, environment, opaque scope and relative path. The viewer projects endpoints back to LF-normalized offsets and splits rendered runs at find and annotation boundaries. A sweep counts overlapping ranges. A solid underline distinguishes the current note from the dotted marks on other passages.
 
-Local notes and the open editor share the reading position's lifetime and scope. On a new revision the old quote and input remain available with a warning and no highlight. Closing the tab or reloading BB discards the notes. Memory use grows with the retained text.
+Local notes and the open editor share the reading position's lifetime and scope. [Reconciliation](../src/reconcile.ts) follows exact rendered quotes that occur just once in both revisions. The viewer maps rendered runs back to original UTF-16 points. The inline entry retains the original location and section and adds a current path and range when relocated. Selections with folded gaps lack uniqueness evidence.
+
+On opening a supported destination, the viewer can match an unsent entry or move local feedback from another open tab by file identity. The host hashes device, inode and creation time for a single-link regular file. The server scopes that digest to the verified thread and workspace. The token grants no access. Filesystems without reliable birth times or stable inodes, copy-and-delete moves and hard links can prevent recognition. Same-path saves still use the revision and quote. Closing the tab or reloading BB discards the notes. Memory use grows with the retained text.
 
 ## BB review handoff
 
@@ -130,3 +126,7 @@ SDK 0.6.343 supplies only the item ID to [mention resolution](../src/review-mark
 The full [review entry](../src/draft-review.ts) is plain JSON on the same line. Read it before sending. BB draft and message limits apply. Use Delete in the viewer or remove the whole line in the composer. Removing just the marker leaves plain text that will still be sent. Changing the format can also turn a review into ordinary text. The viewer projects complete matching entries onto the verified document. It updates a unique unchanged entry through a synchronous draft replacement and shifts later UTF-16 mention ranges. A conflict leaves the draft alone.
 
 After insertion an explicit review action verifies the relative path with targeted discovery and adds it to the same touched set as confirmed edits. It attaches the whole active change or canonical spec once. Removing draft content or submitting it does not detach anything. A failed attachment can be retried independently.
+
+When a passage is missing, changed or ambiguous, the viewer drops the highlight and flags its original context as outdated. Confirm Add outdated quote to Chat to append that context. A missing file still permits this action after a second verified missing result. There is no session attachment for a missing file. An unavailable workspace hides the feedback and cannot confirm the action. Complete matching draft entries are refreshed while the verified viewer is open. Check the visible context before sending from another surface.
+
+[Submission handling](../src/submission.ts) keeps observed in-flight reviews in open tab memory per composer key. The SDK signals local acceptance including queued sends. The native draft remains the source of truth for restored entries. If BB removes a review during an observed submission without confirmation, check chat and the queue before choosing Restore to draft. The plugin cannot observe a submission that happens entirely offscreen or distinguish failure from a missed confirmation during navigation. Recovery never sends automatically and ends when the document tab closes or BB reloads.

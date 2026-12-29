@@ -1,6 +1,7 @@
 import type { ComposerDraftSnapshot, ComposerMention } from '@get-bb/plugin-sdk/app'
 import { z } from 'zod'
-import type { Annotation, ReviewScope } from './annotation.ts'
+import { classify } from './catalog.ts'
+import { reviewPath, type Annotation, type ReviewScope } from './annotation.ts'
 import { parseMarker, reviewProvider } from './review-marker.ts'
 import { messages } from './messages.ts'
 
@@ -13,18 +14,22 @@ export function marker(note: Annotation) {
   const preview = chars.slice(0, 36).join('') + (chars.length > 36 ? '…' : '')
   return {
     kind: 'plugin' as const, pluginId: 'openspec', provider: reviewProvider.id, icon: reviewIcon,
-    id: ['v1', id, scopeId, revision].join('.'), label: labels.label(preview),
+    id: [note.unique ? 'v2' : 'v1', id, scopeId, revision, ...note.fileId ? [note.fileId] : []].join('.'), label: labels.label(preview),
     from: 0, to: 0,
   }
 }
 
-export function inline({ path, start, end, section, quote, comment, visible }: Annotation) {
-  return ' ' + JSON.stringify({ path, start, end, section: section ?? undefined, quote, comment, visible })
+export function inline({ path, start, end, section, quote, comment, visible, current, outdated, movedTo }: Annotation) {
+  return ' ' + JSON.stringify({ path, start, end, section: section ?? undefined, quote, comment, visible, current, outdated, movedTo })
 }
 
 const point = z.strictObject({ line: z.int().positive(), column: z.int().positive(), offset: z.int().nonnegative() })
+const path = z.string().refine(value => !!classify(value))
 const payload = z.strictObject({
-  path: z.string(), start: point, end: point, quote: z.string().refine(value => !!value.trim()),
+  movedTo: path.optional(),
+  outdated: z.literal(true).optional(),
+  current: z.strictObject({ path, start: point, end: point }).optional(),
+  path, start: point, end: point, quote: z.string().refine(value => !!value.trim()),
   section: z.string().optional(), comment: z.string().optional(),
   visible: z.array(z.strictObject({ start: z.int().nonnegative(), end: z.int().positive() })).optional(),
 })
@@ -42,7 +47,7 @@ function coversLabel(text: string, pill: ComposerMention) {
   return pill.from >= 0 && pill.to <= text.length && text.slice(pill.from, pill.to) === '@' + pill.label
 }
 
-export function draftReviews(draft: ComposerDraftSnapshot, input: ReviewScope): Annotation[] {
+export function draftReviews(draft: ComposerDraftSnapshot, input: ReviewScope, fileId?: string): Annotation[] {
   const { text, mentions } = draft
   const notes: Annotation[] = []
   for (const pill of mentions) {
@@ -52,8 +57,11 @@ export function draftReviews(draft: ComposerDraftSnapshot, input: ReviewScope): 
     const newline = text.indexOf('\n', pill.to)
     const body = text.slice(pill.to, newline < 0 ? text.length : newline)
     const data = readPayload(body)
-    if (!data || data.path !== input.path || data.start.offset >= data.end.offset) continue
+    if (!data || data.start.offset >= data.end.offset) continue
+    const sameFile = fileId && fileId === info.fileId
     const note = { ...input, ...info, ...data, section: data.section ?? null }
+    if (!sameFile && reviewPath(note) !== input.path) continue
+    if (note.path !== input.path && !note.fileId) continue
     if (marker(note).label === pill.label && inline(note) === body) notes.push(note)
   }
   return notes

@@ -1,7 +1,7 @@
 import { markdown } from '../src/task-progress.ts'
 import { discover } from '../src/discovery.ts'
 import assert from 'node:assert/strict'
-import { stat, chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { link, rename, stat, chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -324,4 +324,22 @@ test('temporary file I/O failure is retryable without treating denied access as 
     syncBuiltinESMExports()
   }
   assert.equal(typeof await read(path), 'object')
+})
+
+test('verified single-link document identity follows a rename and excludes hard links', async t => {
+  const { root, read } = await workspace(t)
+  const path = 'openspec/specs/old/spec.md'
+  const next = 'openspec/specs/new/spec.md'
+  await mkdir(dirname(join(root, path)), { recursive: true })
+  await writeFile(join(root, path), 'example')
+  const before = await read(path)
+  assert.ok(typeof before === 'object' && before.fileId)
+  await rename(dirname(join(root, path)), dirname(join(root, next)))
+  const after = await read(next)
+  assert.ok(typeof after === 'object')
+  assert.equal(after.fileId, before.fileId)
+  await link(join(root, next), join(root, 'alias'))
+  const aliased = await read(next)
+  assert.ok(typeof aliased === 'object')
+  assert.equal(aliased.fileId, undefined)
 })

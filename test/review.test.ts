@@ -75,7 +75,7 @@ test('failed insertion retains the exact input and stable annotation for retry',
   assert.ok(!view.queryByRole('textbox'))
   assert.equal(attempts.length, 3)
   for (const note of attempts) assert.deepEqual(note, {
-    ...scope, ...passage, id: attempts[0].id, comment: '  check\nthis',
+    ...scope, ...passage, unique: true, id: attempts[0].id, comment: '  check\nthis',
   })
 })
 
@@ -141,10 +141,10 @@ test('review across a fold highlights only visible text even after expansion', (
   assert.deepEqual(marked(), ['start', 'Fold', 'Two', 'end'])
 })
 
-test('stale and blank selections cannot start a review, and a new revision blocks an open insertion', () => {
+test('stale and blank selections cannot start a review, and a changed quote needs explicit outdated confirmation', () => {
   let calls = 0
   const review = { scope, memory: {}, copy: async () => true, insert: async () => { calls++; return true } }
-  const doc = (revision: string, stale = false) => h(Markdown, { revision, stale, source: 'a b', review })
+  const doc = (revision: string, stale = false) => h(Markdown, { revision, stale, source: revision === 'v2' ? 'gone' : 'a b', review })
   const view = render(doc('v1', true))
   const span = view.getByText('a b').firstChild!
   const select = (left: number) => {
@@ -161,7 +161,185 @@ test('stale and blank selections cannot start a review, and a new revision block
   fireEvent.input(view.getByRole('textbox'), { target: { value: 'keep' } })
   view.rerender(doc('v2'))
   assert.equal((view.getByRole('textbox') as HTMLTextAreaElement).value, 'keep')
-  assert.ok(view.getByRole('button', { name: 'Add to Chat' }).hasAttribute('disabled'))
+  assert.ok(!view.queryByRole('button', { name: 'Add to Chat' }))
+  assert.ok(!view.getByRole('button', { name: 'Add outdated quote to Chat' }).hasAttribute('disabled'))
   assert.equal(calls, 0)
   assert.ok(!view.getByRole('article').querySelector('[data-review]'))
+})
+
+test('shift a unique formatted quote and retain the original coordinates in an open editor', async () => {
+  const sent: Annotation[] = []
+  const review = { scope, memory: {}, copy: async () => true,
+    insert: async (note: Annotation) => { sent.push(note); return true } }
+  const doc = (revision: string, source: string) => h(Markdown, { revision, source, review })
+  const view = render(doc('old', 'Hello **world**'))
+  const first = view.getByText('Hello').firstChild!
+  const last = view.getByText('world').firstChild!
+  document.getSelection()!.setBaseAndExtent(first, 0, last, 5)
+  fireEvent(document, new window.Event('selectionchange'))
+  fireEvent.click(view.getByRole('button', { name: 'Add to Chat…' }))
+  view.rerender(doc('next', '# Topic\r\n😀 Hello **world**'))
+  const marked = view.getByRole('article').querySelectorAll('[data-review]')
+  assert.equal(Array.from(marked, node => node.textContent).join(''), 'Hello world')
+  view.getByText(/Line 2, column 4/)
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Add to Chat' })) })
+  assert.equal(sent[0].start.line, 1)
+  assert.deepEqual(sent[0].current, {
+    path: scope.path, start: { offset: 12, line: 2, column: 4 }, end: { offset: 25, line: 2, column: 17 },
+  })
+})
+
+test('cancelled or failed submission keeps highlights and offers recovery until BB restores the review', async () => {
+  const { useSubmission } = await import('../src/submission.ts')
+  const note = annotate(scope, { ...passage, start: { offset: 0, line: 1, column: 1 },
+    end: { offset: 2, line: 1, column: 3 } })!
+  const memory = {}
+  const composer = { key: 'chat', isSubmitting: false, onSubmitted: () => () => {} }
+  let live = [note]
+  const added: Annotation[] = []
+  function Viewer() {
+    const submission = useSubmission(memory, composer, live)
+    return h(Markdown, { revision: 'v1', source: note.quote, review: {
+      scope, memory, copy: async () => true, pending: live, ...submission,
+      insert: async entry => { added.push(entry); return true },
+    } })
+  }
+  const view = render(h(Viewer))
+  const marked = () => !!view.getByRole('article').querySelector('[data-review]')
+  assert.ok(marked())
+  composer.isSubmitting = true
+  live = []
+  view.rerender(h(Viewer))
+  assert.ok(marked())
+  assert.ok(!view.queryByRole('button', { name: 'Delete' }))
+  composer.isSubmitting = false
+  view.rerender(h(Viewer))
+  assert.ok(marked())
+  view.getByText(/Check chat before restoring/)
+  live = [note]
+  view.rerender(h(Viewer))
+  view.getByText('Unsent · 1')
+  assert.ok(!view.queryByText(/Check chat before restoring/))
+  composer.isSubmitting = true
+  view.rerender(h(Viewer))
+  live = []
+  composer.isSubmitting = false
+  view.rerender(h(Viewer))
+  fireEvent.click(view.getByRole('button', { name: 'Restore to draft…' }))
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Add to Chat' })) })
+  assert.equal(added[0].id, note.id)
+  assert.ok(!marked())
+})
+
+test('local acceptance including queueing retires only the attempted reviews and allows queue return', async () => {
+  const { useSubmission } = await import('../src/submission.ts')
+  const { renderHook } = await import('@testing-library/react')
+  const note = annotate(scope, passage)!
+  const next = annotate(scope, passage)!
+  const memory = {}
+  let accepted: (() => void) | undefined
+  const composer = {
+    key: 'chat', isSubmitting: false,
+    onSubmitted(listener: () => void) {
+      accepted = listener
+      return () => { accepted = undefined }
+    },
+  }
+  let live = [note]
+  const hook = renderHook(() => {
+    const { recovering } = useSubmission(memory, composer, live)
+    return [...live, ...recovering].map(entry => entry.id)
+  })
+  composer.isSubmitting = true
+  hook.rerender()
+  live = [next]
+  hook.rerender()
+  assert.deepEqual(hook.result.current, [next.id, note.id])
+  act(() => { accepted?.() })
+  composer.isSubmitting = false
+  hook.rerender()
+  assert.deepEqual(hook.result.current, [next.id])
+  live = [note, next]
+  hook.rerender()
+  assert.deepEqual(hook.result.current, [note.id, next.id])
+  hook.unmount()
+  assert.ok(!accepted)
+})
+
+test('navigation isolates pending sends and ignores obsolete completion callbacks', async () => {
+  const { useSubmission } = await import('../src/submission.ts')
+  const { renderHook } = await import('@testing-library/react')
+  const memory = {}
+  const first = annotate(scope, passage)!
+  const second = annotate(scope, passage)!
+  const events: (() => void)[] = []
+  function composer(key: string) {
+    return { key, isSubmitting: true, onSubmitted(listener: () => void) {
+      events.push(listener)
+      return () => {}
+    } }
+  }
+  const a = composer('first')
+  const b = composer('second')
+  let current = a
+  let live = [first]
+  const hook = renderHook(() => useSubmission(memory, current, live))
+  current = b
+  live = [second]
+  hook.rerender()
+  live = []
+  hook.rerender()
+  act(() => events[0]())
+  assert.deepEqual(hook.result.current.recovering, [second])
+  current = a
+  a.isSubmitting = false
+  hook.rerender()
+  act(() => events[0]())
+  assert.deepEqual(hook.result.current.recovering, [first])
+  current = b
+  hook.rerender()
+  assert.deepEqual(hook.result.current.recovering, [second])
+})
+
+test('an unrelated successful send does not retire recovery from a previous failure', async () => {
+  const { useSubmission } = await import('../src/submission.ts')
+  const { renderHook } = await import('@testing-library/react')
+  const note = annotate(scope, passage)!
+  const memory = {}
+  let accepted!: () => void
+  const composer = { key: 'chat', isSubmitting: true, onSubmitted(listener: () => void) {
+    accepted = listener
+    return () => {}
+  } }
+  let live = [note]
+  const hook = renderHook(() => useSubmission(memory, composer, live))
+  live = []
+  composer.isSubmitting = false
+  hook.rerender()
+  assert.deepEqual(hook.result.current.recovering, [note])
+  live = [annotate(scope, passage)!]
+  hook.rerender()
+  act(() => accepted())
+  assert.deepEqual(hook.result.current.recovering, [note])
+})
+
+test('warn about a second originally repeated quote even when the first note still matches', () => {
+  const review = { scope, memory: {}, copy: async () => true }
+  const doc = (revision: string, source: string) => h(Markdown, { revision, source, review })
+  const view = render(doc('old', 'Unique\n\nSame\n\nSame'))
+  const click = (name: string) => fireEvent.click(view.getByRole('button', { name }))
+  for (const index of [0, 1]) {
+    const node = view.getByRole('article').querySelectorAll('p')[index].querySelector('span')!.firstChild!
+    document.getSelection()!.setBaseAndExtent(node, 0, node, node.textContent!.length)
+    fireEvent(document, new window.Event('selectionchange'))
+    click('Add to Chat…')
+    click('Keep locally')
+  }
+  click('Previous annotation')
+  view.rerender(doc('next', 'Unique\n\nSame'))
+  const marks = view.getByRole('article').querySelectorAll('[data-review]')
+  assert.deepEqual(Array.from(marks, node => node.textContent), ['Unique'])
+  assert.ok(view.queryByText(/1 outdated/))
+  click('Next annotation')
+  view.getByText('Outdated · Original quote and location.')
 })
