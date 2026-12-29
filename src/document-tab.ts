@@ -94,7 +94,7 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
     if (fileId) transfer(input, fileId, tab.memory)
     setChecked(fileId)
   }, [input, fileId, tab])
-  const chat = useChat(input, typeof result === 'object' ? result.revision : result === 'missing' ? 'missing' : undefined, fileId)
+  const chat = useChat(input, tab.memory, typeof result === 'object' ? result.revision : result === 'missing' ? 'missing' : undefined, fileId)
   useEffect(() => {
     if (snapshot?.revision !== last?.revision) setLast(snapshot)
   }, [snapshot, last])

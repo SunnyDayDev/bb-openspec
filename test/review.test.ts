@@ -188,3 +188,45 @@ test('shift a unique formatted quote and retain the original coordinates in an o
     path: scope.path, start: { offset: 12, line: 2, column: 4 }, end: { offset: 25, line: 2, column: 17 },
   })
 })
+
+test('cancelled or failed submission keeps highlights and offers recovery until BB restores the review', async () => {
+  const { useSubmission } = await import('../src/submission.ts')
+  const note = annotate(scope, { ...passage, start: { offset: 0, line: 1, column: 1 },
+    end: { offset: 2, line: 1, column: 3 } })!
+  const memory = {}
+  const composer = { key: 'chat', isSubmitting: false, onSubmitted: () => () => {} }
+  let live = [note]
+  const added: Annotation[] = []
+  function Viewer() {
+    const submission = useSubmission(memory, composer, live)
+    return h(Markdown, { revision: 'v1', source: note.quote, review: {
+      scope, memory, copy: async () => true, pending: live, ...submission,
+      insert: async entry => { added.push(entry); return true },
+    } })
+  }
+  const view = render(h(Viewer))
+  const marked = () => !!view.getByRole('article').querySelector('[data-review]')
+  assert.ok(marked())
+  composer.isSubmitting = true
+  live = []
+  view.rerender(h(Viewer))
+  assert.ok(marked())
+  assert.ok(!view.queryByRole('button', { name: 'Delete' }))
+  composer.isSubmitting = false
+  view.rerender(h(Viewer))
+  assert.ok(marked())
+  view.getByText(/Check chat before restoring/)
+  live = [note]
+  view.rerender(h(Viewer))
+  view.getByText('Unsent · 1')
+  assert.ok(!view.queryByText(/Check chat before restoring/))
+  composer.isSubmitting = true
+  view.rerender(h(Viewer))
+  live = []
+  composer.isSubmitting = false
+  view.rerender(h(Viewer))
+  fireEvent.click(view.getByRole('button', { name: 'Restore to draft…' }))
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Add to Chat' })) })
+  assert.equal(added[0].id, note.id)
+  assert.ok(!marked())
+})

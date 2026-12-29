@@ -1,10 +1,11 @@
+import { useSubmission, type SubmissionMemory } from './submission.ts'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { queries } from './activation.ts'
 import { useComposer, useRpc } from '@get-bb/plugin-sdk/app'
 import type { Annotation, ReviewScope } from './annotation.ts'
 import { draftReviews, marker, inline, rewrite } from './draft-review.ts'
 
-export function useChat(input: ReviewScope, revision?: string, fileId?: string) {
+export function useChat(input: ReviewScope, memory: SubmissionMemory, revision?: string, fileId?: string) {
   const composer = useComposer()
   const rpc = useRpc<typeof queries>()
   const key = composer.key
@@ -39,8 +40,10 @@ export function useChat(input: ReviewScope, revision?: string, fileId?: string) 
 
   const draft = enabled ? composer.draft : undefined
   const pending = useMemo(() => draft && draftReviews(draft, input, fileId), [draft, input, fileId])
+  const submission = useSubmission(memory, enabled ? composer : undefined, pending)
   if (!enabled) return {}
   return {
+    ...submission,
     pending,
     retry: failed ? attach : undefined,
     reconcile(changes: { original: Annotation, next: Annotation }[]) {
@@ -65,6 +68,7 @@ export function useChat(input: ReviewScope, revision?: string, fileId?: string) 
       if (revision === 'missing') {
         if (fresh !== 'missing' || !note.outdated) return false
       } else if (typeof fresh !== 'object' || fresh.revision !== revision || fresh.fileId !== fileId) return false
+      if (composer.draft.mentions.some(m => m.kind === 'plugin' && m.id === marker(note).id)) return false
       composer.insert([composer.text && !composer.text.endsWith('\n') ? '\n' : '', marker(note), inline(note), '\n'], { at: 'end' })
       if (revision !== 'missing') void attach()
       return true

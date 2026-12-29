@@ -1,3 +1,4 @@
+import type { SubmissionMemory } from './submission.ts'
 import { passages } from './reconcile.ts'
 import type { Run } from './document-find.ts'
 import { reviewMarks, reveal } from './document-find.ts'
@@ -24,7 +25,7 @@ function CopyQuote({ quote, copy }: { quote: string, copy: Copy }) {
     notice && h('span', { role: 'status' }, notice))
 }
 
-export type ReviewMemory = {
+export type ReviewMemory = SubmissionMemory & {
   notes?: Annotation[]
   index?: number
   draft?: { note: Annotation, text: string, chat?: boolean }
@@ -34,6 +35,9 @@ export type Review = {
   fileId?: string
   memory?: ReviewMemory
   pending?: Annotation[]
+  recovering?: Annotation[]
+  submitting?: boolean
+  dismiss?: (id: string) => void
   retry?: () => void
   reconcile?: (changes: { original: Annotation, next: Annotation }[]) => boolean
   update?: (original: Annotation, next?: Annotation) => boolean
@@ -60,7 +64,8 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   const [local, setLocal] = useState<Annotation[]>(memory?.notes ?? [])
   const [position, setIndex] = useState(memory?.index ?? 0)
   const [draft, setDraft] = useState(memory?.draft)
-  const notes = useMemo(() => local.concat(review?.pending ?? []), [local, review?.pending])
+  const notes = useMemo(() => local.concat(review?.pending ?? [], review?.recovering ?? []),
+    [local, review?.pending, review?.recovering])
   const index = Math.min(position, Math.max(0, notes.length - 1))
   const editing = draft && project(draft.note)
   useLayoutEffect(() => {
@@ -69,7 +74,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
 
   const [conflict, setConflict] = useState(false)
   useEffect(() => {
-    if (stale || !review?.reconcile) return
+    if (stale || review?.submitting || !review?.reconcile) return
     const changes = (review.pending ?? []).map(original => ({ original, next: project(original) }))
       .filter(({ original, next }) => original.outdated !== next.outdated ||
         JSON.stringify(original.current) !== JSON.stringify(next.current))
@@ -79,9 +84,11 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     } catch {
       setConflict(true)
     }
-  }, [locations, review?.pending, stale])
+  }, [locations, review?.pending, review?.submitting, stale])
   const current = notes[index] && project(notes[index])
-  const inChat = index >= local.length
+  const recovering = index >= local.length + (review?.pending?.length ?? 0)
+  const inChat = index >= local.length && !recovering
+  const locked = index >= local.length && review?.submitting
   const marks = useMemo(() => {
     const active = editing ?? current
     const passages = editing && !draft?.chat && editing.id !== current?.id ? [...notes, editing] : notes
@@ -122,7 +129,9 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }
 
   function remove() {
-    if (inChat) {
+    if (recovering) {
+      review?.dismiss?.(current.id)
+    } else if (inChat) {
       try {
         if (!review?.update?.(current)) return setConflict(true)
       } catch {
@@ -148,6 +157,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   async function saveToChat(note: Annotation) {
     if (draft?.chat) return !!review?.update?.(editing!, note)
     if (!await review?.insert?.(note)) return false
+    review?.dismiss?.(note.id)
     setLocal(items => items.filter(item => item.id !== note.id))
     return true
   }
@@ -190,8 +200,10 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     h('div', { className: 'min-w-0 flex-1' },
       h('blockquote', { className: 'truncate text-muted-foreground' }, current.quote),
       current.comment && h('div', { className: 'truncate' }, current.comment)),
-    h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, chat: inChat, text: current.comment ?? '' }) }, labels.edit),
-    h('button', { type: 'button', className: action, onClick: remove }, labels.remove)))
+    locked && h('span', { role: 'status' }, labels.submitting),
+    recovering && !locked && h('span', { role: 'status' }, labels.unconfirmed),
+    !locked && h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, chat: inChat, text: current.comment ?? '' }) }, recovering ? labels.restore : labels.edit),
+    !locked && h('button', { type: 'button', className: action, onClick: remove }, labels.remove)))
   return { controls, onKeyDown, marks }
 }
 
