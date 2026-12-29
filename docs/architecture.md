@@ -33,7 +33,7 @@ Prefer short methods and cohesive classes with few dependencies. Extract an abst
 
 ## Activation
 
-The [server](../src/server.ts) accepts only thread and environment IDs. It verifies the association, project and active, ready environment before and after each probe. Only the primary path and explicit host from BB are used, including for Git worktrees. Access failures return a generic unavailable status. The activation response contains no paths or diagnostics.
+The [server](../src/server.ts) accepts only thread and environment IDs for activation. It verifies the association, project and active, ready environment before and after each probe. Only the primary path and explicit host from BB are used, including for Git worktrees. Access failures return a generic unavailable status. The activation response contains no paths or diagnostics.
 
 The [host probe](../src/host.ts) checks direct markers in the primary workspace's own `openspec/` folder. Regular `config.yaml` and `config.yml` files qualify regardless of contents. So do `specs/` and `changes/` directories. The probe skips symbolic links and nested projects. It checks for a first entry under each marker directory to distinguish empty roots from potential content. If the host can confirm a marker directory but lacks listing permission, the tab remains available and the catalog can report a partial listing. Directory identity checks reduce races during a snapshot. Later document reads must independently enforce confinement.
 

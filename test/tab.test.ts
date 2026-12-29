@@ -404,3 +404,25 @@ test('storage warnings preserve local navigation and clear after a successful re
   fireEvent.change(sort, { target: { value: 'name' } })
   await waitFor(() => assert.ok(!slot.queryByText(warning)))
 })
+
+test('collapse all saves only group IDs present in the catalog', async t => {
+  const { tab } = await registration()
+  const documents = [{ path: 'openspec/changes/one/design.md', mtimeMs: 1 }]
+  let collapsed: string[] | undefined
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected',
+      catalog: () => ({ ...inventory, documents }),
+      saveNavigation: input => {
+        collapsed = queries.saveNavigation.input.parse(input).navigation.collapsed
+        return 'saved'
+      },
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByText('Design')
+  fireEvent.click(slot.getByRole('button', { name: 'Collapse all' }))
+  await waitFor(() => assert.ok(collapsed))
+  assert.deepEqual(collapsed, ['changes', 'change/one'])
+})

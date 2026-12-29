@@ -41,6 +41,17 @@ export function CatalogTree({ documents, choices, update }: TreeProps) {
     else update({ ...choices, collapsed: [...next] })
   }
 
+  function collapseAll() {
+    const next = new Set<string>()
+    if (changes.length) next.add('changes')
+    if (specifications.length) next.add('specifications')
+    for (const change of changes) {
+      next.add('change/' + change.name)
+      if (change.specs.length) next.add('specs/' + change.name)
+    }
+    setCollapsed(next)
+  }
+
   function group(id: string, title: string, children: () => ReactNode) {
     const expanded = !collapsed.has(id)
     return h('li', { key: id },
@@ -61,9 +72,7 @@ export function CatalogTree({ documents, choices, update }: TreeProps) {
     h('button', {
       type: 'button', title: labels.collapse, 'aria-label': labels.collapse,
       className: control + ' col-start-2 row-start-1 justify-self-end',
-      onClick: () => setCollapsed(new Set([
-        'changes', 'specifications', ...changes.flatMap(({ name }) => ['change/' + name, 'specs/' + name]),
-      ])),
+      onClick: collapseAll, disabled: !changes.length && !specifications.length,
     }, icon('ChevronsDownUp')),
     h('div', { className: 'col-span-full flex flex-wrap gap-1 text-xs' },
       h('input', {
@@ -86,12 +95,12 @@ export function CatalogTree({ documents, choices, update }: TreeProps) {
     !changes.length && !specifications.length
       ? h('div', { role: 'status', className: 'col-span-full text-xs text-muted-foreground' }, labels.noMatches)
       : h('ul', { className: 'col-span-full min-w-0 text-xs' },
-      changes.length > 0 && group('changes', labels.changes, () => changes.map(change =>
-        group('change/' + change.name, change.name, () => [
-          ...change.artifacts.map(documentRow),
-          change.specs.length > 0 && group('specs/' + change.name, labels.specs, () => change.specs.map(documentRow)),
-        ]))),
-      specifications.length > 0 && group('specifications', labels.specifications, () => specifications.map(documentRow)),
-    ),
+          changes.length > 0 && group('changes', labels.changes, () => changes.map(change =>
+            group('change/' + change.name, change.name, () => [
+              ...change.artifacts.map(documentRow),
+              change.specs.length > 0 && group('specs/' + change.name, labels.specs, () => change.specs.map(documentRow)),
+            ]))),
+          specifications.length > 0 && group('specifications', labels.specifications, () => specifications.map(documentRow)),
+        ),
   )
 }

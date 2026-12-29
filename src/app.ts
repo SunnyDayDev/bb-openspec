@@ -59,7 +59,6 @@ interface BrowserProps {
 function CatalogBrowser({ input, scopeId, documents, navigation, storageError }: BrowserProps) {
   const rpc = useRpc<typeof queries>()
   const [choices, setChoices] = useState(navigation)
-
   const [warning, setWarning] = useState(storageError)
   const latest = useRef(0)
 

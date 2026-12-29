@@ -7,6 +7,7 @@ const groupId = z.string().regex(/^(changes|specifications|(?:change|specs)\/(?!
 export const navigation = z.strictObject({
   view: z.enum(['current', 'all']),
   sort: z.enum(sortOrders),
+  // Two roots and at most two groups per change within the discovery budget.
   collapsed: z.array(groupId).max(40_002),
 })
 
