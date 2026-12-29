@@ -1,0 +1,94 @@
+import { createElement as h, useMemo, type ReactNode } from 'react'
+import { parser, GFM } from '@lezer/markdown'
+import type { SyntaxNode } from '@lezer/common'
+
+const markdown = parser.configure(GFM)
+
+function render(source: string) {
+  function text(from: number, to: number) {
+    if (from >= to) return null
+    return h('span', { key: from, 'data-from': from }, source.slice(from, to))
+  }
+
+  // Lezer leaves ordinary inline text in gaps between syntax nodes.
+  function inline(node: SyntaxNode, from = node.from, to = node.to) {
+    const result: ReactNode[] = []
+    let offset = from
+    for (let child = node.firstChild; child && child.from < to; child = child.nextSibling) {
+      if (child.to <= from) continue
+      result.push(text(offset, child.from), element(child))
+      offset = child.to
+    }
+    result.push(text(offset, to))
+    return result
+  }
+
+  function blocks(node: SyntaxNode) {
+    const result: ReactNode[] = []
+    for (let child = node.firstChild; child; child = child.nextSibling) result.push(element(child))
+    return result
+  }
+
+  function element(node: SyntaxNode): ReactNode {
+    const { from, to, name } = node
+    const key = from
+    if (/^(ATX|Setext)Heading[1-6]$/.test(name)) {
+      const start = name.startsWith('ATX') ? node.firstChild!.to : from
+      const end = node.lastChild?.name === 'HeaderMark' && node.lastChild.from >= start ? node.lastChild.from : to
+      const raw = source.slice(start, end)
+      return h('h' + name.at(-1), {
+        key, className: 'mt-3 mb-1 font-semibold ' + (name.endsWith('1') ? 'text-lg' : 'text-base'),
+      }, inline(node, end - raw.trimStart().length, start + raw.trimEnd().length))
+    }
+    switch (name) {
+      case 'Paragraph': return h('p', { key, className: 'my-1' }, inline(node))
+      case 'Emphasis': return h('em', { key }, inline(node))
+      case 'StrongEmphasis': return h('strong', { key }, inline(node))
+      case 'Strikethrough': return h('del', { key }, inline(node))
+      case 'InlineCode': return h('code', { key, className: 'rounded bg-muted px-1' }, inline(node))
+      case 'Blockquote': return h('blockquote', { key, className: 'border-s-2 ps-2' }, blocks(node))
+      case 'BulletList': return h('ul', { key, className: 'list-disc ps-5' }, blocks(node))
+      case 'OrderedList': return h('ol', {
+        key, start: parseInt(source.slice(from, to), 10), className: 'list-decimal ps-5',
+      }, blocks(node))
+      case 'ListItem': return h('li', {
+        key, className: node.getChild('Task') ? 'list-none' : undefined,
+      }, blocks(node))
+      case 'Task': return h('span', { key }, inline(node))
+      case 'TaskMarker': return h('input', {
+        key, type: 'checkbox', disabled: true, checked: source[from + 1] !== ' ',
+        'aria-label': source.slice(to, node.parent!.to).trim(),
+      })
+      case 'FencedCode':
+      case 'CodeBlock': return h('pre', {
+        key, className: 'my-2 overflow-auto rounded bg-muted p-2 text-xs',
+      }, h('code', null, blocks(node)))
+      case 'Table': return h('div', { key, className: 'my-2 overflow-auto' },
+        h('table', { className: 'w-full border-collapse text-start text-xs' },
+          h('thead', null, element(node.firstChild!)),
+          h('tbody', null, node.getChildren('TableRow').map(element))))
+      case 'TableHeader':
+      case 'TableRow': return h('tr', { key }, blocks(node))
+      case 'TableCell': return h(node.parent?.name === 'TableHeader' ? 'th' : 'td', {
+        key, className: 'border border-border px-2 py-1 text-start',
+      }, inline(node))
+      case 'HorizontalRule': return h('hr', { key })
+      case 'HardBreak': return h('br', { key })
+      case 'ListMark':
+      case 'QuoteMark':
+      case 'CodeInfo':
+      case 'CodeMark':
+      case 'TableDelimiter':
+      case 'EmphasisMark':
+      case 'StrikethroughMark': return null
+      default: return text(from, to)
+    }
+  }
+
+  return blocks(markdown.parse(source).topNode)
+}
+
+export function Markdown({ source }: { source: string, revision: string }) {
+  const body = useMemo(() => render(source.replace(/\r\n?/g, '\n')), [source])
+  return h('article', { className: 'min-w-0 select-text break-words text-sm leading-relaxed' }, body)
+}
