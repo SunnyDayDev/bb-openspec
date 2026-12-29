@@ -1,5 +1,5 @@
 import { experimental_defineHostEntry } from '@get-bb/plugin-sdk'
-import { lstat } from 'node:fs/promises'
+import { lstat, opendir } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { hostContract } from './host-contract.ts'
 
@@ -12,10 +12,28 @@ async function metadata(path: string) {
   }
 }
 
-async function inspectMarkers(path: string) {
-  for (const name of ['specs', 'changes']) {
-    if ((await metadata(join(path, name)))?.isDirectory()) return 'empty'
+async function hasEntries(path: string) {
+  const directory = await opendir(path, { bufferSize: 1 })
+  try {
+    return await directory.read() !== null
+  } finally {
+    await directory.close()
   }
+}
+
+async function inspectMarkers(path: string) {
+  let found = false
+  for (const name of ['specs', 'changes']) {
+    const marker = join(path, name)
+    const before = await metadata(marker)
+    if (!before?.isDirectory()) continue
+    found = true
+    const populated = await hasEntries(marker)
+    const after = await metadata(marker)
+    if (!after?.isDirectory() || before.dev !== after.dev || before.ino !== after.ino) return 'unavailable'
+    if (populated) return 'detected'
+  }
+  if (found) return 'empty'
   for (const name of ['config.yaml', 'config.yml']) {
     if ((await metadata(join(path, name)))?.isFile()) return 'empty'
   }

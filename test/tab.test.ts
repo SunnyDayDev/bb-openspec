@@ -50,3 +50,24 @@ test('the fixed tab is hidden until its thread workspace qualifies', async () =>
     }
   }
 })
+
+test('the panel announces loading, unavailable, empty and detected states', async () => {
+  const tab = await registration()
+  for (const [result, message] of [
+    ['unavailable', 'OpenSpec is unavailable.'],
+    ['empty', 'No entries in specs or changes.'],
+    ['detected', 'OpenSpec detected.'],
+  ] as const) {
+    const slot = renderSlot(tab, props, {
+      experimental_rpcContract: queries,
+      rpc: { activation: () => result },
+    })
+    try {
+      assert.equal(slot.getByRole('status').textContent, 'Checking for OpenSpec…')
+      await slot.findByText(message)
+      assert.equal(slot.getByRole('status').textContent, message)
+    } finally {
+      slot.lifecycle.unmount()
+    }
+  }
+})

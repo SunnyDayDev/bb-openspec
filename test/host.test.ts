@@ -54,3 +54,13 @@ test('a missing workspace is unavailable, distinct from an absent marker', async
   await rm(root, { recursive: true })
   assert.equal(await probe(), 'unavailable')
 })
+
+test('any entry in either marker directory prevents a false empty status', async t => {
+  for (const name of ['changes', 'specs']) {
+    const { path, probe } = await workspace(t)
+    await mkdir(join(path, 'specs'), { recursive: true })
+    await mkdir(join(path, 'changes'))
+    await writeFile(join(path, name, '.keep'), '')
+    assert.equal(await probe(), 'detected')
+  }
+})

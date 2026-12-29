@@ -1,3 +1,4 @@
+import { createElement } from 'react'
 import {
   definePluginApp, experimental_useRpcQuery, type ExperimentalThreadTabProps,
 } from '@get-bb/plugin-sdk/app'
@@ -27,6 +28,9 @@ export default definePluginApp(app => {
       const status = useActivation(props)
       return status === 'empty' || status === 'detected'
     },
-    component: () => null,
+    component: function OpenSpecPanel(props: ExperimentalThreadTabProps) {
+      const status = useActivation(props)
+      return createElement('div', { role: 'status' }, labels[status ?? 'loading'])
+    },
   })
 })

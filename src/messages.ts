@@ -1,6 +1,13 @@
 function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
   return {
-    activation: { title: 'OpenSpec' },
+    activation: {
+      title: 'OpenSpec',
+      loading: 'Checking for OpenSpec…',
+      unavailable: 'OpenSpec is unavailable.',
+      absent: 'No OpenSpec workspace detected.',
+      empty: 'No entries in specs or changes.',
+      detected: 'OpenSpec detected.',
+    },
     settings: {
       defaultView: 'Default view',
       views: { current: 'Current session', all: 'All specs' },
