@@ -178,3 +178,21 @@ test('ordinary headings close groups and examples stay ordinary', () => {
   view.getByRole('heading', { name: 'Requirement: Quoted' })
   view.getByText('### Requirement: Code')
 })
+
+test('delta headings pair theme accents with selectable labels', () => {
+  const accents = [
+    ['ADDED', 'diff-added'], ['MODIFIED', 'warning'],
+    ['REMOVED', 'diff-removed'], ['RENAMED', 'timeline-accent'],
+  ]
+  const source = accents.map(([operation]) => '## ' + operation + ' Requirements').join('\n')
+  const view = show(source)
+  for (const [operation, token] of accents) {
+    const name = operation + ' Requirements'
+    const title = view.getByRole('heading', { name, level: 2 })
+    assert.ok(title.classList.contains('border-s-4'))
+    assert.ok(title.className.includes('var(--' + token + ')'))
+    const selection = select(view.getByRole('article'), source, title, 0, title, 1)
+    assert.equal(selection?.quote, name)
+    assert.equal(selection?.start.offset, source.indexOf(name))
+  }
+})

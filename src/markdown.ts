@@ -5,6 +5,12 @@ import { parser, GFM } from '@lezer/markdown'
 import type { SyntaxNode } from '@lezer/common'
 
 const markdown = parser.configure(GFM)
+const deltaAccents = new Map([
+  ['ADDED Requirements', 'border-[color:var(--diff-added)]'],
+  ['MODIFIED Requirements', 'border-[color:var(--warning)]'],
+  ['REMOVED Requirements', 'border-[color:var(--diff-removed)]'],
+  ['RENAMED Requirements', 'border-[color:var(--timeline-accent)]'],
+])
 
 function render(source: string, prefix: string) {
   function text(from: number, to: number) {
@@ -52,11 +58,15 @@ function render(source: string, prefix: string) {
     const start = node.name.startsWith('ATX') ? node.firstChild!.to : node.from
     const end = node.lastChild?.name === 'HeaderMark' && node.lastChild.from >= start ? node.lastChild.from : node.to
     const raw = source.slice(start, end)
+    const label = raw.trim()
+    const accent = level === 2 && deltaAccents.get(label)
+    const size = level === 1 ? 'text-lg' : 'text-base'
     const id = prefix + '-' + node.from
     const title = h('h' + level, {
-      id, key: node.from, className: 'mt-3 mb-1 font-semibold ' + (level === 1 ? 'text-lg' : 'text-base'),
+      id, key: node.from,
+      className: 'mt-3 mb-1 font-semibold ' + size + (accent ? ' border-s-4 ps-2 ' + accent : ''),
     }, inline(node, end - raw.trimStart().length, start + raw.trimEnd().length))
-    return { level, id, title, label: raw.trim() }
+    return { level, id, title, label }
   }
 
   function documentBlocks(root: SyntaxNode) {
