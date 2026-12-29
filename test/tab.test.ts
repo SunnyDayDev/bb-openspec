@@ -1,3 +1,4 @@
+import { restoreNavigation } from '../src/navigation.ts'
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -177,7 +178,7 @@ test('All specs announces a pending inventory and explains an archive-only works
   assert.equal(slot.getByRole('status').textContent, 'Loading specs…')
   await act(async () => finish())
   await slot.findByText(empty)
-  slot.getByRole('heading', { name: 'All specs' })
+  slot.getByRole('heading', { name: 'OpenSpec' })
 })
 
 test('browse the native hierarchy and collapse every level with focusable document actions', async t => {
@@ -336,7 +337,7 @@ test('search expands matches temporarily and clearing restores nested disclosure
 test('returning to the tab restores choices without saving search or replacing the preferred view', async t => {
   const { tab } = await registration()
   const writes: unknown[] = []
-  let navigation = { view: 'current', sort: 'oldest', collapsed: ['change/edit'] }
+  let navigation = { view: 'all', sort: 'oldest', collapsed: ['change/edit'] }
   const open = () => renderSlot(tab, props, {
     experimental_rpcContract: queries,
     rpc: {
@@ -352,7 +353,7 @@ test('returning to the tab restores choices without saving search or replacing t
   const first = open()
   try {
     await first.findByText('edit')
-    first.getByRole('heading', { name: 'All specs' })
+    first.getByRole('button', { name: 'All specs', pressed: true })
     assert.ok(!first.queryByText('cart'))
     const sort = first.getByRole('combobox') as HTMLSelectElement
     assert.equal(sort.value, 'oldest')
@@ -364,7 +365,7 @@ test('returning to the tab restores choices without saving search or replacing t
     await waitFor(() => assert.equal(writes.length, 2))
     assert.deepEqual(writes[1], {
       threadId: 't1', environmentId: 'e1', scopeId: initial.scopeId,
-      navigation: { view: 'current', sort: 'name', collapsed: ['change/edit', 'specifications'] },
+      navigation: { view: 'all', sort: 'name', collapsed: ['change/edit', 'specifications'] },
     })
   } finally {
     first.lifecycle.unmount()
@@ -627,12 +628,13 @@ test('show progress in full and scoped trees through disclosure and sibling sear
   for (const view of ['all', 'current']) {
     const documents = [
       { path: 'openspec/changes/edit/tasks.md', mtimeMs: 3, progress: { done: 2, total: 3 } },
-      ...inventory.documents.slice(0, view === 'all' ? 4 : 2),
+      ...inventory.documents,
     ]
     const slot = renderSlot(tab, props, {
       experimental_rpcContract: queries,
       rpc: {
-        activation: () => 'detected', session: emptySession, saveNavigation: () => 'saved',
+        activation: () => 'detected', saveNavigation: () => 'saved',
+        session: () => ({ members: ['openspec/changes/edit'], touched: [] }),
         catalog: () => ({ ...inventory, documents, navigation: { ...initial.navigation, view } }),
       },
     })
@@ -971,4 +973,67 @@ test('failed session reads leave All specs usable and failed writes can be retri
   fireEvent.click(toggle)
   await waitFor(() => assert.equal(toggle.getAttribute('aria-pressed'), 'true'))
   assert.ok(!slot.queryByText(warning))
+})
+
+test('default session links to All specs and opening alone never attaches', async t => {
+  const { tab } = await registration()
+  const views: string[] = []
+  let opens = 0
+  const slot = renderSlot(tab, props, {
+    experimental_panel: { openTab() { opens++; return true } },
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected', session: emptySession,
+      catalog: () => ({ ...inventory, navigation: restoreNavigation(undefined) }),
+      saveNavigation(input) {
+        views.push(queries.saveNavigation.input.parse(input).navigation.view)
+        return 'saved'
+      },
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  const empty = 'No specs in this session yet.'
+  await slot.findByText(empty)
+  assert.ok(!slot.queryByText('alpha'))
+  const current = slot.getByRole('button', { name: 'Current session', pressed: true })
+  fireEvent.click(slot.getByRole('button', { name: 'Browse All specs' }))
+  slot.getByRole('button', { name: 'All specs', pressed: true })
+  fireEvent.click(slot.getByText('alpha'))
+  assert.equal(opens, 1)
+  fireEvent.click(current)
+  slot.getByText(empty)
+  await waitFor(() => assert.deepEqual(views, ['all', 'current']))
+  assert.ok(!slot.inspection.rpcCalls.some(call => call.method === 'updateSession'))
+})
+
+test('share search and ordering while switching between the inventory and its members', async t => {
+  const { tab } = await registration()
+  const members = ['openspec/changes/edit', 'openspec/specs/alpha/spec.md']
+  const slot = renderSlot(tab, props, {
+    experimental_rpcContract: queries,
+    rpc: {
+      activation: () => 'detected', catalog: () => inventory, saveNavigation: () => 'saved',
+      session: () => ({ members, touched: [] }),
+    },
+  })
+  t.after(() => slot.lifecycle.unmount())
+  await slot.findByRole('button', { name: /Include change edit/, pressed: true })
+  const input = slot.getByRole('searchbox') as HTMLInputElement
+  const sort = slot.getByRole('combobox') as HTMLSelectElement
+  fireEvent.change(sort, { target: { value: 'name' } })
+  fireEvent.input(input, { target: { value: 'omega' } })
+  slot.getByText('omega')
+  fireEvent.click(slot.getByText('Current session'))
+  slot.getByText('No matching specs.')
+  assert.ok(!slot.queryByText('omega'))
+  assert.equal(input.value, 'omega')
+  assert.equal(sort.value, 'name')
+  fireEvent.input(input, { target: { value: '' } })
+  slot.getByText('alpha')
+  slot.getByText('cart')
+  slot.getByText('Design')
+  assert.ok(!slot.queryByText('omega'))
+  assert.ok(!slot.queryByRole('button', { name: /^Include / }))
+  fireEvent.click(slot.getByText('All specs'))
+  assert.equal(slot.getByText('alpha').closest('ul')?.textContent, 'alphaomega')
 })

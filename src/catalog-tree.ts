@@ -1,7 +1,7 @@
 import { createElement as h, Fragment, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import { experimental_Icon as Icon } from '@get-bb/plugin-sdk/app'
 import { filterCatalog, groupCatalog, sortOrders, type CatalogDocument, type DocumentMetadata } from './catalog.ts'
-import { changeKey, type Membership } from './session.ts'
+import { changeKey, sessionCatalog, type Membership } from './session.ts'
 import type { Navigation } from './navigation.ts'
 import { messages } from './messages.ts'
 
@@ -38,15 +38,16 @@ interface TreeProps {
   session?: ReturnType<Membership['snapshot']>
   toggle: (path: string, action: 'attach' | 'detach') => void
   pending: boolean
+  view: Navigation['view']
   choices: Navigation
   update: (next: Navigation) => void
 }
 
-export function CatalogTree({ documents, choices, update, open, session, toggle, pending }: TreeProps) {
+export function CatalogTree({ documents, choices, update, open, session, toggle, pending, view: selected }: TreeProps) {
   const members = useMemo(() => new Set(session?.members), [session])
 
   function attachment(file: CatalogDocument) {
-    if (!session) return
+    if (!session || selected !== 'all') return
     const canonical = file.kind === 'canonical'
     const attached = members.has(canonical ? file.path : changeKey(file.change))
     return h('button', {
@@ -59,7 +60,10 @@ export function CatalogTree({ documents, choices, update, open, session, toggle,
 
   const row = (file: CatalogDocument) => documentRow(file, open, file.kind === 'canonical' && attachment(file))
   const { sort } = choices
-  const view = useMemo(() => groupCatalog(documents, sort), [documents, sort])
+  const all = useMemo(() => groupCatalog(documents, sort), [documents, sort])
+  const view = useMemo(() => selected === 'current' && session ? sessionCatalog(all, session) : all,
+    [all, selected, session])
+  const empty = !view.changes.length && !view.specifications.length
   const [query, setQuery] = useState('')
   const { changes, specifications } = useMemo(() => filterCatalog(view, query), [view, query])
   const saved = useMemo(() => new Set(choices.collapsed), [choices.collapsed])
@@ -124,7 +128,12 @@ export function CatalogTree({ documents, choices, update, open, session, toggle,
       }, sortOrders.map(value => h('option', { key: value, value }, settings.sorts[value]))),
     ),
     !changes.length && !specifications.length
-      ? h('div', { role: 'status', className: 'col-span-full text-xs text-muted-foreground' }, labels.noMatches)
+      ? h('div', { role: 'status', className: 'col-span-full text-xs text-muted-foreground' },
+          empty ? labels.emptySession : labels.noMatches,
+          empty && h('button', {
+            type: 'button', className: control + ' underline text-foreground',
+            onClick: () => update({ ...choices, view: 'all' }),
+          }, labels.browse))
       : h('ul', { className: 'col-span-full min-w-0 text-xs' },
           changes.length > 0 && group('changes', labels.changes, () => changes.map(change =>
             group('change/' + change.name, change.name, () => [

@@ -43,9 +43,11 @@ interface BrowserProps {
   documents: DocumentMetadata[]
   navigation: Navigation
   storageError: boolean
+  refresh: () => Promise<void>
+  busy: boolean
 }
 
-function CatalogBrowser({ input, scopeId, documents, navigation, storageError }: BrowserProps) {
+function CatalogBrowser({ input, scopeId, documents, navigation, storageError, refresh, busy }: BrowserProps) {
   const rpc = useRpc<typeof queries>()
   const panel = experimental_useAppPanel()
   const [declined, setDeclined] = useState(false)
@@ -84,8 +86,19 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError }:
   }
 
   const membership = ready && !session.error && session.data !== 'unavailable' ? session.data : undefined
+  const unavailable = ready && !membership
+  const view = unavailable ? 'all' : choices.view
+  const reload = async () => { await Promise.all([refresh(), session.refetch()]) }
+
   return createElement(Fragment, null,
-    ready && !membership && createElement('div', { className: 'col-span-full flex flex-wrap items-center gap-1 text-xs' },
+    createElement('div', { className: 'row-start-1 flex min-w-0 flex-wrap items-center gap-1 text-xs' },
+      ...(['current', 'all'] as const).map(value => createElement('button', {
+        key: value, type: 'button', 'aria-pressed': value === view, disabled: value === 'current' && unavailable,
+        className: 'min-h-6 rounded px-1.5 hover:bg-accent focus-visible:outline aria-pressed:bg-accent aria-pressed:font-medium',
+        onClick: () => { if (view !== value) void update({ ...choices, view: value }) },
+      }, text.settings.views[value])),
+      refreshButton(reload, busy || session.isFetching)),
+    unavailable && createElement('div', { className: 'col-span-full flex flex-wrap items-center gap-1 text-xs' },
       notice(text.catalog.sessionUnavailable),
       createElement('button', {
         type: 'button', className: 'min-h-6 rounded px-1 underline hover:bg-accent focus-visible:outline',
@@ -94,7 +107,8 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError }:
     failed && notice(text.catalog.updateFailed),
     declined && notice(text.viewer.declined),
     warning && notice(text.catalog.storageError),
-    createElement(CatalogTree, {
+    !ready && view === 'current' ? notice(text.catalog.loading) : createElement(CatalogTree, {
+      view,
       documents, choices, update, pending, toggle,
       session: membership,
       open(file) {
@@ -106,7 +120,7 @@ function CatalogBrowser({ input, scopeId, documents, navigation, storageError }:
 
 function heading(refresh: () => Promise<void>, busy: boolean) {
   return createElement('div', { className: 'flex items-center gap-1' },
-    createElement('h2', { className: 'font-medium' }, text.settings.views.all),
+    createElement('h2', { className: 'font-medium' }, labels.title),
     refreshButton(refresh, busy))
 }
 
@@ -116,16 +130,18 @@ function Inventory({ input, probe }: { input: Scope, probe: () => Promise<void> 
     contract: queries, method: 'catalog', input, enabled: visible,
   })
   const ready = useVerified(input, refetch, visible)
-  const title = heading(async () => { await Promise.all([probe(), refetch()]) }, isFetching)
+  const refresh = async () => { await Promise.all([probe(), refetch()]) }
+  const title = heading(refresh, isFetching)
   if (!ready) return createElement(Fragment, null, title, notice(text.catalog.loading))
   if (error || !data || data === 'unavailable') {
     return createElement(Fragment, null, title, notice(labels.unavailable))
   }
-  return createElement(Fragment, null, title,
+  return createElement(Fragment, null,
+    !data.documents.length && title,
     data.partial && notice(text.catalog.partial),
     !data.partial && !data.documents.length && notice(text.catalog.empty),
     data.documents.length > 0 && createElement(CatalogBrowser, {
-      key: data.scopeId, input, ...data,
+      key: data.scopeId, input, refresh, busy: isFetching, ...data,
     }),
   )
 }
