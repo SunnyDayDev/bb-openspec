@@ -73,7 +73,7 @@ test('foreign snapshots never project and changing the original leaves a restore
   assert.equal(draftReviews(original, scope)[0].comment, undefined)
 })
 
-async function renderComposer(t: import('node:test').TestContext) {
+async function renderComposer(t: import('node:test').TestContext, initial = item, suffix = '') {
   const { renderSlot } = await import('@get-bb/plugin-sdk/testing/app')
   const { fireEvent } = await import('@testing-library/react')
   const { ReviewComposer } = await import('../src/review-composer.ts')
@@ -86,7 +86,7 @@ async function renderComposer(t: import('node:test').TestContext) {
     h('div', { ref: (el: HTMLDivElement | null) => { el?.append(editor) } }), h(ReviewComposer)) }, {}, {
     pluginId: 'openspec', composer: {
       scope: { kind: 'thread', threadId: 't', projectId: 'p', environmentId: 'e' },
-      text: '@' + item.label, mentions: [{ ...item, to: item.label.length + 1 }],
+      text: '@' + initial.label + suffix, mentions: [{ ...initial, to: initial.label.length + 1 }],
     },
   })
   t.after(() => { slot.lifecycle.unmount() })
@@ -144,4 +144,16 @@ test('draft interactions survive a BB editor remount and detach on cleanup', asy
   slot.getByRole('tooltip')
   fireEvent.click(fresh.firstElementChild!)
   slot.getByText('Save')
+})
+
+test('deleting a legacy marker alone warns while the body remains sendable', async t => {
+  const { marker } = await import('../src/draft-review.ts')
+  const { inline } = await import('../src/review-line.ts')
+  const body = inline(note)
+  const { slot } = await renderComposer(t, marker(note), body)
+  await slot.behavior.setComposerText(body)
+  assert.match(slot.getByRole('status').textContent!, /plain text/)
+  assert.equal(slot.inspection.composer.text, body)
+  await slot.behavior.setComposerText('')
+  assert.ok(!slot.queryByRole('status'))
 })

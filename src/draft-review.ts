@@ -76,6 +76,11 @@ export function draftReviews(draft: ComposerDraftSnapshot, input: ReviewScope, f
   return notes
 }
 
+export function isLegacyMarker(m: ComposerMention) {
+  return m.kind === 'plugin' && m.pluginId === 'openspec' && m.provider === reviewProvider.id &&
+    /^v[123]\./.test(m.id) && !!parseMarker(m.id)
+}
+
 export function matchesReview(m: ComposerMention, id: string) {
   return m.kind === 'plugin' && m.pluginId === 'openspec' && m.provider === reviewProvider.id &&
     (decodeSnapshot(m.id) ?? parseMarker(m.id))?.id === id

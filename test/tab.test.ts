@@ -1822,3 +1822,27 @@ test('release selection listeners on repeated document switches and unmount', as
   assert.equal(released.length, 16)
   assert.ok(installed.every((listener, index) => listener === released[index]))
 })
+
+test('adding a pill preserves a final legacy line without a trailing newline', async t => {
+  const { marker } = await import('../src/draft-review.ts')
+  const { inline } = await import('../src/review-line.ts')
+  const scope = { ...chatScope, ...chatTab.params }
+  const [first] = draftReviews(await reviewDraft(), scope)
+  const legacy = marker(first)
+  const label = '@' + legacy.label
+  const text = label + inline(first)
+  const tab = await documentTab()
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', experimental_rpcContract: queries,
+    rpc: { document: () => snapshot, updateSession: () => 'saved' },
+    composer: { scope: chatScope, text, mentions: [{ ...legacy, to: label.length }] },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  const article = await slot.findByRole('article')
+  selectPassage(article.querySelector('[data-review]')!.firstChild!)
+  fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add' })) })
+  const result = slot.inspection.composer.draft
+  assert.ok(result.text.startsWith(text + '\n'))
+  assert.equal(draftReviews(result, scope).length, 2)
+})

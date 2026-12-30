@@ -3,7 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { queries } from './activation.ts'
 import { useComposer, useRpc } from '@get-bb/plugin-sdk/app'
 import { reviewPath, type Annotation, type ReviewScope } from './annotation.ts'
-import { draftReviews, portableMarker, matchesReview, rewrite } from './draft-review.ts'
+import { draftReviews, isLegacyMarker, portableMarker, matchesReview, rewrite } from './draft-review.ts'
 
 export function useChat(input: ReviewScope, memory: SubmissionMemory, revision?: string, fileId?: string) {
   const composer = useComposer()
@@ -70,7 +70,10 @@ export function useChat(input: ReviewScope, memory: SubmissionMemory, revision?:
       } else if (typeof fresh !== 'object' || fresh.revision !== revision || fresh.fileId !== fileId) return false
       const pill = portableMarker(note)
       if (composer.draft.mentions.some(m => matchesReview(m, note.id))) return false
-      composer.insert([composer.text && !/\s$/.test(composer.text) ? ' ' : '', pill], { at: 'end' })
+      const lastLine = composer.text.lastIndexOf('\n') + 1
+      const legacy = composer.draft.mentions.some(m => m.from >= lastLine && isLegacyMarker(m))
+      const separator = legacy ? '\n' : composer.text && !/\s$/.test(composer.text) ? ' ' : ''
+      composer.insert([separator, pill], { at: 'end' })
       if (revision !== 'missing') void attach()
       return true
     },

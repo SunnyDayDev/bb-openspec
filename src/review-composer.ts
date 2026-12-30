@@ -6,14 +6,44 @@ import { Popup } from './review-popup.ts'
 import { emphasize, Preview } from './review-preview.ts'
 import { decodeSnapshot, type Snapshot } from './snapshot.ts'
 import { Editor } from './review.ts'
-import { reviewLabel, rewrite } from './draft-review.ts'
+import { isLegacyMarker, reviewLabel, rewrite } from './draft-review.ts'
 
 const labels = messages().review
 type Target = { note: Snapshot, element: HTMLElement }
 
+function useLegacyWarning(composer: ReturnType<typeof useComposer>) {
+  const { key, draft } = composer
+  const previous = useRef<{ key: string, lines: Map<string, string> }>({ key, lines: new Map() })
+  const [warning, setWarning] = useState(false)
+  useLayoutEffect(() => {
+    const lines = new Map<string, string>()
+    for (const m of draft.mentions) {
+      if (m.kind !== 'plugin' || !isLegacyMarker(m)) continue
+      const end = draft.text.indexOf('\n', m.to)
+      const body = draft.text.slice(m.to, end < 0 ? undefined : end)
+      if (body.trim()) lines.set(m.id, body)
+    }
+    const marked = new Map<string, number>()
+    for (const body of lines.values()) marked.set(body, (marked.get(body) ?? 0) + 1)
+    let remaining = false
+    if (previous.current.key === key) {
+      for (const [id, body] of previous.current.lines) {
+        if (!lines.has(id) && draft.text.split(body).length - 1 > (marked.get(body) ?? 0)) {
+          remaining = true
+          lines.set(id, body)
+        }
+      }
+    }
+    previous.current = { key, lines }
+    setWarning(remaining)
+  }, [key, draft])
+  return warning
+}
+
 export function ReviewComposer() {
   const composer = useComposer()
   const ref = useRef<HTMLDivElement>(null)
+  const leftover = useLegacyWarning(composer)
   const [failed, setFailed] = useState(false)
   const [hover, setHover] = useState<Target>()
   const [editing, setEditing] = useState<Target & { text: string, key: string, environment: string | null, thread: string }>()
@@ -92,6 +122,7 @@ export function ReviewComposer() {
   const same = editing && scope.kind === 'thread' && composer.key === editing.key &&
     scope.threadId === editing.thread && scope.environmentId === editing.environment
   return h('div', { ref, 'data-review-composer': '' },
+    leftover && h('span', { role: 'status', className: 'text-xs text-muted-foreground' }, labels.leftover),
     Array.from(pills.values(), (note, i) => h('button', {
       key: note.id, type: 'button', className: 'sr-only focus:not-sr-only',
       onClick: event => open({ note, element: event.currentTarget }),

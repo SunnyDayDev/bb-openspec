@@ -61,6 +61,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       },
       inline: 'Copying this pill shares the full quote, comment and source location.',
       invalidMarker: 'Invalid OpenSpec review marker.',
+      leftover: 'The review body remains as plain text and will be sent with this message.',
       markerContext: 'OpenSpec marker. Review content is visible in the message.',
       add: 'Add to chat',
       insert: 'Add',
