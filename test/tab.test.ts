@@ -1883,3 +1883,16 @@ test('file opener withholds traversal without delegating to the preview', async 
   slot.getByText('Document unavailable.')
   assert.deepEqual(slot.inspection.rpcCalls, [])
 })
+
+test('file opener withholds unverified documents without a fallback read', async () => {
+  for (const resolveFile of [() => 'unavailable', () => { throw Error('private') }]) {
+    const slot = renderSlot(await fileOpener(), preview, {
+      experimental_rpcContract: queries, rpc: { resolveFile },
+    })
+    await waitFor(() => assert.equal(slot.container.textContent, 'Document unavailable.'))
+    assert.deepEqual(slot.inspection.rpcCalls, [{ method: 'resolveFile', input: {
+      threadId: 't1', environmentId: 'e1', projectId: 'p', path: preview.path,
+    } }])
+    slot.lifecycle.unmount()
+  }
+})

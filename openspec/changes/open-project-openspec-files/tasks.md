@@ -12,7 +12,7 @@ Work through each scenario with a failing test, the smallest passing change and 
 
 - [x] 2.1 Add a scoped lookup for a known canonical file. In server tests assert an exact targeted host request, an opaque result and no full inventory or session mutation.
 - [x] 2.2 Enforce valid relative paths and matching project, host and environment. Verify traversal and mismatched inputs cannot trigger a document read in app and server tests.
-- [ ] 2.3 Require verified regular files. Exercise symlinks, missing files, host failure and a replaced root through host and server tests. Assert generic feedback without fallback reads in the panel.
+- [x] 2.3 Require verified regular files. Exercise symlinks, missing files, host failure and a replaced root through host and server tests. Assert generic feedback without fallback reads in the panel.
 - [ ] 2.4 Update docs/architecture.md to describe the verification boundary. Check the documented lookup against the request and response schemas.
 
 ## 3. Reuse the review tab

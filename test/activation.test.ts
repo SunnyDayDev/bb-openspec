@@ -1150,3 +1150,24 @@ test('file opener rejects traversal and mismatched source identities before host
   }
   assert.deepEqual(calls, [])
 })
+
+test('file opener withholds missing and linked files and failed or superseded lookups', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'open-file-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const path = 'openspec/specs/a/spec.md'
+  await mkdir(join(root, 'openspec/specs/a'), { recursive: true })
+  const { harness, environment } = setup(t, undefined, true)
+  Object.assign(environment, { path: root })
+  const lookup = (host: typeof harness) => host.behavior.callRpc('resolveFile', { ...scope, path })
+  assert.equal(await lookup(harness), 'unavailable')
+  await writeFile(join(root, 'other'), 'private')
+  await symlink(join(root, 'other'), join(root, path))
+  assert.equal(await lookup(harness), 'unavailable')
+  const offline = setup(t, () => { throw Error('private') })
+  assert.equal(await lookup(offline.harness), 'unavailable')
+  await rm(join(root, path))
+  await writeFile(join(root, path), 'valid')
+  const moved = setup(t, () => { Object.assign(moved.environment, { path: '/other' }) }, true)
+  Object.assign(moved.environment, { path: root })
+  assert.equal(await lookup(moved.harness), 'unavailable')
+})
