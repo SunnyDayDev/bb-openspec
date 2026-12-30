@@ -51,23 +51,41 @@ Keep the test heap limit scoped to the test command. TypeScript can require more
 
 See [local performance and resource checks](local-budgets.md) for the opt-in 500-document measurement, observed timings and live verification boundaries.
 
+## GitHub distribution
+
+BB can build this plugin directly from the repository root. Every merge to `main` becomes available to users tracking the [short GitHub URL](../README.md#install), even when the package version stays the same. Keep `main` installable and the package name stable. BB derives the plugin ID `openspec` from it.
+
+For a stable release, match the version in the manifest and lockfile, update the changelog and verify the release commit. With release authorization, publish a new immutable `vX.Y.Z` tag on that commit. Users tracking `@*` can then update. Neither Git install needs an uploaded archive, npm publication or marketplace listing.
+
+In release notes, link to [Install](https://github.com/SunnyDayDev/bb-openspec#install) and [Update](https://github.com/SunnyDayDev/bb-openspec#update). Use the same commands across releases.
+
+```sh
+# First install from main
+bb plugin install https://github.com/SunnyDayDev/bb-openspec
+
+# Later updates
+bb plugin update openspec
+```
+
+For acceptance, use an isolated BB instance. Check `bb plugin source openspec` against the intended commit. To test an upgrade, install from a test repository at the previous release, advance its default branch to the candidate, then run `bb plugin outdated` and `bb plugin update openspec`. Verify that the plugin is running, both commits appear in its source history and a second check reports `current`.
+
 ## Source package
 
 BB supplies the SDK at runtime. Keep unshimmed runtime imports in dependencies so a Git install can build with development dependencies, optional packages and lifecycle scripts omitted. The development CLI pulls in its own npm tree with audit findings. Check `npm audit` and `npm audit --omit=dev` separately on upgrades and verify the CLI still matches the SDK.
 
-From the root of the verified commit, create a source archive without running the build. The [script](../scripts/package-source.sh) reads the manifest and files from Git HEAD, ignoring working tree changes. It uses Bash, Git, Node, gzip and shasum. The only outputs in each new scratch directory are `bb-plugin-openspec-0.2.0.tar.gz` and `SHA256SUMS`.
+For optional GitHub release assets, create a source archive without running the build. The [script](../scripts/package-source.sh) reads the manifest and files from Git HEAD, ignoring working tree changes. It uses Bash, Git, Node, gzip and shasum. Each new scratch directory contains the versioned tarball and `SHA256SUMS`.
 
 ```sh
 first=$(scripts/package-source.sh)
 second=$(scripts/package-source.sh)
-file=bb-plugin-openspec-0.2.0.tar.gz
+file=$(basename "$first"/*.tar.gz)
 (cd "$first" && shasum -a 256 -c SHA256SUMS)
 tar -tzf "$first/$file"
 cmp "$first/$file" "$second/$file"
 cmp "$first/SHA256SUMS" "$second/SHA256SUMS"
 ```
 
-Check for one versioned directory with the manifest, lockfile, TypeScript configuration, runtime sources, branding, settings guide, README, changelog and architecture. `git archive` uses the commit time and `gzip -n` omits the original name and timestamp. Compare runs at the same commit with the same tools. Keep dependencies, caches, secrets and `dist/` out of the archive. BB rebuilds local sources and generated maps can contain local paths. Use the [local installation instructions](../README.md#install-020) in an isolated BB instance for acceptance.
+Check for one versioned directory with the manifest, lockfile, TypeScript configuration, runtime sources, branding, settings guide, README, changelog and architecture. `git archive` uses the commit time and `gzip -n` omits the original name and timestamp. Compare runs at the same commit with the same tools. Keep dependencies, caches, secrets and `dist/` out of the archive. BB rebuilds local sources and generated maps can contain local paths. Use the [local installation instructions](../README.md#local-archive) in an isolated BB instance for acceptance.
 
 ## Local Beads
 
