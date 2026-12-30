@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useMemo, useRef, useState } from 'react'
 import { openDocument } from './document-tab.ts'
 import {
-  experimental_useTabVisible, experimental_useRpcQuery, experimental_useAppPanel, experimental_usePluginId,
+  experimental_usePanelTabs, experimental_useTabVisible, experimental_useRpcQuery, experimental_useAppPanel, experimental_usePluginId,
   type PluginFileOpenerProps, type ExperimentalPanelTabs,
 } from '@get-bb/plugin-sdk/app'
 import { classify, validRelativePath } from './catalog.ts'
@@ -10,6 +10,18 @@ import { messages } from './messages.ts'
 import { useVerified } from './refresh.ts'
 
 const labels = messages().viewer
+
+// A refused close leaves the opener mounted or restorable in the same panel.
+const leftovers = new Map<string, string>()
+
+export function usePreviewCleanup(threadId: string) {
+  const { tabs } = experimental_usePanelTabs()
+  useEffect(() => {
+    for (const [key, owner] of leftovers) {
+      if (owner === threadId && !tabs.some(tab => tab.key === key)) leftovers.delete(key)
+    }
+  }, [threadId, tabs])
+}
 
 function status(message: string) {
   return h('div', { role: 'status' }, message)
@@ -25,8 +37,8 @@ export function FileOpener(props: PluginFileOpenerProps) {
   return h(Candidate, { ...props, key: JSON.stringify([path, source]) })
 }
 
-function previewKey(panel: ExperimentalPanelTabs, pluginId: string, props: PluginFileOpenerProps) {
-  const selected = panel.tabs.find(tab => tab.key === panel.selectedKey)
+function previewKey(panel: ExperimentalPanelTabs, pluginId: string, props: PluginFileOpenerProps, key = panel.selectedKey) {
+  const selected = panel.tabs.find(tab => tab.key === key)
   if (!panel.open || !selected?.closable) return
   const { detail } = selected
   if (detail.kind !== 'plugin' || detail.pluginId !== pluginId || detail.tab.id !== 'file-opener:review') return
@@ -44,6 +56,7 @@ function Candidate(props: PluginFileOpenerProps) {
   const panel = experimental_useAppPanel()
   const pluginId = experimental_usePluginId()
   const [initiator] = useState(() => previewKey(panel.getTabs(), pluginId, props))
+  const [fallback, setFallback] = useState(false)
   const handled = useRef(false)
   const { threadId, environmentId, projectId, experimental_hostId: hostId } = source
   const input = useMemo(() => ({
@@ -55,10 +68,16 @@ function Candidate(props: PluginFileOpenerProps) {
   useEffect(() => {
     if (!ready || error || !data || data === 'unavailable' || handled.current) return
     const key = previewKey(panel.getTabs(), pluginId, props)
-    if (!key || key !== initiator) return
+    if (!initiator || (key && leftovers.has(key))) return setFallback(true)
+    if (key !== initiator) return
     handled.current = true
-    if (openDocument(panel, { ...input, scopeId: data })) panel.closeTab(key)
+    if (!openDocument(panel, { ...input, scopeId: data })) return setFallback(true)
+    if (previewKey(panel.getTabs(), pluginId, props, key) !== key) return
+    if (!panel.closeTab(key)) {
+      leftovers.set(key, input.threadId)
+      setFallback(true)
+    }
   }, [ready, error, data, panel, pluginId, props, input, initiator])
   if (error || (ready && data === 'unavailable')) return status(labels.unavailable)
-  return status(labels.loading)
+  return fallback ? h(props.Original) : status(labels.loading)
 }

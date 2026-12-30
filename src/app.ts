@@ -1,4 +1,4 @@
-import { FileOpener } from './file-opener.ts'
+import { FileOpener, usePreviewCleanup } from './file-opener.ts'
 import { ReviewComposer } from './review-composer.ts'
 import { action } from './controls.ts'
 import { book } from './review.ts'
@@ -179,6 +179,7 @@ export default definePluginApp(app => {
     title: labels.title,
     layout: 'padded',
     useVisible(props: ExperimentalThreadTabProps) {
+      usePreviewCleanup(props.threadId)
       const { status } = useActivation(props)
       return status === 'empty' || status === 'detected'
     },

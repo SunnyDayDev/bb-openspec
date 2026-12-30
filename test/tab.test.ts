@@ -1964,3 +1964,44 @@ test('file opener discards late results after preview replacement or closure', a
     slot.lifecycle.unmount()
   }
 })
+
+test('file opener keeps the built-in preview on ambiguity, decline or refused cleanup', async () => {
+  for (const action of ['ambiguous', 'decline', 'refuse']) {
+    const panel = filePanel()
+    const key = panel.selectedKey = action
+    panel.tabs = [{ ...panel.tabs[0], key }]
+    if (action === 'ambiguous') panel.tabs[0] = filePanel('docs/tasks.md').tabs[0]
+    const opener = await fileOpener()
+    const mount = () => renderSlot(opener, preview, {
+      pluginId: 'openspec', experimental_panelTabs: panel,
+      experimental_panel: { openTab: () => action === 'refuse', closeTab: () => false },
+      experimental_rpcContract: queries, rpc: { resolveFile: () => initial.scopeId },
+    })
+    const slot = mount()
+    await slot.findByText('Original')
+    assert.deepEqual(slot.inspection.experimental_panelCalls.map(c => c.method),
+      action === 'ambiguous' ? [] : action === 'decline' ? ['openTab'] : ['openTab', 'closeTab'])
+    slot.lifecycle.unmount()
+    if (action === 'refuse') {
+      const again = mount()
+      await again.findByText('Original')
+      assert.deepEqual(again.inspection.experimental_panelCalls, [])
+      again.lifecycle.unmount()
+    }
+  }
+})
+
+test('file opener never closes a tab that changed ownership during handoff', async () => {
+  const panel = filePanel()
+  const slot = renderSlot(await fileOpener(), preview, {
+    pluginId: 'openspec', experimental_panelTabs: panel,
+    experimental_panel: { openTab() {
+      panel.tabs = filePanel('openspec/specs/other/spec.md').tabs
+      return true
+    } },
+    experimental_rpcContract: queries, rpc: { resolveFile: () => initial.scopeId },
+  })
+  await act(async () => {})
+  assert.deepEqual(slot.inspection.experimental_panelCalls.map(c => c.method), ['openTab'])
+  slot.lifecycle.unmount()
+})
