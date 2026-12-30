@@ -1927,3 +1927,20 @@ test('file opener hands canonical files and deltas to their catalog tabs before 
     slot.lifecycle.unmount()
   }
 })
+
+test('file opener routes individual change artifacts without mutating the session', async () => {
+  for (const kind of ['proposal', 'design', 'tasks']) {
+    const path = 'openspec/changes/only/' + kind + '.md'
+    const slot = renderSlot(await fileOpener(), { ...preview, path }, {
+      pluginId: 'openspec', experimental_panelTabs: filePanel(path),
+      experimental_panel: { openTab: () => true, closeTab: () => true },
+      experimental_rpcContract: queries, rpc: { resolveFile: () => initial.scopeId },
+    })
+    await waitFor(() => assert.equal(slot.inspection.experimental_panelCalls.length, 2))
+    const [open] = slot.inspection.experimental_panelCalls
+    assert.equal(open.method, 'openTab')
+    assert.deepEqual(open.options.params, { scopeId: initial.scopeId, path })
+    assert.deepEqual(slot.inspection.rpcCalls.map(call => call.method), ['resolveFile'])
+    slot.lifecycle.unmount()
+  }
+})
