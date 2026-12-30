@@ -1,3 +1,4 @@
+import { FileOpener, usePreviewCleanup } from './file-opener.ts'
 import { ReviewComposer } from './review-composer.ts'
 import { action } from './controls.ts'
 import { book } from './review.ts'
@@ -164,6 +165,11 @@ function Inventory({ input, probe }: { input: Scope, probe: () => Promise<void> 
 }
 
 export default definePluginApp(app => {
+  app.slots.fileOpener({
+    id: 'review', title: 'OpenSpec', extensions: [],
+    experimental_filenames: ['spec.md', 'proposal.md', 'design.md', 'tasks.md'],
+    component: FileOpener,
+  })
   app.experimental_icons.register({ name: reviewIcon, component: book })
   app.composer.customize({ id: 'reviews', scopes: ['thread'],
     banners: [{ id: 'review-pills', chrome: 'bare', component: ReviewComposer }] })
@@ -173,6 +179,7 @@ export default definePluginApp(app => {
     title: labels.title,
     layout: 'padded',
     useVisible(props: ExperimentalThreadTabProps) {
+      usePreviewCleanup(props.threadId)
       const { status } = useActivation(props)
       return status === 'empty' || status === 'detected'
     },

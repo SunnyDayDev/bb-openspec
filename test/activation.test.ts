@@ -1123,3 +1123,51 @@ test('release watches across repeated thread and tab switches and unload', async
   await settle()
   assert.equal(calls.length, 6)
 })
+
+test('file opener verifies a single canonical file without loading the inventory', async t => {
+  const { harness, environment, calls, bb } = setup(t, undefined, true)
+  const root = await mkdtemp(join(tmpdir(), 'open-file-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  Object.assign(environment, { path: root })
+  const path = 'openspec/specs/a/spec.md'
+  await mkdir(join(root, 'openspec/specs/a'), { recursive: true })
+  await writeFile(join(root, path), 'Hello')
+  const save = t.mock.method(bb.storage.kv, 'set')
+  const result = await harness.behavior.callRpc('resolveFile', { ...scope, path })
+  assert.match(String(result), /^[a-f0-9]{64}$/)
+  assert.deepEqual(calls, [{ method: 'catalog', hostId: 'remote', input: { root, paths: [path] } }])
+  assert.equal(save.mock.callCount(), 0)
+})
+
+test('file opener rejects traversal and mismatched source identities before host access', async t => {
+  const { harness, calls } = setup(t)
+  const resolve = (extra: object) => harness.behavior.callRpc('resolveFile', {
+    ...scope, path: 'openspec/specs/a/spec.md', ...extra,
+  })
+  await assert.rejects(resolve({ path: 'openspec/specs/../spec.md' }), { code: 'invalid_input' })
+  for (const extra of [{ projectId: 'other' }, { hostId: 'other' }, { environmentId: 'other' }]) {
+    assert.equal(await resolve(extra), 'unavailable')
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('file opener withholds missing and linked files and failed or superseded lookups', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'open-file-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const path = 'openspec/specs/a/spec.md'
+  await mkdir(join(root, 'openspec/specs/a'), { recursive: true })
+  const { harness, environment } = setup(t, undefined, true)
+  Object.assign(environment, { path: root })
+  const lookup = (host: typeof harness) => host.behavior.callRpc('resolveFile', { ...scope, path })
+  assert.equal(await lookup(harness), 'unavailable')
+  await writeFile(join(root, 'other'), 'private')
+  await symlink(join(root, 'other'), join(root, path))
+  assert.equal(await lookup(harness), 'unavailable')
+  const offline = setup(t, () => { throw Error('private') })
+  assert.equal(await lookup(offline.harness), 'unavailable')
+  await rm(join(root, path))
+  await writeFile(join(root, path), 'valid')
+  const moved = setup(t, () => { Object.assign(moved.environment, { path: '/other' }) }, true)
+  Object.assign(moved.environment, { path: root })
+  assert.equal(await lookup(moved.harness), 'unavailable')
+})

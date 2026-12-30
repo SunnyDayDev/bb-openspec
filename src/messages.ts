@@ -91,6 +91,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
     },
     viewer: {
       unsupportedLink: 'This link is not a supported OpenSpec destination.',
+      missingLocation: 'The requested lines are unavailable.',
       missingHeading: 'Heading not found.',
       closeFind: 'Close find',
       noMatches: 'No matches.',

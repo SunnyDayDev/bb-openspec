@@ -1,7 +1,7 @@
 import { field, focus, iconButton } from './controls.ts'
 import { useReview, type Review } from './review.ts'
 import { createContext, createElement as h, useContext, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Highlights, ReviewMarks, PassageText, reveal, useDocumentFind, type Run } from './document-find.ts'
+import { Highlights, ReviewMarks, PassageText, expandParents, reveal, useDocumentFind, type Run } from './document-find.ts'
 import { useReadingPosition, type Bookmark } from './reading-position.ts'
 import { destination, headingIndex } from './document-link.ts'
 import { locateSelection, sourceMap } from './selection.ts'
@@ -230,17 +230,47 @@ function render(source: string, prefix: string, tasks: boolean) {
   }
 }
 
+export type DocumentTarget = string | { startLineNumber: number, endLineNumber: number }
+
+function showLines(article: HTMLElement, map: ReturnType<typeof sourceMap>, target: Exclude<DocumentTarget, string>) {
+  const { startLineNumber: start, endLineNumber: end } = target
+  const range = map.lineRange(start, end)
+  if (!range) return false
+  let first: { span: HTMLElement, offset: number } | undefined
+  for (const span of article.querySelectorAll<HTMLElement>('[data-from]')) {
+    const from = Number(span.dataset.from)
+    if (from >= range.to) break
+    const text = span.textContent ?? ''
+    if (from + text.length <= range.from) continue
+    const offset = Math.max(0, range.from - from)
+    const match = text.slice(offset, range.to - from).search(/\S/)
+    if (match < 0) continue
+    first ??= { span, offset: offset + match }
+    expandParents(span)
+  }
+  if (!first) return false
+  const { span, offset } = first
+  // A single text node can contain an entire fenced code block.
+  const cursor = article.ownerDocument.createRange()
+  cursor.setStart(span.firstChild!, offset)
+  cursor.setEnd(span.firstChild!, offset + 1)
+  const rect = cursor.getBoundingClientRect?.()
+  if (rect?.height) article.scrollTop += rect.top - article.getBoundingClientRect().top - article.clientHeight / 3
+  else reveal(span, false)
+  return true
+}
+
 type Snapshot = {
   source: string, revision: string, tasks?: boolean, path?: string
   review?: Review
   refresh?: ReactNode
   stale?: boolean
   bookmark?: Bookmark
-  takeFragment?: () => string | undefined
+  takeTarget?: () => DocumentTarget | undefined
   openDocument?: (path: string, fragment: string) => boolean
 }
 
-function Passage({ source, revision, tasks = false, path, openDocument, takeFragment, bookmark, refresh, review, stale }: Snapshot) {
+function Passage({ source, revision, tasks = false, path, openDocument, takeTarget, bookmark, refresh, review, stale }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
   const prefix = useId()
@@ -270,9 +300,10 @@ function Passage({ source, revision, tasks = false, path, openDocument, takeFrag
   }
 
   useLayoutEffect(() => {
-    const fragment = takeFragment?.()
-    if (fragment) jump(headingIndex(outline, fragment))
-  }, [outline, takeFragment])
+    const target = takeTarget?.()
+    if (typeof target === 'string') jump(headingIndex(outline, target))
+    else if (target) setError(showLines(ref.current!, map, target) ? undefined : labels.missingLocation)
+  }, [map, outline, takeTarget])
 
   function follow(url: string) {
     const target = destination(path, url)

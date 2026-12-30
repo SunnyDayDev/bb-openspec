@@ -1846,3 +1846,225 @@ test('adding a pill preserves a final legacy line without a trailing newline', a
   assert.ok(result.text.startsWith(text + '\n'))
   assert.equal(draftReviews(result, scope).length, 2)
 })
+
+test('file opener registers only the four document names', async () => {
+  const { fileOpeners } = await loadPluginApp(() => import('../src/app.ts'))
+  assert.equal(fileOpeners.length, 1)
+  assert.deepEqual(fileOpeners[0].extensions, [])
+  assert.deepEqual(fileOpeners[0].filenames, ['spec.md', 'proposal.md', 'design.md', 'tasks.md'])
+})
+
+const fileSource = { kind: 'workspace', threadId: 't1', environmentId: 'e1', projectId: 'p' } as const
+const preview = { path: 'openspec/specs/a/spec.md', source: fileSource, Original: () => createElement('div', null, 'Original') }
+
+async function fileOpener() {
+  const { fileOpeners } = await loadPluginApp(() => import('../src/app.ts'))
+  return fileOpeners[0]
+}
+
+test('file opener leaves unrelated paths and foreign sources to BB', async () => {
+  const opener = await fileOpener()
+  for (const props of [
+    ...['docs/tasks.md', 'openspec/changes/archive/foo/tasks.md', 'nested/openspec/specs/a/spec.md',
+      'openspec/specs/a/SPEC.md'].map(path => ({ ...preview, path })),
+    ...[{ kind: 'host' as const }, { kind: 'thread-storage' as const }, { threadId: null }, { environmentId: null }]
+      .map(source => ({ ...preview, source: { ...fileSource, ...source } })),
+  ]) {
+    const slot = renderSlot(opener, props)
+    slot.getByText('Original')
+    assert.deepEqual(slot.inspection.rpcCalls, [])
+    slot.lifecycle.unmount()
+  }
+})
+
+test('file opener withholds traversal without delegating to the preview', async t => {
+  const slot = renderSlot(await fileOpener(), { ...preview, path: 'openspec/specs/../spec.md' })
+  t.after(() => slot.lifecycle.unmount())
+  slot.getByText('Document unavailable.')
+  assert.deepEqual(slot.inspection.rpcCalls, [])
+})
+
+test('file opener withholds unverified documents without a fallback read', async () => {
+  for (const resolveFile of [() => 'unavailable', () => { throw Error('private') }]) {
+    const slot = renderSlot(await fileOpener(), preview, {
+      experimental_rpcContract: queries, rpc: { resolveFile },
+    })
+    await waitFor(() => assert.equal(slot.container.textContent, 'Document unavailable.'))
+    assert.deepEqual(slot.inspection.rpcCalls, [{ method: 'resolveFile', input: {
+      threadId: 't1', environmentId: 'e1', projectId: 'p', path: preview.path,
+    } }])
+    slot.lifecycle.unmount()
+  }
+})
+
+function filePanel(path = preview.path) {
+  const tab = {
+    key: 'preview' as string, title: 'spec.md', status: null, closable: true,
+    detail: {
+      kind: 'plugin', pluginId: 'openspec',
+      tab: { id: 'file-opener:review', context: { kind: 'thread' }, availability: 'action' },
+      params: { path, source: fileSource },
+    },
+  } as const
+  return { open: true, selectedKey: tab.key as string, tabs: [tab] }
+}
+
+test('file opener hands canonical files and deltas to their catalog tabs before closing', async () => {
+  for (const path of [preview.path, 'openspec/changes/cart/specs/a/spec.md']) {
+    const slot = renderSlot(await fileOpener(), { ...preview, path }, {
+      pluginId: 'openspec', experimental_panelTabs: filePanel(path),
+      experimental_panel: { openTab: () => true, closeTab: () => true },
+      experimental_rpcContract: queries, rpc: { resolveFile: () => initial.scopeId },
+    })
+    await waitFor(() => assert.equal(slot.inspection.experimental_panelCalls.length, 2))
+    const [open, close] = slot.inspection.experimental_panelCalls
+    assert.equal(open.method, 'openTab')
+    const params = { scopeId: initial.scopeId, path }
+    assert.deepEqual(open.options.params, params)
+    assert.equal(open.options.key, JSON.stringify(params))
+    assert.match(open.options.title!, path === preview.path ? /Specifications/ : /cart/)
+    assert.deepEqual(close, { method: 'closeTab', key: 'preview' })
+    slot.lifecycle.unmount()
+  }
+})
+
+test('file opener routes individual change artifacts without mutating the session', async () => {
+  for (const kind of ['proposal', 'design', 'tasks']) {
+    const path = 'openspec/changes/only/' + kind + '.md'
+    const slot = renderSlot(await fileOpener(), { ...preview, path }, {
+      pluginId: 'openspec', experimental_panelTabs: filePanel(path),
+      experimental_panel: { openTab: () => true, closeTab: () => true },
+      experimental_rpcContract: queries, rpc: { resolveFile: () => initial.scopeId },
+    })
+    await waitFor(() => assert.equal(slot.inspection.experimental_panelCalls.length, 2))
+    const [open] = slot.inspection.experimental_panelCalls
+    assert.equal(open.method, 'openTab')
+    assert.deepEqual(open.options.params, { scopeId: initial.scopeId, path })
+    assert.deepEqual(slot.inspection.rpcCalls.map(call => call.method), ['resolveFile'])
+    slot.lifecycle.unmount()
+  }
+})
+
+test('file opener discards late results after preview replacement or closure', async () => {
+  for (const action of ['replace', 'hide', 'close']) {
+    const panel = filePanel()
+    let complete!: (value: string) => void
+    const pending = new Promise<string>(resolve => { complete = resolve })
+    const slot = renderSlot(await fileOpener(), preview, {
+      pluginId: 'openspec', experimental_panelTabs: panel,
+      experimental_rpcContract: queries, rpc: { resolveFile: () => pending },
+    })
+    if (action === 'replace') {
+      panel.selectedKey = 'new'
+      panel.tabs = [{ ...panel.tabs[0], key: 'new' }]
+    } else if (action === 'hide') panel.open = false
+    else slot.lifecycle.unmount()
+    await act(async () => complete(initial.scopeId))
+    assert.deepEqual(slot.inspection.experimental_panelCalls, [])
+    slot.lifecycle.unmount()
+  }
+})
+
+test('file opener keeps the built-in preview on ambiguity, decline or refused cleanup', async () => {
+  for (const action of ['ambiguous', 'decline', 'refuse']) {
+    const panel = filePanel()
+    const key = panel.selectedKey = action
+    panel.tabs = [{ ...panel.tabs[0], key }]
+    if (action === 'ambiguous') panel.tabs[0] = filePanel('docs/tasks.md').tabs[0]
+    const opener = await fileOpener()
+    const mount = () => renderSlot(opener, preview, {
+      pluginId: 'openspec', experimental_panelTabs: panel,
+      experimental_panel: { openTab: () => action === 'refuse', closeTab: () => false },
+      experimental_rpcContract: queries, rpc: { resolveFile: () => initial.scopeId },
+    })
+    const slot = mount()
+    await slot.findByText('Original')
+    assert.deepEqual(slot.inspection.experimental_panelCalls.map(c => c.method),
+      action === 'ambiguous' ? [] : action === 'decline' ? ['openTab'] : ['openTab', 'closeTab'])
+    slot.lifecycle.unmount()
+    if (action === 'refuse') {
+      const again = mount()
+      await again.findByText('Original')
+      assert.deepEqual(again.inspection.experimental_panelCalls, [])
+      again.lifecycle.unmount()
+    }
+  }
+})
+
+test('file opener never closes a tab that changed ownership during handoff', async () => {
+  const panel = filePanel()
+  const slot = renderSlot(await fileOpener(), preview, {
+    pluginId: 'openspec', experimental_panelTabs: panel,
+    experimental_panel: { openTab() {
+      panel.tabs = filePanel('openspec/specs/other/spec.md').tabs
+      return true
+    } },
+    experimental_rpcContract: queries, rpc: { resolveFile: () => initial.scopeId },
+  })
+  await act(async () => {})
+  assert.deepEqual(slot.inspection.experimental_panelCalls.map(c => c.method), ['openTab'])
+  slot.lifecycle.unmount()
+})
+
+test('file opener forwards a fresh line request on each return to the same reader', async t => {
+  const tab = await documentTab()
+  const file = { path: preview.path, scopeId: initial.scopeId }
+  const input = { ...props, params: file }
+  t.after(() => tab.onClose!(input))
+  const reader = () => renderSlot(tab, input, {
+    experimental_rpcContract: queries,
+    rpc: { document: () => ({ ...snapshot, source: '# One\nFirst\n# Two\nSecond' }) },
+  })
+  for (let visit = 0; visit < 3; visit++) {
+    if (visit) {
+      const slot = renderSlot(await fileOpener(), {
+        ...preview, experimental_lineRange: { startLineNumber: 4, endLineNumber: 4 },
+      }, {
+        pluginId: 'openspec', experimental_panelTabs: filePanel(),
+        experimental_panel: { openTab: () => true, closeTab: () => true },
+        experimental_rpcContract: queries, rpc: { resolveFile: () => initial.scopeId },
+      })
+      await waitFor(() => assert.equal(slot.inspection.experimental_panelCalls.length, 2))
+      slot.lifecycle.unmount()
+    }
+    const view = reader()
+    const article = await view.findByRole('article')
+    const sections = article.querySelectorAll('details')
+    assert.equal(sections[0].open, !visit)
+    assert.equal(sections[1].open, true)
+    if (!visit) {
+      selectPassage(article.querySelector('p span')!.firstChild!)
+      fireEvent.click(view.getByRole('button', { name: 'Add to chat' }))
+      fireEvent.input(view.getByRole('textbox'), { target: { value: 'Keep my note' } })
+      fireEvent.click(view.getByRole('button', { name: 'Keep locally' }))
+    } else view.getByText('Keep my note')
+    sections.forEach(section => { section.open = false })
+    view.lifecycle.unmount()
+  }
+})
+
+test('file opener uses only the last requested lines while verification is pending', async t => {
+  let complete!: (value: string) => void
+  const pending = new Promise<string>(resolve => { complete = resolve })
+  const request = (line: number) => ({
+    ...preview, experimental_lineRange: { startLineNumber: line, endLineNumber: line },
+  })
+  const slot = renderSlot(await fileOpener(), request(99), {
+    pluginId: 'openspec', experimental_panelTabs: filePanel(),
+    experimental_panel: { openTab: () => true, closeTab: () => true },
+    experimental_rpcContract: queries, rpc: { resolveFile: () => pending },
+  })
+  slot.lifecycle.rerender(createElement((await fileOpener()).component, request(2)))
+  await act(async () => complete(initial.scopeId))
+  assert.equal(slot.inspection.experimental_panelCalls.length, 2)
+  slot.lifecycle.unmount()
+  const file = { ...props, params: { scopeId: initial.scopeId, path: preview.path } }
+  const tab = await documentTab()
+  const view = renderSlot(tab, file, {
+    experimental_rpcContract: queries, rpc: { document: () => ({ ...snapshot, source: '# One\nTarget' }) },
+  })
+  t.after(() => view.lifecycle.unmount())
+  t.after(() => tab.onClose!(file))
+  await view.findByRole('article')
+  assert.equal(view.queryByText('The requested lines are unavailable.'), null)
+})

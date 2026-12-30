@@ -109,10 +109,14 @@ export function PassageText({ from, value, keyword }: Run & { keyword: boolean }
   return result
 }
 
-export function reveal(target: HTMLElement, focus: boolean) {
+export function expandParents(target: HTMLElement) {
   for (let section = target.closest('details'); section; section = section.parentElement?.closest('details') ?? null) {
     section.open = true
   }
+}
+
+export function reveal(target: HTMLElement, focus: boolean) {
+  expandParents(target)
   if (focus) target.focus({ preventScroll: true })
   target.scrollIntoView?.({ block: 'center' })
 }

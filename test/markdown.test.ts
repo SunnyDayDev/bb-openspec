@@ -479,3 +479,30 @@ test('find without headings keeps named navigation and a keyboard return on a mi
   fireEvent.click(view.getByRole('button', { name: 'Close find' }))
   assert.ok(document.activeElement === view.getByRole('article'))
 })
+
+test('reveal repeated source ranges through folded sections without confusing repeated text', () => {
+  const snapshot = { source: '# A\r\nSame\r\n# B\r\nSame\r\n# C\r\nLast', revision: 'v1' }
+  const view = render(createElement(Markdown, snapshot))
+  const sections = view.container.querySelectorAll('details')
+  for (let i = 0; i < 2; i++) {
+    sections.forEach(section => { section.open = false })
+    view.rerender(createElement(Markdown, {
+      ...snapshot, takeTarget: () => ({ startLineNumber: 4, endLineNumber: 6 }),
+    }))
+    assert.deepEqual(Array.from(sections, section => section.open), [false, true, true])
+  }
+})
+
+test('unmapped or blank lines announce a miss and never expand adjacent content', () => {
+  const snapshot = { source: '# One\n\n```\na\n\nb\n```', revision: 'v1' }
+  const view = render(createElement(Markdown, snapshot))
+  const section = view.container.querySelector('details')!
+  section.open = false
+  for (const line of [50, 0, 2, 5]) {
+    view.rerender(createElement(Markdown, {
+      ...snapshot, takeTarget: () => ({ startLineNumber: line, endLineNumber: line }),
+    }))
+    assert.equal(section.open, false)
+    assert.equal(view.getByRole('status').textContent, 'The requested lines are unavailable.')
+  }
+})
