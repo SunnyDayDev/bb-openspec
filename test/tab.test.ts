@@ -2042,3 +2042,29 @@ test('file opener forwards a fresh line request on each return to the same reade
     view.lifecycle.unmount()
   }
 })
+
+test('file opener uses only the last requested lines while verification is pending', async t => {
+  let complete!: (value: string) => void
+  const pending = new Promise<string>(resolve => { complete = resolve })
+  const request = (line: number) => ({
+    ...preview, experimental_lineRange: { startLineNumber: line, endLineNumber: line },
+  })
+  const slot = renderSlot(await fileOpener(), request(99), {
+    pluginId: 'openspec', experimental_panelTabs: filePanel(),
+    experimental_panel: { openTab: () => true, closeTab: () => true },
+    experimental_rpcContract: queries, rpc: { resolveFile: () => pending },
+  })
+  slot.lifecycle.rerender(createElement((await fileOpener()).component, request(2)))
+  await act(async () => complete(initial.scopeId))
+  assert.equal(slot.inspection.experimental_panelCalls.length, 2)
+  slot.lifecycle.unmount()
+  const file = { ...props, params: { scopeId: initial.scopeId, path: preview.path } }
+  const tab = await documentTab()
+  const view = renderSlot(tab, file, {
+    experimental_rpcContract: queries, rpc: { document: () => ({ ...snapshot, source: '# One\nTarget' }) },
+  })
+  t.after(() => view.lifecycle.unmount())
+  t.after(() => tab.onClose!(file))
+  await view.findByRole('article')
+  assert.equal(view.queryByText('The requested lines are unavailable.'), null)
+})

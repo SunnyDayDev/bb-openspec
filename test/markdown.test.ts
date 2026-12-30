@@ -492,3 +492,17 @@ test('reveal repeated source ranges through folded sections without confusing re
     assert.deepEqual(Array.from(sections, section => section.open), [false, true, true])
   }
 })
+
+test('unmapped or blank lines announce a miss and never expand adjacent content', () => {
+  const snapshot = { source: '# One\n\n```\na\n\nb\n```', revision: 'v1' }
+  const view = render(createElement(Markdown, snapshot))
+  const section = view.container.querySelector('details')!
+  section.open = false
+  for (const line of [50, 0, 2, 5]) {
+    view.rerender(createElement(Markdown, {
+      ...snapshot, takeTarget: () => ({ startLineNumber: line, endLineNumber: line }),
+    }))
+    assert.equal(section.open, false)
+    assert.equal(view.getByRole('status').textContent, 'The requested lines are unavailable.')
+  }
+})

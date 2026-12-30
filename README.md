@@ -57,6 +57,8 @@ Open a thread with a ready primary workspace. Its **OpenSpec** tab appears when 
 
 The catalog lists `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and `changes/*/specs/**/spec.md` under `openspec/`, excluding `changes/archive/`. It reads active checklists for progress. The viewer reads UTF-8 Markdown on demand. HTML stays inert and images and external links load no resources.
 
+Follow a workspace file link in chat or select the file in BB's side-panel picker to open the same review tab directly. Reopening keeps local notes and reading position without attaching anything to Current session. A link to source lines reveals the mapped passage through folded sections. If the lines are missing or have no visible text, the reader reports that the location is unavailable.
+
 BB matches `spec.md`, `proposal.md`, `design.md` and `tasks.md` by filename before considering Markdown extensions. Choose a default per name under **Settings → Files → File openers** or use **Open with** for one file. When BB selects OpenSpec for an unrelated file such as `docs/tasks.md`, the built-in preview handles it even if another plugin handles Markdown. Files such as `README.md` keep their usual opener.
 
 ## Review a passage

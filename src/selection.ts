@@ -23,7 +23,11 @@ export function sourceMap(source: string, revision: string) {
   function normalized({ line, column }: ReturnType<typeof point>) {
     return starts[line - 1] + column - 1
   }
-  return { text, revision, point, normalized }
+  function lineRange(start: number, end: number) {
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || start > end || end > starts.length) return
+    return { from: starts[start - 1], to: starts[end] ?? text.length }
+  }
+  return { text, revision, point, normalized, lineRange }
 }
 
 function sectionAt(article: HTMLElement, start: Node) {
