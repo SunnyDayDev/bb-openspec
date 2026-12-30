@@ -67,7 +67,7 @@ cmp "$first/$file" "$second/$file"
 cmp "$first/SHA256SUMS" "$second/SHA256SUMS"
 ```
 
-Check for one versioned directory with the manifest, lockfile, TypeScript configuration, runtime sources, branding, settings guide, README, changelog and architecture. `git archive` uses the commit time and `gzip -n` omits the original name and timestamp. Compare runs at the same commit with the same tools. Keep dependencies, caches, secrets and `dist/` out of the archive. BB rebuilds local sources and generated maps can contain local paths. Use the [local installation instructions](../README.md#install-010) in an isolated BB instance for acceptance.
+Check for one versioned directory with the manifest, lockfile, TypeScript configuration, runtime sources, branding, settings guide, README, changelog and architecture. `git archive` uses the commit time and `gzip -n` omits the original name and timestamp. Compare runs at the same commit with the same tools. Keep dependencies, caches, secrets and `dist/` out of the archive. BB rebuilds local sources and generated maps can contain local paths. Use the [local installation instructions](../README.md#install-020) in an isolated BB instance for acceptance.
 
 ## Local Beads
 
