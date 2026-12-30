@@ -1138,3 +1138,15 @@ test('file opener verifies a single canonical file without loading the inventory
   assert.deepEqual(calls, [{ method: 'catalog', hostId: 'remote', input: { root, paths: [path] } }])
   assert.equal(save.mock.callCount(), 0)
 })
+
+test('file opener rejects traversal and mismatched source identities before host access', async t => {
+  const { harness, calls } = setup(t)
+  const resolve = (extra: object) => harness.behavior.callRpc('resolveFile', {
+    ...scope, path: 'openspec/specs/a/spec.md', ...extra,
+  })
+  await assert.rejects(resolve({ path: 'openspec/specs/../spec.md' }), { code: 'invalid_input' })
+  for (const extra of [{ projectId: 'other' }, { hostId: 'other' }, { environmentId: 'other' }]) {
+    assert.equal(await resolve(extra), 'unavailable')
+  }
+  assert.deepEqual(calls, [])
+})

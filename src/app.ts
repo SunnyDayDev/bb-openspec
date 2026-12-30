@@ -1,3 +1,4 @@
+import { FileOpener } from './file-opener.ts'
 import { ReviewComposer } from './review-composer.ts'
 import { action } from './controls.ts'
 import { book } from './review.ts'
@@ -167,7 +168,7 @@ export default definePluginApp(app => {
   app.slots.fileOpener({
     id: 'review', title: 'OpenSpec', extensions: [],
     experimental_filenames: ['spec.md', 'proposal.md', 'design.md', 'tasks.md'],
-    component: ({ Original }) => createElement(Original),
+    component: FileOpener,
   })
   app.experimental_icons.register({ name: reviewIcon, component: book })
   app.composer.customize({ id: 'reviews', scopes: ['thread'],

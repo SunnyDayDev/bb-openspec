@@ -1876,3 +1876,10 @@ test('file opener leaves unrelated paths and foreign sources to BB', async () =>
     slot.lifecycle.unmount()
   }
 })
+
+test('file opener withholds traversal without delegating to the preview', async t => {
+  const slot = renderSlot(await fileOpener(), { ...preview, path: 'openspec/specs/../spec.md' })
+  t.after(() => slot.lifecycle.unmount())
+  slot.getByText('Document unavailable.')
+  assert.deepEqual(slot.inspection.rpcCalls, [])
+})

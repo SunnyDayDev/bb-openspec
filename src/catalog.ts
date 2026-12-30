@@ -6,9 +6,13 @@ export interface DocumentMetadata {
   progress?: TaskCounts
 }
 
+export function validRelativePath(path: string) {
+  return path.split('/').every(part => !!part && part !== '.' && part !== '..' && !/[\\\0]/.test(part))
+}
+
 export function classify(path: string) {
+  if (!validRelativePath(path)) return
   const segments = path.split('/')
-  if (segments.some(part => !part || part === '.' || part === '..' || /[\\\0]/.test(part))) return
   const [root, area, ...parts] = segments
   if (root !== 'openspec') return
   const file = parts.pop()

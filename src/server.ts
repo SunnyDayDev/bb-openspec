@@ -36,14 +36,14 @@ export default function plugin(bb: BbPluginApi): void {
   async function scoped<T>(
     { threadId, environmentId }: { threadId: string, environmentId: string },
     signal: AbortSignal,
-    operation: (root: string, hostId: string, createdAt: number) => Promise<T>,
+    operation: (root: string, hostId: string, createdAt: number, projectId: string) => Promise<T>,
   ): Promise<T | 'unavailable'> {
     try {
       const resolve = () => resolveWorkspace(bb, threadId, environmentId, signal)
       const workspace = await resolve()
       if (!workspace) return 'unavailable'
       const { root, hostId, projectId } = workspace
-      const result = await operation(root, hostId, workspace.createdAt)
+      const result = await operation(root, hostId, workspace.createdAt, projectId)
       const current = await resolve()
       return !signal.aborted && current?.root === root && current.hostId === hostId && current.projectId === projectId
         ? result : 'unavailable'
@@ -70,7 +70,8 @@ export default function plugin(bb: BbPluginApi): void {
       })
     },
     resolveFile(input, { experimental_signal: signal }) {
-      return scoped(input, signal, async (root, hostId) => {
+      return scoped(input, signal, async (root, hostId, _createdAt, projectId) => {
+        if ((input.projectId && input.projectId !== projectId) || (input.hostId && input.hostId !== hostId)) return 'unavailable'
         const result = await host.call('catalog', { root, paths: [input.path] }, { hostId, signal })
         if (result === 'unavailable' || !result.documents.some(file => file.path === input.path)) return 'unavailable'
         return navigationKey(input, root, hostId)

@@ -42,7 +42,9 @@ export const membership = z.strictObject({
 
 export const queries = {
   resolveFile: {
-    input: input.extend({ path: documentPath }),
+    input: input.extend({
+      path: documentPath, projectId: z.string().min(1).optional(), hostId: z.string().min(1).optional(),
+    }),
     output: z.union([unavailable, scopeId]),
   },
   document: {
