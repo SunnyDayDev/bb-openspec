@@ -37,11 +37,11 @@ Work one scenario at a time. Observe the expected failing test, implement the sm
 
 ## 5. Inspect and choose marked passages
 
-- [ ] 5.1 Track covering review IDs by rendered segment. Verify exact boundaries across formatting, folds, identical quotes, search matches and partial overlaps in Markdown tests.
-- [ ] 5.2 Preview each covering review once on hover or keyboard focus. Test mixed quote-only and commented entries, stable ordering, dismissal, unmarked text and preservation of active input.
-- [ ] 5.3 Open one editor directly or show an accessible chooser for overlapping comments. Verify adding text to a quote, clearing it while retaining the highlight, cancellation and separate deletion for local and pending reviews.
-- [ ] 5.4 Preserve text dragging, links, disclosures and find navigation. Verify no accidental editor and no content shift in interaction tests.
-- [ ] 5.5 Document overlap navigation and the shared editor in the README and architecture guide. Check the examples using two intersecting passages.
+- [x] 5.1 Track covering review IDs by rendered segment. Verify exact boundaries across formatting, folds, identical quotes, search matches and partial overlaps in Markdown tests.
+- [x] 5.2 Preview each covering review once on hover or keyboard focus. Test mixed quote-only and commented entries, stable ordering, dismissal, unmarked text and preservation of active input.
+- [x] 5.3 Open one editor directly or show an accessible chooser for overlapping comments. Verify adding text to a quote, clearing it while retaining the highlight, cancellation and separate deletion for local and pending reviews.
+- [x] 5.4 Preserve text dragging, links, disclosures and find navigation. Verify no accidental editor and no content shift in interaction tests.
+- [x] 5.5 Document overlap navigation and the shared editor in the README and architecture guide. Check the examples using two intersecting passages.
 
 ## 6. Verify the integrated workflow
 

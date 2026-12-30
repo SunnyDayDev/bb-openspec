@@ -40,21 +40,25 @@ function find(runs: Run[], query: string) {
 
 export const Highlights = createContext({ pieces: new Map<number, Piece[]>(), active: 0 })
 
-type Boundary = { offset: number, depth: number, selected: boolean }
+type Boundary = { offset: number, ids: string, selected: boolean }
 export const ReviewMarks = createContext<Boundary[]>([])
 
-// Sweep all endpoints once. The depth keeps overlapping notes highlighted independently.
-export function reviewMarks(ranges: { start: number, end: number, selected: boolean }[]) {
-  const edges = ranges.flatMap(({ start, end, selected }) => [
-    { offset: start, delta: 1, selected }, { offset: end, delta: -1, selected },
-  ]).sort((a, b) => a.offset - b.offset)
-  let depth = 0
+// Group coincident endpoints before emitting each half-open segment.
+export function reviewMarks(ranges: { id: string, start: number, end: number, selected: boolean }[]) {
+  const edges = ranges.flatMap(({ id, start, end, selected }) => [
+    { offset: start, id, add: true, selected }, { offset: end, id, add: false, selected },
+  ]).sort((a, b) => a.offset - b.offset || Number(a.add) - Number(b.add))
+  const covering = new Set<string>()
+  const boundaries: Boundary[] = []
   let selected = false
-  return edges.map(edge => {
-    depth += edge.delta
-    if (edge.selected) selected = edge.delta > 0
-    return { offset: edge.offset, depth, selected }
-  })
+  for (const [i, edge] of edges.entries()) {
+    if (edge.add) covering.add(edge.id)
+    else covering.delete(edge.id)
+    if (edge.selected) selected = edge.add
+    if (edge.offset !== edges[i + 1]?.offset)
+      boundaries.push({ offset: edge.offset, ids: [...covering].join(' '), selected })
+  }
+  return boundaries
 }
 
 export function PassageText({ from, value, keyword }: Run & { keyword: boolean }) {
@@ -81,7 +85,7 @@ export function PassageText({ from, value, keyword }: Run & { keyword: boolean }
   function fragment(start: number, end: number, match?: number, edge?: Boundary) {
     if (start === end) return null
     const current = match === active
-    const review = edge?.depth ? edge.selected ? 'active' : 'pending' : undefined
+    const review = edge?.ids ? edge.selected ? 'active' : 'pending' : undefined
     const style = match !== undefined
       ? current ? 'bg-primary text-primary-foreground underline' : 'bg-muted text-foreground underline'
       : keyword || review ? 'bg-accent text-accent-foreground' : ''
@@ -89,7 +93,8 @@ export function PassageText({ from, value, keyword }: Run & { keyword: boolean }
       : review ? ' border-b-2 border-dotted border-current' : ''
     return h(keyword || match !== undefined ? 'mark' : 'span', {
       key: start, 'data-from': from + start, 'aria-current': current || undefined,
-      'data-review': review, className: (keyword ? 'rounded font-semibold ' : '') + style + border,
+      'data-review': review, 'data-review-ids': edge?.ids || undefined, tabIndex: review ? 0 : undefined,
+      className: (keyword ? 'rounded font-semibold ' : '') + style + border,
     }, value.slice(start, end))
   }
   const matches = pieces.get(from)

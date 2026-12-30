@@ -51,6 +51,7 @@ function show(source: string, insert?: (note: Annotation) => Promise<boolean>) {
     document.getSelection()!.setBaseAndExtent(start, left, end, right)
     fireEvent(document, new window.Event('selectionchange'))
     click('Add to chat')
+    fireEvent(document, new window.Event('selectionchange'))
   }
   function type(value: string) {
     fireEvent.input(view.getByRole('textbox'), { target: { value } })
@@ -96,6 +97,9 @@ test('manage overlapping notes independently through find and formatted selectio
   view.type('Second')
   view.click('Keep locally')
   assert.equal(marked(), 'he quick f')
+  const segments = Array.from(paragraph.querySelectorAll<HTMLElement>('[data-review-ids]'),
+    el => [el.textContent, el.dataset.reviewIds!.split(' ').length])
+  assert.deepEqual(segments, [['he ', 1], ['qu', 1], ['ic', 2], ['k', 1], [' f', 1]])
   view.getByText('Unsent · 2')
   view.getByText('Second')
   view.click('Edit')
@@ -144,6 +148,10 @@ test('review across a fold highlights only visible text even after expansion', (
   const marked = () => Array.from(view.article.querySelectorAll('[data-review]'), el => el.textContent)
   assert.deepEqual(marked(), ['start', 'Fold', 'Two', 'end'])
   view.click('Keep locally')
+  const first = view.getByText('start').getAttribute('data-review-ids')
+  assert.ok(first)
+  assert.equal(view.getByText('end').getAttribute('data-review-ids'), first)
+  assert.equal(view.getByText('hidden').getAttribute('data-review-ids'), null)
   assert.deepEqual(marked(), ['start', 'Fold', 'Two', 'end'])
 })
 
@@ -464,4 +472,117 @@ test('dictation holds confirmation until the editable transcript arrives', async
   mic()
   fireEvent.click(view.getByText('Keep locally'))
   assert.equal(saved?.comment, 'Edited transcript')
+})
+
+test('identical selections keep both identities at the same boundaries', () => {
+  const view = show('passage')
+  for (let i = 0; i < 2; i++) {
+    view.prepare(view.article.querySelector('p span')!.firstChild!)
+    view.click('Keep locally')
+  }
+  const ids = view.article.querySelector<HTMLElement>('[data-review-ids]')!.dataset.reviewIds!.split(' ')
+  assert.equal(new Set(ids).size, 2)
+})
+
+test('hover and focus preview every covering review once without interrupting input', () => {
+  const view = show('passage here')
+  for (const comment of ['', 'Check']) {
+    const node = view.article.querySelector('p span')!.firstChild!
+    view.prepare(node, 0, node, 7)
+    view.type(comment)
+    view.click('Keep locally')
+  }
+  const span = view.article.querySelector<HTMLElement>('[data-review]')!
+  fireEvent.pointerOver(span)
+  const tip = view.getByRole('tooltip')
+  assert.equal(tip.querySelectorAll('blockquote').length, 2)
+  assert.deepEqual(Array.from(tip.children, child => child.children.length), [2, 3])
+  assert.ok(tip.lastElementChild!.textContent!.includes('Check'))
+  assert.ok(document.activeElement === view.article)
+  fireEvent.pointerOut(span)
+  fireEvent.pointerOver(span.nextElementSibling!)
+  assert.ok(!view.queryByRole('tooltip'))
+  act(() => span.focus())
+  view.getByRole('tooltip')
+  fireEvent.keyDown(span, { key: 'Escape' })
+  assert.ok(!view.queryByRole('tooltip'))
+  view.click('Edit')
+  view.type('Writing')
+  fireEvent.pointerOver(span)
+  assert.ok(!view.queryByRole('tooltip'))
+  assert.equal((view.getByRole('textbox') as HTMLTextAreaElement).value, 'Writing')
+})
+
+test('activate a local quote to add or clear feedback, then delete it', () => {
+  const view = show('passage')
+  const span = () => view.article.querySelector('[data-review]')!
+  view.prepare(view.article.querySelector('p span')!.firstChild!)
+  view.click('Keep locally')
+  fireEvent.click(span())
+  view.type('Check')
+  view.click('Save')
+  view.getByText('Unsent · 1')
+  fireEvent.keyDown(span(), { key: 'Enter' })
+  assert.equal((view.getByRole('textbox') as HTMLTextAreaElement).value, 'Check')
+  view.type('')
+  view.click('Save')
+  assert.ok(!view.queryByText('Check'))
+  fireEvent.click(span())
+  view.click('Delete')
+  assert.ok(!span())
+  assert.ok(!view.queryByRole('textbox'))
+})
+
+test('overlap chooser cancels or edits and deletes only the chosen pending entry', async () => {
+  const first = annotate(scope, passage)!
+  const second = withComment(annotate(scope, passage)!, 'Second')
+  const changes: [Annotation, Annotation?][] = []
+  const view = render(h(Markdown, { source: '# One\r\n😀', revision: 'v1', path: scope.path, review: {
+    scope, copy: async () => true, pending: [first, second],
+    update: (note, next) => { changes.push([note, next]); return true },
+  } }))
+  const open = () => {
+    fireEvent.click(view.getByRole('article').querySelector('[data-review]')!)
+    const chooser = view.getByRole('group', { name: 'Choose review' })
+    assert.ok(!view.queryByRole('textbox'))
+    const buttons = chooser.querySelectorAll('button')
+    assert.ok(document.activeElement === buttons[0])
+    assert.match(buttons[1].textContent!, /Second/)
+    return buttons
+  }
+  fireEvent.keyDown(open()[0], { key: 'Escape' })
+  assert.equal(changes.length, 0)
+  fireEvent.click(open()[1])
+  fireEvent.input(view.getByRole('textbox'), { target: { value: '' } })
+  await act(async () => fireEvent.click(view.getByRole('button', { name: 'Save' })))
+  assert.deepEqual(changes[0], [second, withComment(second, '')])
+  fireEvent.click(open()[0])
+  fireEvent.click(view.getByRole('button', { name: 'Delete' }))
+  assert.deepEqual(changes[1], [first, undefined])
+})
+
+test('drag, links, disclosures and find retain their own actions across marks', () => {
+  const view = show('# Topic\nstart [link](#topic) end')
+  const article = view.article
+  const get = (s: string) => Array.from(article.querySelectorAll<HTMLElement>('[data-from]')).find(el => el.textContent === s)!
+  view.prepare(get('Topic').firstChild!, 0, get(' end').firstChild!)
+  view.click('Keep locally')
+  const start = get('start ')
+  document.getSelection()!.setBaseAndExtent(start.firstChild!, 1, start.firstChild!, 3)
+  fireEvent.click(start)
+  assert.ok(!view.queryByRole('textbox'))
+  document.getSelection()!.removeAllRanges()
+  fireEvent.click(get('link'))
+  fireEvent.click(get('Topic'))
+  assert.ok(!view.queryByRole('textbox'))
+  assert.equal(article.querySelector('details')!.open, false)
+  view.click('Find in document')
+  fireEvent.input(view.getByRole('searchbox'), { target: { value: 'start' } })
+  assert.equal(article.querySelector('details')!.open, true)
+  assert.ok(!view.queryByRole('textbox'))
+  const hit = article.querySelector('[aria-current]')!
+  fireEvent.keyDown(hit, { key: 'Enter', ctrlKey: true })
+  assert.ok(!view.queryByRole('textbox'))
+  assert.ok(!fireEvent.keyDown(hit, { key: ' ' }))
+  view.getByRole('textbox')
 })

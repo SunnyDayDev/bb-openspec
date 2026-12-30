@@ -69,6 +69,7 @@ function english(number: Intl.NumberFormat, plural: Intl.PluralRules) {
       shortcut: 'Prepare a quote or comment (Alt+Enter)',
       comment: 'Comment (optional)',
       keep: 'Keep locally',
+      choose: 'Choose review',
       previous: 'Previous annotation',
       next: 'Next annotation',
       edit: 'Edit',

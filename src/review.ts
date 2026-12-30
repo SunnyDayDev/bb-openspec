@@ -1,5 +1,6 @@
 import { experimental_VoiceInputTextarea as VoiceInput } from '@get-bb/plugin-sdk/app'
 import { useEmphasis } from './review-preview.ts'
+import { usePassageReview } from './review-passage.ts'
 import { Popup } from './review-popup.ts'
 import { action, field, focus, iconButton } from './controls.ts'
 import type { SubmissionMemory } from './submission.ts'
@@ -32,7 +33,7 @@ function CopyQuote({ quote, copy }: { quote: string, copy: Copy }) {
 export type ReviewMemory = SubmissionMemory & {
   notes?: Annotation[]
   index?: number
-  draft?: { note: Annotation, text: string, chat?: boolean }
+  draft?: { note: Annotation, text: string, chat?: boolean, direct?: boolean }
 }
 
 export type Review = {
@@ -101,11 +102,18 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
       if (note.outdated) return []
       const ranges = note.visible ?? [{ start: map.normalized((note.current ?? note).start), end: map.normalized((note.current ?? note).end) }]
       if (!ranges.every(({ start, end }) => start >= 0 && start < end && end <= map.text.length)) return []
-      return ranges.map(range => ({ ...range, selected: note.id === active.id }))
+      return ranges.map(range => ({ ...range, id: note.id, selected: note.id === active.id }))
     }))
   }, [notes, current, editing, draft?.chat, map, emphasis])
   const earlier = !!(editing ?? current)?.outdated
   const canStart = review && !editing && !stale && selection?.quote.trim()
+
+  const passage = usePassageReview(notes, !!(editing || stale || canStart || review?.submitting), note => {
+    const next = notes.indexOf(note)
+    if (next >= local.length + (review?.pending?.length ?? 0)) return
+    setIndex(next)
+    setDraft({ note, text: note.comment ?? '', chat: next >= local.length, direct: true })
+  })
 
   function begin() {
     if (!review || !selection || !canStart) return
@@ -115,7 +123,8 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     article.current?.ownerDocument.getSelection()?.removeAllRanges()
   }
 
-  function onKeyDown(event: React.KeyboardEvent) {
+  function onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+    passage.events.onKeyDown?.(event)
     if (!canStart || event.key !== 'Enter' || !event.altKey || event.shiftKey || event.ctrlKey ||
         event.metaKey || event.nativeEvent.isComposing || event.defaultPrevented) return
     event.preventDefault()
@@ -133,17 +142,18 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }
 
   function remove() {
-    if (recovering) {
-      review?.dismiss?.(current.id)
-    } else if (inChat) {
+    if (draft?.chat || (!draft && inChat)) {
       try {
-        if (!review?.update?.(current)) return setConflict(true)
+        if (!review?.update?.(editing ?? current)) return setConflict(true)
       } catch {
         return setConflict(true)
       }
+    } else if (recovering) {
+      review?.dismiss?.(current.id)
     } else {
-      setLocal(local.filter(note => note.id !== current.id))
+      setLocal(local.filter(note => note.id !== (editing ?? current).id))
     }
+    setDraft(undefined)
     setConflict(false)
     setIndex(Math.max(0, index - 1))
     article.current?.focus({ preventScroll: true })
@@ -174,12 +184,12 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   const target = editing?.current ?? editing ?? selection ?? current?.current ?? current
   const controls = (target || review?.retry) && h('div', {
     role: 'group', 'aria-label': labels.provider,
-    className: 'flex max-h-[50%] min-w-0 flex-wrap items-center gap-1.5 overflow-auto border-t border-border pt-1.5 text-xs [overflow-wrap:anywhere]',
+    className: !current && !review?.retry && !conflict ? 'contents' : 'flex max-h-[50%] min-w-0 flex-wrap items-center gap-1.5 overflow-auto border-t border-border pt-1.5 text-xs [overflow-wrap:anywhere]',
   },
   review?.retry && h('div', { role: 'alert' },
     h('span', null, labels.attachFailed),
     h('button', { type: 'button', className: action, onClick: review.retry }, labels.retry)),
-  target && h('span', { role: 'status', className: 'me-auto select-none tabular-nums text-muted-foreground' },
+  target && h('span', { role: 'status', className: current ? 'me-auto select-none tabular-nums text-muted-foreground' : 'sr-only' },
     viewer.location(target.start, target.end)),
   earlier && h('span', { role: 'status' }, labels.earlier),
   !earlier && outdated > 0 && h('span', { role: 'status' }, labels.outdated(outdated)),
@@ -193,16 +203,20 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   h(CopyQuote, {
     key: selection.start.offset + '-' + selection.end.offset, quote: selection.quote, copy: review.copy,
   })),
+  passage.popup,
   conflict && h('span', { role: 'alert' }, labels.conflict),
   draft && h(Popup, { anchor: () => {
+    const invoked = draft.direct && passage.invoked.current?.()
+    if (invoked) return invoked
     const marked = article.current?.querySelectorAll<HTMLElement>('[data-review="active"]')
     const rects = marked?.[marked.length - 1]?.getClientRects()
     return rects?.[rects.length - 1] ?? article.current?.getBoundingClientRect()
   } }, h(Editor, {
-    draft: { ...draft, note: editing! }, insert: draft.chat || review?.insert ? saveToChat : undefined, blocked: !!stale,
+    draft: { ...draft, note: editing! }, insert: draft.chat || (!draft.direct && review?.insert) ? saveToChat : undefined,
+    remove: draft.direct ? remove : undefined, blocked: !!stale,
     change: text => setDraft({ ...draft, text }), keep, finish,
   })),
-  !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
+  current && h('div', { 'aria-hidden': !!editing, inert: !!editing, className: (editing ? 'invisible ' : '') + 'flex w-full flex-wrap items-center gap-1' },
     h('span', { role: 'status' }, labels.unsent(notes.length)),
     notes.length > 1 && iconButton(labels.previous, 'ChevronLeft', () => move(-1)),
     notes.length > 1 && iconButton(labels.next, 'ChevronRight', () => move(1)),
@@ -213,7 +227,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     recovering && !locked && h('span', { role: 'status' }, labels.unconfirmed),
     !locked && h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, chat: inChat, text: current.comment ?? '' }) }, recovering ? labels.restore : labels.edit),
     !locked && h('button', { type: 'button', className: action, onClick: remove }, labels.remove)))
-  return { controls, onKeyDown, marks }
+  return { controls, events: { ...passage.events, onKeyDown }, marks }
 }
 
 interface EditorProps {
@@ -284,5 +298,5 @@ export function Editor({ remove, draft, insert, blocked, change, keep, finish, V
     h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel),
     h('button', {
       type: 'button', className: primary, disabled: busy || recording || (!!insert && blocked), onClick: confirm,
-    }, insert && book(), draft.chat ? labels.update : !insert ? labels.keep : draft.note.outdated ? labels.insertOutdated : labels.insert)))
+    }, insert && book(), draft.chat || draft.direct ? labels.update : !insert ? labels.keep : draft.note.outdated ? labels.insertOutdated : labels.insert)))
 }

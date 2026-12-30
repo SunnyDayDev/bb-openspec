@@ -119,9 +119,11 @@ Complete inventories and confirmed empty activations reconcile saved membership 
 
 ## Local review annotations
 
-Select a passage and choose Copy to put the rendered text on the BB clipboard. Add to Chat… or Alt+Enter opens [review controls](../src/review.ts). Confirm Add to Chat to append one review. Without a matching thread composer, Keep locally marks the passage with or without a comment. Use the arrows to navigate unsent annotations. Edit and confirm a change, cancel with Escape or delete a single annotation. The viewer never submits messages or modifies the document.
+The [selection controls](../src/review.ts) offer plain Copy and Add to chat beside a verified selection. Add to chat or Alt+Enter opens the same optional comment field used by the document and composer. The [popup](../src/review-popup.ts) tracks the anchor while scrolling and resizing. Confirm Add to append one pill. Without a matching thread composer, Keep locally marks the passage. Saving blank feedback keeps the quote. The viewer never submits messages or modifies the document.
 
-Each [annotation](../src/annotation.ts) has its own UUID and retains the complete selection plus the verified thread, environment, opaque scope and relative path. The viewer projects endpoints back to LF-normalized offsets and splits rendered runs at find and annotation boundaries. A sweep counts overlapping ranges. A solid underline distinguishes the current note from the dotted marks on other passages.
+Each [annotation](../src/annotation.ts) has its own UUID and retains the complete selection plus the verified thread, environment, opaque scope and relative path. The viewer projects endpoints back to LF-normalized offsets and splits rendered runs at find and annotation boundaries. A sweep records the covering IDs at each boundary, excluding folded gaps. A solid underline distinguishes the current note from the dotted marks on other passages.
+
+[Passage interactions](../src/review-passage.ts) use the marked fragment under the pointer or keyboard focus. For two overlapping reviews, either outer segment identifies just one review. The shared segment previews both in document order with existing review order breaking ties. Activating that segment opens a chooser in the same order. Link, disclosure and selection gestures keep their native actions. The annotation arrows also reach reviews on those controls.
 
 Local notes and the open editor share the reading position's lifetime and scope. [Reconciliation](../src/reconcile.ts) follows exact rendered quotes that occur just once in both revisions. The viewer maps rendered runs back to original UTF-16 points. The inline entry retains the original location and section and adds a current path and range when relocated. Selections with folded gaps lack uniqueness evidence.
 
@@ -131,17 +133,13 @@ On opening a supported destination, the viewer can match an unsent entry or move
 
 The [composer adapter](../src/chat.ts) checks the active thread composer, environment, stable key, mounted lifetime and submission state around a fresh scoped document read. A changed revision prevents insertion. End insertion preserves selected text. BB owns draft persistence, submission, queuing and retries.
 
-SDK 0.6.343 supplies only the item ID to [mention resolution](../src/review-marker.ts). A copied ID cannot prove where a message will go. The native book marker has a short quote label, opaque scope and revision digests and an annotation UUID. It resolves only to a fixed explanation. Search is empty. No server record, tool invocation or private lookup is involved.
+SDK 0.6.343 supplies only the item ID to [mention resolution](../src/review-marker.ts). Search is empty. The book pill uses a short quote label. Its versioned snapshot supplies the agent context directly. Legacy IDs resolve only to a generic explanation. No server record, tool invocation or private lookup is involved.
 
-The [review line](../src/review-line.ts) follows the marker. It shows the original path and one-based line and column range (end exclusive), optional section, full quote and any comment. Current identifies a relocated range. Outdated marks the original when no current range is known. Each text field uses double quotes and JSON string escaping, so a literal backslash, tab or newline stays distinguishable from surrounding text.
+The [composer controls](../src/review-composer.ts) validate the current mention under the pointer or keyboard focus. Each pill opens its own editor even when the source document is closed. A [rich paste](../src/review-paste.ts) gives each complete copied snapshot a fresh identity. Plain text carries no hidden context. Foreign snapshots remain editable in their destination without projecting onto unrelated files or changing session membership.
 
-```text
-@OpenSpec · Retry "openspec/specs/sync/spec.md" 8:3–8:8 · Section: "Recovery" · Quote: "Retry" · Comment: "How often?"
-```
+The [draft adapter](../src/draft-review.ts) validates older v1 and v2 JSON entries and v3 [readable lines](../src/review-line.ts) together with their markers. Relocation keeps the legacy format. Explicitly saving one edit converts just that entry to a pill. Removing a legacy marker alone leaves sendable plain text. Removing a new pill removes the whole review. BB draft and message limits apply.
 
-The v3 identifier adds numeric offsets for original, current and folded selections. The [draft adapter](../src/draft-review.ts) validates the marker and visible line together. Pending v1 and v2 JSON entries remain readable and editable. Editing or relocating one rewrites only that entry in the new format, including its marker metadata.
-
-Read the line before sending. BB draft and message limits apply. Use Delete in the viewer or remove the whole line in the composer. Removing just the marker leaves plain text that will still be sent. Changing the format can also turn a review into ordinary text. The viewer projects complete matching entries onto the verified document. It updates a unique unchanged entry through a synchronous draft replacement and shifts later UTF-16 mention ranges. A conflict leaves the draft alone.
+The viewer projects complete matching entries onto the verified document. It updates a unique unchanged entry through a synchronous draft replacement and shifts later UTF-16 mention ranges. A conflict leaves the draft alone.
 
 With review attachment enabled, an explicit review action after insertion verifies the relative path with targeted discovery and adds it to the same touched set as confirmed edits. It attaches the whole active change or canonical spec once. Removing draft content or submitting it does not detach anything. A failed attachment can be retried independently.
 
