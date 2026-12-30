@@ -45,9 +45,9 @@ Work one scenario at a time. Observe the expected failing test, implement the sm
 
 ## 6. Verify the integrated workflow
 
-- [ ] 6.1 Exercise cancellation, failure, immediate acceptance, queue return and retry in the submission harness. Confirm that only the attempted reviews retire and independent copies survive.
-- [ ] 6.2 Repeat the full selection, preview, edit, paste, restore and delete sequence in isolated BB with synthetic documents, both themes, narrow widths and keyboard navigation. Compare previews with resolved agent context for several quotes and one shared question using a test provider.
-- [ ] 6.3 Run `npm run spec:check`, `npm run ci:check` and `git diff --check`. Reconcile every scenario against tests or recorded manual observations and inspect new files for sensitive data.
+- [x] 6.1 Exercise cancellation, failure, immediate acceptance, queue return and retry in the submission harness. Confirm that only the attempted reviews retire and independent copies survive.
+- [x] 6.2 Repeat the full selection, preview, edit, paste, restore and delete sequence in isolated BB with synthetic documents, both themes, narrow widths and keyboard navigation. Compare previews with resolved agent context for several quotes and one shared question using a test provider.
+- [x] 6.3 Run `npm run spec:check`, `npm run ci:check` and `git diff --check`. Reconcile every scenario against tests or recorded manual observations and inspect new files for sensitive data.
 
 ## Workflow follow-up
 

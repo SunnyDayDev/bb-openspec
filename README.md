@@ -2,7 +2,7 @@
 
 Review active OpenSpec changes and canonical specifications in your BB thread’s worktree. Select a passage and add it to the current chat draft with its source location and an optional comment. The plugin never edits workspace files or sends messages.
 
-## Install 0.1.0
+## Install 0.2.0
 
 Use a running BB with its CLI. Check `bb --version` and `bb plugin list` first. The minimum versions are BB 0.52.1 and its plugin SDK 0.6.343, the pair tested here. The interface is in English. You don't need the OpenSpec CLI.
 
@@ -11,15 +11,15 @@ Choose one source. Plugins run with full trust, so check the resolved source bef
 **Git tag** · With Git available, install the pinned tag after publication.
 
 ```sh
-bb plugin install git:https://github.com/SunnyDayDev/bb-openspec.git@v0.1.0
+bb plugin install git:https://github.com/SunnyDayDev/bb-openspec.git@v0.2.0
 ```
 
-**Local path** · Download `bb-plugin-openspec-0.1.0.tar.gz` and `SHA256SUMS` from the same [GitHub release](https://github.com/SunnyDayDev/bb-openspec/releases) into a new permanent directory. Run the following commands in that directory with Node.js 24 and npm.
+**Local path** · Download `bb-plugin-openspec-0.2.0.tar.gz` and `SHA256SUMS` from the same [GitHub release](https://github.com/SunnyDayDev/bb-openspec/releases) into a new permanent directory. Run the following commands in that directory with Node.js 24 and npm.
 
 ```sh
 shasum -a 256 -c SHA256SUMS &&
-  tar -xzf bb-plugin-openspec-0.1.0.tar.gz &&
-  cd bb-plugin-openspec-0.1.0 &&
+  tar -xzf bb-plugin-openspec-0.2.0.tar.gz &&
+  cd bb-plugin-openspec-0.2.0 &&
   npm ci --omit=dev --ignore-scripts &&
   bb plugin install "$PWD"
 ```

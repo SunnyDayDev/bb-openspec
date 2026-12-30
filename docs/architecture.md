@@ -155,4 +155,4 @@ Each v4 mention ID contains a URL-safe base64 snapshot of the review, including 
 OpenSpec review: "openspec/specs/a/spec.md" 1:1–1:5 · Section: "Sync" · Quote: "word"
 ```
 
-See the [development guide](development.md#portable-review-checks) for the limit and test procedure.
+See the [development guide](https://github.com/SunnyDayDev/bb-openspec/blob/main/docs/development.md#portable-review-checks) for the limit and test procedure.
