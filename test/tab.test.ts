@@ -1846,3 +1846,10 @@ test('adding a pill preserves a final legacy line without a trailing newline', a
   assert.ok(result.text.startsWith(text + '\n'))
   assert.equal(draftReviews(result, scope).length, 2)
 })
+
+test('file opener registers only the four document names', async () => {
+  const { fileOpeners } = await loadPluginApp(() => import('../src/app.ts'))
+  assert.equal(fileOpeners.length, 1)
+  assert.deepEqual(fileOpeners[0].extensions, [])
+  assert.deepEqual(fileOpeners[0].filenames, ['spec.md', 'proposal.md', 'design.md', 'tasks.md'])
+})

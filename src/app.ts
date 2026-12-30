@@ -164,6 +164,11 @@ function Inventory({ input, probe }: { input: Scope, probe: () => Promise<void> 
 }
 
 export default definePluginApp(app => {
+  app.slots.fileOpener({
+    id: 'review', title: 'OpenSpec', extensions: [],
+    experimental_filenames: ['spec.md', 'proposal.md', 'design.md', 'tasks.md'],
+    component: ({ Original }) => createElement(Original),
+  })
   app.experimental_icons.register({ name: reviewIcon, component: book })
   app.composer.customize({ id: 'reviews', scopes: ['thread'],
     banners: [{ id: 'review-pills', chrome: 'bare', component: ReviewComposer }] })
