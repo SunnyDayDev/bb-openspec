@@ -3,7 +3,7 @@ import { sourceMap } from './selection.ts'
 import { useReview, type Review, type ReviewMemory } from './review.ts'
 import { refreshButton, useVerified } from './refresh.ts'
 import type { Bookmark } from './reading-position.ts'
-import { Markdown } from './markdown.ts'
+import { Markdown, type DocumentTarget } from './markdown.ts'
 import { classify } from './catalog.ts'
 import { createElement as h, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { experimental_copyToClipboard, experimental_useAppPanel, experimental_useTabVisible, experimental_useRpcQuery, type ExperimentalThreadActionTabProps } from '@get-bb/plugin-sdk/app'
@@ -14,14 +14,14 @@ import { messages } from './messages.ts'
 const { viewer: labels, catalog } = messages()
 export const documentTab = { id: 'document', context: { kind: 'thread' }, availability: 'action' } as const
 const tabs = new Map<string, { bookmark: Bookmark, memory: ReviewMemory }>()
-const fragments = new Map<string, string>()
+const targets = new Map<string, DocumentTarget>()
 type Input = z.infer<typeof queries.document.input>
 
 function identity({ threadId, environmentId, scopeId, path }: Input) {
   return JSON.stringify([threadId, environmentId, scopeId, path])
 }
 
-export function openDocument(panel: ReturnType<typeof experimental_useAppPanel>, input: Input, fragment?: string) {
+export function openDocument(panel: ReturnType<typeof experimental_useAppPanel>, input: Input, target?: DocumentTarget) {
   const { scopeId, path } = input
   const file = classify(path)
   if (!file) return false
@@ -29,14 +29,14 @@ export function openDocument(panel: ReturnType<typeof experimental_useAppPanel>,
   const title = labels.title(file.capability ?? catalog[file.kind], file.change ?? catalog.specifications,
     file.kind === 'delta' ? catalog.specs : undefined)
   const id = identity(input)
-  if (fragment) fragments.set(id, fragment)
-  else fragments.delete(id)
+  if (target) targets.set(id, target)
+  else targets.delete(id)
   try {
     if (panel.openTab({ tab: documentTab, key: JSON.stringify(params), params, title })) return true
   } catch {
     // Surface the same safe error as a declined open.
   }
-  fragments.delete(id)
+  targets.delete(id)
   return false
 }
 
@@ -45,7 +45,7 @@ export function closeDocument({ threadId, environment, params }: ExperimentalThr
   if (!parsed.success || !environment) return
   const id = identity({ threadId, environmentId: environment.id, ...parsed.data })
   tabs.delete(id)
-  fragments.delete(id)
+  targets.delete(id)
 }
 
 function status(message: string) {
@@ -111,10 +111,10 @@ function Reader({ threadId, environmentId, path, scopeId }: Input) {
     refresh, review, stale: result === 'temporary',
     ...snapshot, path, bookmark: tab.bookmark, tasks: classify(path)?.kind === 'tasks',
     openDocument: (path, fragment) => openDocument(panel, { threadId, environmentId, scopeId, path }, fragment),
-    takeFragment() {
-      const fragment = fragments.get(id)
-      fragments.delete(id)
-      return fragment
+    takeTarget() {
+      const target = targets.get(id)
+      targets.delete(id)
+      return target
     },
   })
 }

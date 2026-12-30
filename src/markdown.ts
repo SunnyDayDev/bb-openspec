@@ -230,17 +230,39 @@ function render(source: string, prefix: string, tasks: boolean) {
   }
 }
 
+export type DocumentTarget = string | { startLineNumber: number, endLineNumber: number }
+
+function showLines(article: HTMLElement, map: ReturnType<typeof sourceMap>, target: Exclude<DocumentTarget, string>) {
+  const { startLineNumber: start, endLineNumber: end } = target
+  const lines = map.text.split('\n')
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || start > end || end > lines.length) return false
+  let first: HTMLElement | undefined
+  for (const span of article.querySelectorAll<HTMLElement>('[data-from]')) {
+    const from = Number(span.dataset.from)
+    const value = span.textContent ?? ''
+    if (map.point(from).line > end) break
+    if (map.point(from + value.length - 1).line < start) continue
+    first ??= span
+    for (let section = span.closest('details'); section; section = section.parentElement?.closest('details') ?? null) {
+      section.open = true
+    }
+  }
+  if (!first) return false
+  reveal(first, false)
+  return true
+}
+
 type Snapshot = {
   source: string, revision: string, tasks?: boolean, path?: string
   review?: Review
   refresh?: ReactNode
   stale?: boolean
   bookmark?: Bookmark
-  takeFragment?: () => string | undefined
+  takeTarget?: () => DocumentTarget | undefined
   openDocument?: (path: string, fragment: string) => boolean
 }
 
-function Passage({ source, revision, tasks = false, path, openDocument, takeFragment, bookmark, refresh, review, stale }: Snapshot) {
+function Passage({ source, revision, tasks = false, path, openDocument, takeTarget, bookmark, refresh, review, stale }: Snapshot) {
   const ref = useRef<HTMLElement>(null)
   const map = useMemo(() => sourceMap(source, revision), [source, revision])
   const prefix = useId()
@@ -270,9 +292,10 @@ function Passage({ source, revision, tasks = false, path, openDocument, takeFrag
   }
 
   useLayoutEffect(() => {
-    const fragment = takeFragment?.()
-    if (fragment) jump(headingIndex(outline, fragment))
-  }, [outline, takeFragment])
+    const target = takeTarget?.()
+    if (typeof target === 'string') jump(headingIndex(outline, target))
+    else if (target) setError(showLines(ref.current!, map, target) ? undefined : labels.missingLocation)
+  }, [map, outline, takeTarget])
 
   function follow(url: string) {
     const target = destination(path, url)

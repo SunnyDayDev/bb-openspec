@@ -2005,3 +2005,40 @@ test('file opener never closes a tab that changed ownership during handoff', asy
   assert.deepEqual(slot.inspection.experimental_panelCalls.map(c => c.method), ['openTab'])
   slot.lifecycle.unmount()
 })
+
+test('file opener forwards a fresh line request on each return to the same reader', async t => {
+  const tab = await documentTab()
+  const file = { path: preview.path, scopeId: initial.scopeId }
+  const input = { ...props, params: file }
+  t.after(() => tab.onClose!(input))
+  const reader = () => renderSlot(tab, input, {
+    experimental_rpcContract: queries,
+    rpc: { document: () => ({ ...snapshot, source: '# One\nFirst\n# Two\nSecond' }) },
+  })
+  for (let visit = 0; visit < 3; visit++) {
+    if (visit) {
+      const slot = renderSlot(await fileOpener(), {
+        ...preview, experimental_lineRange: { startLineNumber: 4, endLineNumber: 4 },
+      }, {
+        pluginId: 'openspec', experimental_panelTabs: filePanel(),
+        experimental_panel: { openTab: () => true, closeTab: () => true },
+        experimental_rpcContract: queries, rpc: { resolveFile: () => initial.scopeId },
+      })
+      await waitFor(() => assert.equal(slot.inspection.experimental_panelCalls.length, 2))
+      slot.lifecycle.unmount()
+    }
+    const view = reader()
+    const article = await view.findByRole('article')
+    const sections = article.querySelectorAll('details')
+    assert.equal(sections[0].open, !visit)
+    assert.equal(sections[1].open, true)
+    if (!visit) {
+      selectPassage(article.querySelector('p span')!.firstChild!)
+      fireEvent.click(view.getByRole('button', { name: 'Add to chat' }))
+      fireEvent.input(view.getByRole('textbox'), { target: { value: 'Keep my note' } })
+      fireEvent.click(view.getByRole('button', { name: 'Keep locally' }))
+    } else view.getByText('Keep my note')
+    sections.forEach(section => { section.open = false })
+    view.lifecycle.unmount()
+  }
+})

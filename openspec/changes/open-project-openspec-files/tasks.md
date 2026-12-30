@@ -26,7 +26,7 @@ Work through each scenario with a failing test, the smallest passing change and 
 
 ## 4. Honor source locations
 
-- [ ] 4.1 Route a line or inclusive range to the verified reader. Test repeated identical targets, folded passages and preserved local feedback in the tab and Markdown suites.
+- [x] 4.1 Route a line or inclusive range to the verified reader. Test repeated identical targets, folded passages and preserved local feedback in the tab and Markdown suites.
 - [ ] 4.2 Handle superseded and unmappable ranges. Assert only the latest target applies, invalid targets give accessible feedback and ordinary returns still restore bookmarks. Document these outcomes in README.md.
 
 ## 5. Verify the integrated change

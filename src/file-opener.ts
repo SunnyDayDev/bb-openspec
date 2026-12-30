@@ -71,7 +71,7 @@ function Candidate(props: PluginFileOpenerProps) {
     if (!initiator || (key && leftovers.has(key))) return setFallback(true)
     if (key !== initiator) return
     handled.current = true
-    if (!openDocument(panel, { ...input, scopeId: data })) return setFallback(true)
+    if (!openDocument(panel, { ...input, scopeId: data }, props.experimental_lineRange ?? undefined)) return setFallback(true)
     if (previewKey(panel.getTabs(), pluginId, props, key) !== key) return
     if (!panel.closeTab(key)) {
       leftovers.set(key, input.threadId)
