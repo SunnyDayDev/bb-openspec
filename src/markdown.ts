@@ -311,7 +311,7 @@ function Passage({ source, revision, tasks = false, path, openDocument, takeFrag
     stale && h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, labels.stale),
     error && h('div', { role: 'status', className: 'text-xs text-muted-foreground' }, error),
     h('article', {
-      ref, tabIndex: 0, onKeyDown: feedback.onKeyDown, className: focus + ' min-h-0 min-w-0 flex-1 overflow-auto select-text text-sm leading-relaxed',
+      ref, tabIndex: 0, ...feedback.events, className: focus + ' min-h-0 min-w-0 flex-1 overflow-auto select-text text-sm leading-relaxed',
     }, h(Follow.Provider, { value: follow }, h(Highlights.Provider, { value: find.highlights },
       h(ReviewMarks.Provider, { value: feedback.marks }, body)))),
     feedback.controls,

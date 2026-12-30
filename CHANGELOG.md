@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Select a passage to copy it or prepare a quote and optional comment beside the text. Use keyboard shortcuts or BB dictation where available.
+- Hover or focus to preview feedback. Edit from the marked passage or the draft pill and choose between overlapping reviews.
+- **Draft format change** — new reviews use one portable book pill containing the full review context. Rich paste into another BB draft creates an independent copy. Use plain Copy for just the selected text. Older releases cannot resolve these new pills.
+- Existing complete review lines remain usable. Saving an edit upgrades only that entry. Removing a new pill removes all of its review content.
+
 ## 0.1.0
 
 - Browse active changes and canonical specifications in a native BB thread tab. Search names, sort, check task progress and refresh from workspace notifications.

@@ -1,3 +1,7 @@
+import { experimental_VoiceInputTextarea as VoiceInput } from '@get-bb/plugin-sdk/app'
+import { useEmphasis } from './review-preview.ts'
+import { usePassageReview } from './review-passage.ts'
+import { Popup } from './review-popup.ts'
 import { action, field, focus, iconButton } from './controls.ts'
 import type { SubmissionMemory } from './submission.ts'
 import { passages } from './reconcile.ts'
@@ -29,7 +33,7 @@ function CopyQuote({ quote, copy }: { quote: string, copy: Copy }) {
 export type ReviewMemory = SubmissionMemory & {
   notes?: Annotation[]
   index?: number
-  draft?: { note: Annotation, text: string, chat?: boolean }
+  draft?: { note: Annotation, text: string, chat?: boolean, direct?: boolean }
 }
 
 export type Review = {
@@ -90,18 +94,26 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   const recovering = index >= local.length + (review?.pending?.length ?? 0)
   const inChat = index >= local.length && !recovering
   const locked = index >= local.length && review?.submitting
+  const emphasis = useEmphasis()
   const marks = useMemo(() => {
-    const active = editing ?? current
+    const active = editing ?? notes.find(n => n.id === emphasis) ?? current
     const marked = editing && !draft?.chat && editing.id !== current?.id ? [...notes, editing] : notes
     return reviewMarks(marked.flatMap(note => {
       if (note.outdated) return []
       const ranges = note.visible ?? [{ start: map.normalized((note.current ?? note).start), end: map.normalized((note.current ?? note).end) }]
       if (!ranges.every(({ start, end }) => start >= 0 && start < end && end <= map.text.length)) return []
-      return ranges.map(range => ({ ...range, selected: note.id === active.id }))
+      return ranges.map(range => ({ ...range, id: note.id, selected: note.id === active.id }))
     }))
-  }, [notes, current, editing, draft?.chat, map])
+  }, [notes, current, editing, draft?.chat, map, emphasis])
   const earlier = !!(editing ?? current)?.outdated
   const canStart = review && !editing && !stale && selection?.quote.trim()
+
+  const passage = usePassageReview(notes, !!(editing || stale || canStart || review?.submitting), note => {
+    const next = notes.indexOf(note)
+    if (next >= local.length + (review?.pending?.length ?? 0)) return
+    setIndex(next)
+    setDraft({ note, text: note.comment ?? '', chat: next >= local.length, direct: true })
+  })
 
   function begin() {
     if (!review || !selection || !canStart) return
@@ -111,7 +123,8 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     article.current?.ownerDocument.getSelection()?.removeAllRanges()
   }
 
-  function onKeyDown(event: React.KeyboardEvent) {
+  function onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+    passage.events.onKeyDown?.(event)
     if (!canStart || event.key !== 'Enter' || !event.altKey || event.shiftKey || event.ctrlKey ||
         event.metaKey || event.nativeEvent.isComposing || event.defaultPrevented) return
     event.preventDefault()
@@ -129,17 +142,18 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   }
 
   function remove() {
-    if (recovering) {
-      review?.dismiss?.(current.id)
-    } else if (inChat) {
+    if (draft?.chat || (!draft && inChat)) {
       try {
-        if (!review?.update?.(current)) return setConflict(true)
+        if (!review?.update?.(editing ?? current)) return setConflict(true)
       } catch {
         return setConflict(true)
       }
+    } else if (recovering) {
+      review?.dismiss?.(current.id)
     } else {
-      setLocal(local.filter(note => note.id !== current.id))
+      setLocal(local.filter(note => note.id !== (editing ?? current).id))
     }
+    setDraft(undefined)
     setConflict(false)
     setIndex(Math.max(0, index - 1))
     article.current?.focus({ preventScroll: true })
@@ -170,28 +184,39 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   const target = editing?.current ?? editing ?? selection ?? current?.current ?? current
   const controls = (target || review?.retry) && h('div', {
     role: 'group', 'aria-label': labels.provider,
-    className: 'flex max-h-[50%] min-w-0 flex-wrap items-center gap-1.5 overflow-auto border-t border-border pt-1.5 text-xs [overflow-wrap:anywhere]',
+    className: !current && !review?.retry && !conflict ? 'contents' : 'flex max-h-[50%] min-w-0 flex-wrap items-center gap-1.5 overflow-auto border-t border-border pt-1.5 text-xs [overflow-wrap:anywhere]',
   },
   review?.retry && h('div', { role: 'alert' },
     h('span', null, labels.attachFailed),
     h('button', { type: 'button', className: action, onClick: review.retry }, labels.retry)),
-  target && h('span', { role: 'status', className: 'me-auto select-none tabular-nums text-muted-foreground' },
+  target && h('span', { role: 'status', className: current ? 'me-auto select-none tabular-nums text-muted-foreground' : 'sr-only' },
     viewer.location(target.start, target.end)),
   earlier && h('span', { role: 'status' }, labels.earlier),
   !earlier && outdated > 0 && h('span', { role: 'status' }, labels.outdated(outdated)),
-  canStart && h('button', {
+  canStart && selection && h(Popup, { above: true, anchor: () => {
+    const selection = article.current?.ownerDocument.getSelection()
+    if (selection?.rangeCount) return selection.getRangeAt(0).getClientRects?.()[0]
+  } }, h('button', {
     type: 'button', className: action + ' bg-muted font-medium', 'aria-keyshortcuts': 'Alt+Enter', title: labels.shortcut,
     onMouseDown: event => event.preventDefault(), onClick: begin,
   }, book(), labels.add),
-  !editing && review && selection?.quote.trim() && h(CopyQuote, {
+  h(CopyQuote, {
     key: selection.start.offset + '-' + selection.end.offset, quote: selection.quote, copy: review.copy,
-  }),
+  })),
+  passage.popup,
   conflict && h('span', { role: 'alert' }, labels.conflict),
-  draft && h(Editor, {
-    draft: { ...draft, note: editing! }, insert: draft.chat || review?.insert ? saveToChat : undefined, blocked: !!stale,
+  draft && h(Popup, { anchor: () => {
+    const invoked = draft.direct && passage.invoked.current?.()
+    if (invoked) return invoked
+    const marked = article.current?.querySelectorAll<HTMLElement>('[data-review="active"]')
+    const rects = marked?.[marked.length - 1]?.getClientRects()
+    return rects?.[rects.length - 1] ?? article.current?.getBoundingClientRect()
+  } }, h(Editor, {
+    draft: { ...draft, note: editing! }, insert: draft.chat || (!draft.direct && review?.insert) ? saveToChat : undefined,
+    remove: draft.direct ? remove : undefined, blocked: !!stale,
     change: text => setDraft({ ...draft, text }), keep, finish,
-  }),
-  !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
+  })),
+  current && h('div', { 'aria-hidden': !!editing, inert: !!editing, className: (editing ? 'invisible ' : '') + 'flex w-full flex-wrap items-center gap-1' },
     h('span', { role: 'status' }, labels.unsent(notes.length)),
     notes.length > 1 && iconButton(labels.previous, 'ChevronLeft', () => move(-1)),
     notes.length > 1 && iconButton(labels.next, 'ChevronRight', () => move(1)),
@@ -202,10 +227,12 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     recovering && !locked && h('span', { role: 'status' }, labels.unconfirmed),
     !locked && h('button', { type: 'button', className: action, onClick: () => setDraft({ note: current, chat: inChat, text: current.comment ?? '' }) }, recovering ? labels.restore : labels.edit),
     !locked && h('button', { type: 'button', className: action, onClick: remove }, labels.remove)))
-  return { controls, onKeyDown, marks }
+  return { controls, events: { ...passage.events, onKeyDown }, marks }
 }
 
 interface EditorProps {
+  remove?: () => void
+  Voice?: typeof VoiceInput
   draft: NonNullable<ReviewMemory['draft']>
   insert: Review['insert']
   blocked: boolean
@@ -214,12 +241,13 @@ interface EditorProps {
   finish: () => void
 }
 
-function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
+export function Editor({ remove, draft, insert, blocked, change, keep, finish, Voice = VoiceInput }: EditorProps) {
+  const [recording, setRecording] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
 
   async function confirm() {
-    if (busy) return
+    if (busy || recording) return
     const note = withComment(draft.note, draft.text)
     if (insert) {
       if (blocked) return
@@ -239,7 +267,7 @@ function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
   }
 
   return h('div', {
-    className: 'flex w-full min-w-0 flex-col gap-1',
+    className: 'flex min-w-0 flex-col gap-2 p-1', style: { width: 'min(28rem, calc(100vw - 28px))' },
     onKeyDown: event => {
       if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
@@ -249,16 +277,26 @@ function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
     },
   },
     h('blockquote', { className: 'truncate border-s-2 border-border ps-2', title: draft.note.quote }, draft.note.quote),
-    h('textarea', {
-      rows: 2, readOnly: busy, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
-      className: field + ' resize-y py-1 text-sm', value: draft.text,
-      onInput: (event: React.FormEvent<HTMLTextAreaElement>) => change(event.currentTarget.value),
+    h(Voice, {
+      onVoiceInputActiveChange: setRecording, onValueChange: change,
+      rows: 3, readOnly: busy, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
+      className: field + ' block w-full resize-y py-2 ps-2 pe-9 text-sm', value: draft.text,
+      onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+        if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing ||
+            event.shiftKey || event.ctrlKey || event.altKey || event.metaKey ||
+            window.matchMedia?.('(pointer: coarse)').matches) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) void confirm()
+      },
     }),
     !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
     insert && h('span', { className: 'text-muted-foreground' }, labels.inline),
     failed && h('span', { role: 'alert' }, draft.chat ? labels.conflict : labels.failed),
-    h('div', { className: 'flex flex-wrap gap-1' }, h('button', {
-      type: 'button', className: primary, disabled: busy || (!!insert && blocked), onClick: confirm,
-    }, insert && book(), draft.chat ? labels.update : !insert ? labels.keep : draft.note.outdated ? labels.insertOutdated : labels.insert),
-    h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel)))
+    h('div', { className: 'flex flex-wrap justify-end gap-1' },
+    remove && h('button', { type: 'button', disabled: busy || recording, className: action + ' me-auto', onClick: remove }, labels.remove),
+    h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel),
+    h('button', {
+      type: 'button', className: primary, disabled: busy || recording || (!!insert && blocked), onClick: confirm,
+    }, insert && book(), draft.chat || draft.direct ? labels.update : !insert ? labels.keep : draft.note.outdated ? labels.insertOutdated : labels.insert)))
 }

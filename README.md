@@ -2,7 +2,7 @@
 
 Review active OpenSpec changes and canonical specifications in your BB thread’s worktree. Select a passage and add it to the current chat draft with its source location and an optional comment. The plugin never edits workspace files or sends messages.
 
-## Install 0.1.0
+## Install 0.2.0
 
 Use a running BB with its CLI. Check `bb --version` and `bb plugin list` first. The minimum versions are BB 0.52.1 and its plugin SDK 0.6.343, the pair tested here. The interface is in English. You don't need the OpenSpec CLI.
 
@@ -11,15 +11,15 @@ Choose one source. Plugins run with full trust, so check the resolved source bef
 **Git tag** · With Git available, install the pinned tag after publication.
 
 ```sh
-bb plugin install git:https://github.com/SunnyDayDev/bb-openspec.git@v0.1.0
+bb plugin install git:https://github.com/SunnyDayDev/bb-openspec.git@v0.2.0
 ```
 
-**Local path** · Download `bb-plugin-openspec-0.1.0.tar.gz` and `SHA256SUMS` from the same [GitHub release](https://github.com/SunnyDayDev/bb-openspec/releases) into a new permanent directory. Run the following commands in that directory with Node.js 24 and npm.
+**Local path** · Download `bb-plugin-openspec-0.2.0.tar.gz` and `SHA256SUMS` from the same [GitHub release](https://github.com/SunnyDayDev/bb-openspec/releases) into a new permanent directory. Run the following commands in that directory with Node.js 24 and npm.
 
 ```sh
 shasum -a 256 -c SHA256SUMS &&
-  tar -xzf bb-plugin-openspec-0.1.0.tar.gz &&
-  cd bb-plugin-openspec-0.1.0 &&
+  tar -xzf bb-plugin-openspec-0.2.0.tar.gz &&
+  cd bb-plugin-openspec-0.2.0 &&
   npm ci --omit=dev --ignore-scripts &&
   bb plugin install "$PWD"
 ```
@@ -38,9 +38,15 @@ The catalog lists `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and
 
 ## Review a passage
 
-1. Select text. **Copy** copies the rendered passage. **Add to Chat…** or Alt+Enter opens the comment editor. Escape cancels. If chat is unavailable, **Keep locally** retains a note only until you close the document or reload BB.
-2. Confirm **Add to Chat** to append one review after the existing draft. Inspect the book marker and the visible line with the relative path, original range, section if available, full quote and any comment. Lines and UTF-16 columns start at one and the end is exclusive.
-3. Use the annotation arrows, **Edit** or **Delete** to manage unsent feedback. In the composer, **delete the whole line**. Removing only the marker leaves sendable text. Check the draft for sensitive content before sending through BB.
+1. Select text to show **Copy** and **Add to chat** beside the passage. Copy puts just the rendered text on the clipboard. Choose Add to chat or press Alt+Enter to open the editor. Add a comment by typing or with BB dictation when available, or leave it empty. Desktop Enter confirms, Shift+Enter inserts a line and Escape cancels. On touch keyboards use the confirmation button. If chat is unavailable, **Keep locally** retains a note only until you close the document or reload BB.
+2. Confirm **Add** to append a single book pill to your draft. Each pill carries the full rendered quote, optional comment, relative path, original range and section if available. You can collect several quotes and type one question after them. Lines and UTF-16 columns start at one and the end is exclusive.
+3. Use the annotation arrows, **Edit** or **Delete** to manage unsent feedback. Deleting a new pill removes the review. For older drafts, delete the whole review line. Removing a legacy marker alone leaves sendable text. Saving an edit upgrades just that entry. Check the draft for sensitive content before sending through BB.
+
+Hover over underlined text or focus it with Tab to preview feedback. Click the text or press Enter or Space to edit it. If two quotes overlap, the shared words show both reviews in order. Choose one to edit or press Escape to leave them unchanged. Selecting text across an underline still lets you start a new review. Use the annotation arrows for marks on links and headings.
+
+Hover over a draft pill or focus its review button to inspect the full quote, any comment and the source. Click the pill to edit, even with its document closed. Save an empty comment to keep just the quote. Delete removes that review.
+
+Rich copy and paste between BB chat drafts carries an independently editable snapshot. Changes to the original leave the copy intact. In a different thread the snapshot supplies context without attaching a document or granting access to the original workspace. Plain text paste of a label carries no review data.
 
 While the verified viewer is open, a unique unchanged quote can follow edits. Check **Current** for its new location. Missing, changed or ambiguous passages can become **Outdated**. Use **Add outdated quote to Chat** only if you mean to share the original. If submission is unconfirmed, check chat and the queue before using **Restore to draft…**. Queued messages count as accepted. The viewer can miss confirmations while offscreen.
 
@@ -50,7 +56,7 @@ In **All specs**, press plus to attach one canonical spec or a whole change, inc
 
 In **Settings → OpenSpec**, the [global defaults](skills/settings.md) are **Current session**, **Newest first** and automatic attachment on both agent edits and reviews. Switch either off independently. Tracking starts when BB detects OpenSpec. Existing attachments survive restarts. Earlier edits, shell edits and changes during tracking gaps or from unsupported providers can be missed. Attach missing items manually.
 
-BB stores session paths, identity and replay data, view, sort and collapsed groups per thread and workspace across restarts. Saved choices override global defaults. Search stays in the panel. The plugin keeps no separate review history. BB manages drafts and sent messages. A copied marker ID cannot retrieve private review text.
+BB stores session paths, identity and replay data, view, sort and collapsed groups per thread and workspace across restarts. Saved choices override global defaults. Search stays in the panel. The plugin keeps no separate review history. BB manages drafts and sent messages. Treat the pill and its encoded identifier as sensitive. They contain the review itself. Earlier marker IDs still resolve only to an explanation.
 
 ## Recover or remove
 

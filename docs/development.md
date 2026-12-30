@@ -55,19 +55,19 @@ See [local performance and resource checks](local-budgets.md) for the opt-in 500
 
 BB supplies the SDK at runtime. Keep unshimmed runtime imports in dependencies so a Git install can build with development dependencies, optional packages and lifecycle scripts omitted. The development CLI pulls in its own npm tree with audit findings. Check `npm audit` and `npm audit --omit=dev` separately on upgrades and verify the CLI still matches the SDK.
 
-From the root of the verified commit, create a source archive without running the build. The [script](../scripts/package-source.sh) reads the manifest and files from Git HEAD, ignoring working tree changes. It uses Bash, Git, Node, gzip and shasum. The only outputs in each new scratch directory are `bb-plugin-openspec-0.1.0.tar.gz` and `SHA256SUMS`.
+From the root of the verified commit, create a source archive without running the build. The [script](../scripts/package-source.sh) reads the manifest and files from Git HEAD, ignoring working tree changes. It uses Bash, Git, Node, gzip and shasum. The only outputs in each new scratch directory are `bb-plugin-openspec-0.2.0.tar.gz` and `SHA256SUMS`.
 
 ```sh
 first=$(scripts/package-source.sh)
 second=$(scripts/package-source.sh)
-file=bb-plugin-openspec-0.1.0.tar.gz
+file=bb-plugin-openspec-0.2.0.tar.gz
 (cd "$first" && shasum -a 256 -c SHA256SUMS)
 tar -tzf "$first/$file"
 cmp "$first/$file" "$second/$file"
 cmp "$first/SHA256SUMS" "$second/SHA256SUMS"
 ```
 
-Check for one versioned directory with the manifest, lockfile, TypeScript configuration, runtime sources, branding, settings guide, README, changelog and architecture. `git archive` uses the commit time and `gzip -n` omits the original name and timestamp. Compare runs at the same commit with the same tools. Keep dependencies, caches, secrets and `dist/` out of the archive. BB rebuilds local sources and generated maps can contain local paths. Use the [local installation instructions](../README.md#install-010) in an isolated BB instance for acceptance.
+Check for one versioned directory with the manifest, lockfile, TypeScript configuration, runtime sources, branding, settings guide, README, changelog and architecture. `git archive` uses the commit time and `gzip -n` omits the original name and timestamp. Compare runs at the same commit with the same tools. Keep dependencies, caches, secrets and `dist/` out of the archive. BB rebuilds local sources and generated maps can contain local paths. Use the [local installation instructions](../README.md#install-020) in an isolated BB instance for acceptance.
 
 ## Local Beads
 
@@ -94,3 +94,11 @@ For a mixed PR, a specs-only update can reuse successful code checks from the pr
 ## GitHub policy
 
 The public repository protects `main`. Keep the branch up to date and verify **PR checks** on the final head SHA. **Push checks** alone are insufficient. Self-review is sufficient. Use GitHub Squash and Merge with the verified head SHA and explicit authorization. Never push directly to `main`.
+
+## Portable review checks
+
+On BB 0.52.1, a separate macOS Desktop profile and Chromium 141 against a local Linux BB Web instance used synthetic thread drafts. Dispatching rich clipboard events with a book mention between "Before" and "after" retained both neighbors and the short label. Copy exposed HTML with mention metadata and plain text. Two imports with distinct IDs remained separate. Undo removed the second paste. A 65,544-character wire ID survived reload on both clients. This is a tested sample, not the BB maximum. The plugin budgets 65,536 ASCII characters including the provider prefix per portable item. Aggregate draft limits still apply.
+
+Repeat with isolated profiles. Inspect the recovered ID lengths and label, never log the clipboard HTML. Synthetic clipboard events exercise the editor without replacing the macOS clipboard. Use the same tests with real system paste on the isolated Web client when checking native insertion and undo.
+
+In an isolated BB thread, select a passage and add two identical quotes, then drag from inside the mark into adjacent text. Check the three segments by pointer and keyboard. The middle segment lists all three entries. Save one edit, leave another quote blank and type one shared question after the pills. Compare the three previews with the registered review provider in the SDK test host without sending the draft. Repeat rich paste and reload in a second client. Delete just the copy. Check both themes and verify that Add and Save remain inside a 390 by 660 viewport.

@@ -1225,7 +1225,7 @@ test('prepare a task quote by keyboard and keep it locally without a comment', a
   t.after(() => slot.lifecycle.unmount())
   const article = await slot.findByRole('article')
   selectPassage(article.querySelector('strong span')!.firstChild!)
-  const add = slot.getByRole('button', { name: 'Add to Chat…' })
+  const add = slot.getByRole('button', { name: 'Add to chat' })
   assert.ok(add.querySelector('svg'))
   assert.ok(!fireEvent.keyDown(article, { key: 'Enter', altKey: true }))
   const field = slot.getByRole('textbox', { name: 'Comment (optional)' })
@@ -1262,7 +1262,7 @@ test('local annotations follow only a verified open document in the same thread 
       }
       if (write) {
         selectPassage(article.querySelector('span')!.firstChild!)
-        fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+        fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
         fireEvent.input(slot.getByRole('textbox'), { target: { value: write } })
         fireEvent.click(slot.getByRole('button', { name: 'Keep locally' }))
       }
@@ -1286,7 +1286,7 @@ test('local annotations follow only a verified open document in the same thread 
 const chatScope = { kind: 'thread', threadId: 't1', environmentId: 'e1', projectId: 'project' } as const
 const chatTab = { ...props, params: { ...params, path: 'openspec/specs/chat/spec.md' } }
 
-test('append an icon and visible review to the native draft without replacing content or submitting', async () => {
+test('append one compact review pill to the native draft without replacing content or submitting', async () => {
   const tab = await documentTab()
   const before = {
     text: '😀 @team   ', mentions: [{ kind: 'project' as const, label: 'team', from: 3, to: 8, projectId: 'team' }],
@@ -1299,10 +1299,10 @@ test('append an icon and visible review to the native draft without replacing co
     })
     try {
       selectPassage((await slot.findByText(snapshot.source)).firstChild!)
-      fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
-      slot.getByText(/whole line/)
+      fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
+      slot.getByText(/Copying this pill/)
       if (comment) fireEvent.input(slot.getByRole('textbox'), { target: { value: comment } })
-      await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add to Chat' })) })
+      await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add' })) })
       const { draft, submits } = slot.inspection.composer
       assert.deepEqual(submits, [])
       const input = { threadId: 't1', environmentId: 'e1', ...chatTab.params }
@@ -1317,10 +1317,9 @@ test('append an icon and visible review to the native draft without replacing co
       assert.ok(marker?.kind === 'plugin' && marker.pluginId === 'openspec' && marker.provider === 'review')
       assert.equal(marker.icon, 'openspec-review')
       assert.equal(marker.label, 'OpenSpec · Hello 😀')
-      assert.equal(draft.text.slice(0, marker.from), before.text + '\n')
-      assert.equal(draft.text.slice(marker.to),
-        ' "openspec/specs/chat/spec.md" 2:1–2:9 · Section: "Topic" · Quote: "Hello 😀"' +
-        (comment ? ' · Comment: ' + JSON.stringify(comment) : '') + '\n')
+      assert.equal(draft.text.slice(0, marker.from), before.text)
+      assert.equal(draft.text.slice(marker.to), '')
+      assert.match(marker.id, /^v4\./)
       const [entry] = draftReviews(draft, { ...chatScope, ...chatTab.params })
       assert.deepEqual(entry.start, { line: 2, column: 1, offset: 9 })
       assert.deepEqual(entry.end, { line: 2, column: 9, offset: 17 })
@@ -1352,12 +1351,12 @@ test('confirmation rechecks the verified revision and abandons a superseded comp
   t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
   selectPassage((await slot.findByText(snapshot.source)).firstChild!)
   const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
-  click('Add to Chat…')
+  click('Add to chat')
   fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Keep me' } })
-  await act(async () => { click('Add to Chat') })
+  await act(async () => { click('Add') })
   assert.equal(slot.inspection.composer.text, '')
   slot.getByText('Could not add to chat. Try again.')
-  click('Add to Chat')
+  click('Add')
   await slot.behavior.setComposerScope({ ...chatScope, threadId: 'other' })
   await slot.behavior.setComposerScope(chatScope)
   await act(async () => resolve(snapshot))
@@ -1375,9 +1374,9 @@ async function reviewDraft(comment = 'Draft note') {
   })
   try {
     selectPassage((await slot.findByText(snapshot.source)).firstChild!)
-    fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+    fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
     if (comment) fireEvent.input(slot.getByRole('textbox'), { target: { value: comment } })
-    await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add to Chat' })) })
+    await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add' })) })
     return slot.inspection.composer.draft
   } finally {
     slot.lifecycle.unmount()
@@ -1403,7 +1402,7 @@ test('restore only matching chat highlights and follow native draft removal', as
         await slot.behavior.setComposerText(draft.text.slice(draft.mentions[0].to))
         assert.ok(!marked())
         assert.ok(!slot.queryByText('Draft note'))
-        assert.match(slot.inspection.composer.text, /Draft note/)
+        assert.equal(slot.inspection.composer.text, '')
       }
     } finally {
       slot.lifecycle.unmount()
@@ -1428,10 +1427,11 @@ test('edit and delete one repeated draft review and rebase later native mentions
   const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
   click('Edit')
   fireEvent.input(slot.getByRole('textbox'), { target: { value: 'One 🐝' } })
-  await act(async () => { click('Update draft') })
+  await act(async () => { click('Save') })
   const { composer } = slot.inspection
-  assert.equal(composer.text, first.text.replace('One', 'One 🐝') + second.text)
-  assert.deepEqual(composer.draft.mentions[1], { ...rest[0], from: rest[0].from + 3, to: rest[0].to + 3 })
+  assert.equal(composer.text, first.text + second.text)
+  assert.equal(draftReviews(composer.draft, { ...chatScope, ...chatTab.params })[0].comment, 'One 🐝')
+  assert.deepEqual(composer.draft.mentions[1], rest[0])
   click('Delete')
   assert.deepEqual(composer.draft, { ...second, attachments })
   slot.getByText('Two')
@@ -1456,10 +1456,10 @@ test('refuse ambiguous or externally modified draft reviews without overwriting 
       await slot.findByRole('article')
       const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
       click('Edit')
-      if (!duplicate) await slot.behavior.setComposerText(draft.text.replace('Old', 'New'))
+      if (!duplicate) await slot.behavior.setComposerText(draft.text.replace('Hello', 'Other'))
       const before = slot.inspection.composer.draft
       fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Overwrite' } })
-      await act(async () => { click('Update draft') })
+      await act(async () => { click('Save') })
       assert.deepEqual(slot.inspection.composer.draft, before)
       slot.getByText('Could not change this review. Check the current draft.')
       slot.getByDisplayValue('Overwrite')
@@ -1483,9 +1483,9 @@ test('attach only after review insertion and recover separately from session fai
   t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
   const article = await slot.findByRole('article')
   const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
-  for (const confirm of ['Cancel', 'Add to Chat']) {
+  for (const confirm of ['Cancel', 'Add']) {
     selectPassage(article.querySelector('span')!.firstChild!)
-    click('Add to Chat…')
+    click('Add to chat')
     assert.deepEqual(updates, [])
     await act(async () => { click(confirm) })
   }
@@ -1510,11 +1510,11 @@ test('moving a local note to a recovered composer leaves just the draft review',
   t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
   selectPassage((await slot.findByText(snapshot.source)).firstChild!)
   const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
-  click('Add to Chat…')
+  click('Add to chat')
   click('Keep locally')
   await slot.behavior.setComposerScope(chatScope)
   click('Edit')
-  await act(async () => { click('Add to Chat') })
+  await act(async () => { click('Add') })
   assert.equal(slot.inspection.composer.draft.mentions.length, 1)
   assert.ok(!slot.queryByText('Unsent · 2'))
   click('Delete')
@@ -1530,8 +1530,8 @@ test('a submitting composer retains the quote for retry without changing draft o
   })
   t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
   selectPassage((await slot.findByText(snapshot.source)).firstChild!)
-  fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
-  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add to Chat' })) })
+  fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add' })) })
   slot.getByText('Could not add to chat. Try again.')
   assert.equal(slot.inspection.composer.text, 'Original')
   assert.deepEqual(slot.inspection.rpcCalls.map(call => call.method), ['document'])
@@ -1564,7 +1564,7 @@ test('removing a draft entry during editing clears the mark and cannot recreate 
   fireEvent.click(slot.getByRole('button', { name: 'Edit' }))
   await slot.behavior.setComposerText('')
   assert.ok(!article.querySelector('[data-review]'))
-  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Update draft' })) })
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Save' })) })
   slot.getByText('Could not change this review. Check the current draft.')
   assert.equal(slot.inspection.composer.text, '')
 })
@@ -1588,7 +1588,7 @@ test('shift draft highlights and include current coordinates alongside the origi
   assert.equal(body().current!.end.offset, 17)
   fireEvent.click(slot.getByRole('button', { name: 'Edit' }))
   fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Updated' } })
-  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Update draft' })) })
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Save' })) })
   assert.equal(body().comment, 'Updated')
   assert.equal(body().current!.start.line, 3)
 })
@@ -1601,13 +1601,13 @@ test('open a verified rename with local and draft feedback but ignore copies and
   const slot = renderSlot(tab, chatTab, { pluginId: 'openspec', ...options })
   async function add(button: string, text: string) {
     selectPassage((await slot.findByRole('article')).querySelector('span')!.firstChild!)
-    fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+    fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
     fireEvent.input(slot.getByRole('textbox'), { target: { value: text } })
     await act(async () => { fireEvent.click(slot.getByRole('button', { name: button })) })
   }
   await add('Keep locally', 'Local')
   await slot.behavior.setComposerScope(chatScope)
-  await add('Add to Chat', 'Chat')
+  await add('Add', 'Chat')
   const draft = slot.inspection.composer.draft
   slot.lifecycle.unmount()
   const path = 'openspec/specs/moved/spec.md'
@@ -1648,8 +1648,7 @@ test('warn about changed or repeated quotes and mark the original draft context 
     try {
       const article = await slot.findByRole('article')
       assert.ok(!article.querySelector('[data-review]'))
-      assert.equal(slot.inspection.composer.text.slice(draft.mentions[0].to),
-        ' Outdated · "openspec/specs/chat/spec.md" 1:1–1:9 · Quote: "Hello 😀" · Comment: "Draft note"\n')
+      assert.equal(slot.inspection.composer.text, '@OpenSpec · Outdated · Hello 😀')
       const [body] = draftReviews(slot.inspection.composer.draft, { ...chatScope, ...chatTab.params })
       assert.equal(body.outdated, true)
       assert.equal(body.current, undefined)
@@ -1674,7 +1673,7 @@ test('deleted documents keep the editor and allow verified outdated handoff afte
   t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
   selectPassage((await slot.findByText(snapshot.source)).firstChild!)
   const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
-  click('Add to Chat…')
+  click('Add to chat')
   fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Save me' } })
   result = 'missing'
   await slot.behavior.experimental_invalidateRpc(queries.document.tags({ ...chatTab.params, threadId: 't1', environmentId: 'e1' }))
@@ -1723,7 +1722,7 @@ test('a renamed file with a changed quote permits handoff of the outdated origin
     experimental_rpcContract: queries, rpc: { document: () => ({ ...snapshot, fileId }) },
   })
   selectPassage((await slot.findByText(snapshot.source)).firstChild!)
-  fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+  fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
   fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Original input' } })
   slot.lifecycle.unmount()
   const target = { ...props, params: { ...chatTab.params, path: 'openspec/specs/new/spec.md' } }
@@ -1822,4 +1821,28 @@ test('release selection listeners on repeated document switches and unmount', as
   assert.equal(installed.length, 16)
   assert.equal(released.length, 16)
   assert.ok(installed.every((listener, index) => listener === released[index]))
+})
+
+test('adding a pill preserves a final legacy line without a trailing newline', async t => {
+  const { marker } = await import('../src/draft-review.ts')
+  const { inline } = await import('../src/review-line.ts')
+  const scope = { ...chatScope, ...chatTab.params }
+  const [first] = draftReviews(await reviewDraft(), scope)
+  const legacy = marker(first)
+  const label = '@' + legacy.label
+  const text = label + inline(first)
+  const tab = await documentTab()
+  const slot = renderSlot(tab, chatTab, {
+    pluginId: 'openspec', experimental_rpcContract: queries,
+    rpc: { document: () => snapshot, updateSession: () => 'saved' },
+    composer: { scope: chatScope, text, mentions: [{ ...legacy, to: label.length }] },
+  })
+  t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
+  const article = await slot.findByRole('article')
+  selectPassage(article.querySelector('[data-review]')!.firstChild!)
+  fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add' })) })
+  const result = slot.inspection.composer.draft
+  assert.ok(result.text.startsWith(text + '\n'))
+  assert.equal(draftReviews(result, scope).length, 2)
 })

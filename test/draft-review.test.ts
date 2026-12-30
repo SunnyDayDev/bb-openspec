@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import * as snapshots from '../src/snapshot.ts'
 import { parseMarker, reviewProvider } from '../src/review-marker.ts'
 import { draftReviews, marker, rewrite } from '../src/draft-review.ts'
 import { inline, readLine } from '../src/review-line.ts'
@@ -58,11 +59,12 @@ function entry(input: Parameters<typeof marker>[0], from = 0) {
 }
 
 test('incomplete or reversed ranges and invalid offsets cannot claim draft text', () => {
-  const { text, pill } = entry(note)
+  // The range token can also occur inside a valid UUID.
+  const { text, pill } = entry({ ...note, id: '00000004-8000-4000-8000-000000000000' })
   for (const body of [text.slice(0, -2), text.replace('2:5', '2:1'), text.replace('2:5', '1:8')]) {
     assert.equal(draftReviews({ text: body, mentions: [pill], attachments: [] }, scope).length, 0)
   }
-  const invalid = { ...pill, id: pill.id.replace('4-8', '8-4') }
+  const invalid = { ...pill, id: pill.id.replace('.4-8.', '.8-4.') }
   assert.equal(draftReviews({ text, mentions: [invalid], attachments: [] }, scope).length, 0)
 })
 
@@ -89,7 +91,9 @@ test('edit legacy v1 and v2 reviews alongside a second occurrence and delete eit
     assert.equal(rewrite(draft, other).text, original)
     assert.equal(rewrite(draft, first).text, second.text)
     const updated = { ...draft, ...rewrite(draft, first, { ...first, comment: 'New 🐝' }) }
-    assert.equal(updated.text, '@OpenSpec · word "openspec/specs/a/spec.md" 2:1–2:5 · Quote: "word" · Comment: "New 🐝"\n' + second.text)
+    assert.equal(updated.text, '@OpenSpec · word\n' + second.text)
+    assert.equal(updated.mentions[0].kind === 'plugin' && updated.mentions[0].id.startsWith('v4.'), true)
+    assert.equal(updated.mentions[1].from, '@OpenSpec · word\n'.length)
     assert.deepEqual(draftReviews(updated, scope), [{ ...first, comment: 'New 🐝' }, other])
     const duplicate = { ...second.pill, id: marker(note).id }
     assert.throws(() => rewrite({ ...draft, mentions: [old, duplicate] }, first))
@@ -108,4 +112,42 @@ test('folded selections keep normalized spans across CRLF and reject unrelated h
   assert.equal(restored.quote, folded.quote)
   const shifted = { ...pill, id: pill.id.replace('3-6.13-16', '0-3.10-13') }
   assert.deepEqual(draftReviews({ ...draft, mentions: [shifted] }, scope), [])
+})
+
+test('portable snapshot retains review context without private workspace keys', () => {
+  const { threadId, environmentId, ...source } = note
+  const review = { ...source, section: 'Sync', quote: '𝛂\nX', comment: '  Test · "\t\n✨ ',
+    visible: [{ start: 4, end: 6 }, { start: 7, end: 8 }] }
+  assert.deepEqual(snapshots.decodeSnapshot(snapshots.encodeSnapshot({ ...note, ...review })), review)
+})
+
+test('portable snapshot preserves current and outdated locations', () => {
+  const { threadId, environmentId, ...source } = note
+  const path = 'openspec/specs/new/spec.md'
+  for (const review of [{ ...source, outdated: true as const, movedTo: path },
+      { ...source, current: { path, start: note.start, end: note.end } }]) {
+    assert.deepEqual(snapshots.decodeSnapshot(snapshots.encodeSnapshot(review)), review)
+  }
+})
+
+test('reject unsafe portable snapshots without revealing content', () => {
+  const id = snapshots.encodeSnapshot(note)
+  assert.equal(snapshots.decodeSnapshot('v5.' + id.slice(3)), undefined)
+  for (const change of [{ quote: ' ' }, { path: '../secret' }, { comment: 'x'.repeat(50000) },
+    { visible: [{ start: 4, end: 7 }, { start: 5, end: 8 }] }, { end: note.start },
+    { current: { path: note.path, start: note.start, end: note.end }, outdated: true as const }]) {
+    assert.throws(() => snapshots.encodeSnapshot({ ...note, ...change }), /^Error: Invalid OpenSpec review marker\.$/)
+  }
+})
+
+test('legacy relocation retains a visible line until explicit Save', () => {
+  const { text, pill } = entry(note)
+  const draft = { text, mentions: [pill], attachments: [] }
+  const old = { ...note, outdated: true as const }
+  const relocated = { ...draft, ...rewrite(draft, note, old, 'relocate') }
+  assert.match(relocated.text, /Outdated.*Quote: "word"/)
+  assert.equal(draftReviews(relocated, scope)[0].outdated, true)
+  const compact = { ...draft, ...rewrite(relocated, old, { ...old, comment: 'Check' }) }
+  assert.equal(compact.text, '@OpenSpec · Outdated · word\n')
+  assert.equal(draftReviews(compact, scope)[0].comment, 'Check')
 })

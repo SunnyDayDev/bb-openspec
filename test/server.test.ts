@@ -69,3 +69,19 @@ test('review provider never discloses data through search or copied IDs', async 
   await assert.rejects(async () => provider.resolve('../secret'), /^Error: Invalid OpenSpec review marker\.$/)
   assert.deepEqual(harness.inspection.sdk.calls, [])
 })
+
+test('portable reviews supply only their own quoted context without lookup', async t => {
+  const { encodeSnapshot } = await import('../src/snapshot.ts')
+  const { bb, harness } = createFakePluginHost({ pluginId: 'openspec' })
+  t.after(() => harness.lifecycle.dispose())
+  plugin(bb)
+  const provider = harness.inspection.registrations.mentionProviders.find(item => item.id === 'review')!
+  const note = { id: crypto.randomUUID(), scopeId: 'a'.repeat(64), revision: 'd'.repeat(64),
+    section: 'Sync', path: 'openspec/specs/a/spec.md', quote: 'word',
+    start: { line: 1, column: 1, offset: 0 }, end: { line: 1, column: 5, offset: 4 } }
+  const context = 'OpenSpec review: "openspec/specs/a/spec.md" 1:1–1:5 · Section: "Sync" · Quote: "word"'
+  assert.deepEqual(await provider.resolve(encodeSnapshot(note)), { context })
+  assert.deepEqual(await provider.resolve(encodeSnapshot({ ...note, comment: 'why?' })), { context: context + ' · Comment: "why?"' })
+  await assert.rejects(async () => provider.resolve('v4.malformed'), /Invalid OpenSpec review marker/)
+  assert.deepEqual(harness.inspection.sdk.calls, [])
+})
