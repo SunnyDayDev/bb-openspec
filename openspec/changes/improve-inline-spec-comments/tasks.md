@@ -29,11 +29,11 @@ Work one scenario at a time. Observe the expected failing test, implement the sm
 
 ## 4. Copy and edit from the composer
 
-- [ ] 4.1 Import a rich paste with a fresh identity per occurrence. Test independent quote-only copies, two composers, repeated paste, mixed text, surrounding mentions, independent edits, deletion and restoration after reload.
-- [ ] 4.2 Keep foreign snapshots detached. Verify identical paths in another workspace or thread cannot cause a read, highlight, attachment or touch. Check plain text and invalid paste recovery.
-- [ ] 4.3 Add hover and keyboard previews beside the exact pill. Verify full context, quote-only previews without empty comment blocks, long quotes, visible source emphasis, foreign and outdated states and no interception of unrelated pills.
-- [ ] 4.4 Open the shared editor at the invoked pending pill. Test direct targeting with equal labels, closed tabs, adding and clearing a comment on the same pill, Cancel, Delete, focus return, composer loss and listener cleanup.
-- [ ] 4.5 Document rich copy, plain Copy and the privacy implications in the README. Verify the instructions by editing the original after pasting into a second isolated draft.
+- [x] 4.1 Import a rich paste with a fresh identity per occurrence. Test independent quote-only copies, two composers, repeated paste, mixed text, surrounding mentions, independent edits, deletion and restoration after reload.
+- [x] 4.2 Keep foreign snapshots detached. Verify identical paths in another workspace or thread cannot cause a read, highlight, attachment or touch. Check plain text and invalid paste recovery.
+- [x] 4.3 Add hover and keyboard previews beside the exact pill. Verify full context, quote-only previews without empty comment blocks, long quotes, visible source emphasis, foreign and outdated states and no interception of unrelated pills.
+- [x] 4.4 Open the shared editor at the invoked pending pill. Test direct targeting with equal labels, closed tabs, adding and clearing a comment on the same pill, Cancel, Delete, focus return, composer loss and listener cleanup.
+- [x] 4.5 Document rich copy, plain Copy and the privacy implications in the README. Verify the instructions by editing the original after pasting into a second isolated draft.
 
 ## 5. Inspect and choose marked passages
 

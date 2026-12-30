@@ -42,6 +42,10 @@ The catalog lists `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and
 2. Confirm **Add** to append a single book pill to your draft. Each pill carries the full rendered quote, optional comment, relative path, original range and section if available. You can collect several quotes and type one question after them. Lines and UTF-16 columns start at one and the end is exclusive.
 3. Use the annotation arrows, **Edit** or **Delete** to manage unsent feedback. Deleting a new pill removes the review. For older drafts, delete the whole review line. Removing a legacy marker alone leaves sendable text. Saving an edit upgrades just that entry. Check the draft for sensitive content before sending through BB.
 
+Hover over a draft pill or focus its review button to inspect the full quote, any comment and the source. Click the pill to edit, even with its document closed. Save an empty comment to keep just the quote. Delete removes that review.
+
+Rich copy and paste between BB chat drafts carries an independently editable snapshot. Changes to the original leave the copy intact. In a different thread the snapshot supplies context without attaching a document or granting access to the original workspace. Plain text paste of a label carries no review data.
+
 While the verified viewer is open, a unique unchanged quote can follow edits. Check **Current** for its new location. Missing, changed or ambiguous passages can become **Outdated**. Use **Add outdated quote to Chat** only if you mean to share the original. If submission is unconfirmed, check chat and the queue before using **Restore to draft…**. Queued messages count as accepted. The viewer can miss confirmations while offscreen.
 
 ## Manage the session

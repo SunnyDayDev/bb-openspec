@@ -12,12 +12,17 @@ function location({ path, start, end }: Pick<Annotation, 'path' | 'start' | 'end
   return quoted(path) + ' ' + start.line + ':' + start.column + '–' + end.line + ':' + end.column
 }
 
-export function inline(note: Omit<Annotation, 'threadId' | 'environmentId'>) {
+export function reviewLocation(note: Omit<Annotation, 'threadId' | 'environmentId'>) {
   const parts = [location(note)]
   if (note.outdated) parts.unshift(fields.outdated)
   if (note.movedTo) parts.push(fields.movedTo + ': ' + quoted(note.movedTo))
   if (note.current) parts.push(fields.current + ': ' + location(note.current))
   if (note.section !== null) parts.push(fields.section + ': ' + quoted(note.section))
+  return parts.join(separator)
+}
+
+export function inline(note: Omit<Annotation, 'threadId' | 'environmentId'>) {
+  const parts = [reviewLocation(note)]
   parts.push(fields.quote + ': ' + quoted(note.quote))
   if (note.comment !== undefined) parts.push(fields.comment + ': ' + quoted(note.comment))
   return ' ' + parts.join(separator)

@@ -9,7 +9,7 @@ import { messages } from './messages.ts'
 const labels = messages().review
 export const reviewIcon = 'openspec-review'
 
-function reviewLabel(note: Snapshot, portable = true) {
+export function reviewLabel(note: Snapshot, portable = true) {
   const chars = Array.from(note.quote.trim().replace(/\s+/gu, ' '))
   const preview = chars.slice(0, 36).join('') + (chars.length > 36 ? '…' : '')
   return labels.label((portable && note.outdated ? labels.fields.outdated + ' · ' : '') + preview)

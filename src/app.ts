@@ -1,3 +1,4 @@
+import { ReviewComposer } from './review-composer.ts'
 import { action } from './controls.ts'
 import { book } from './review.ts'
 import { reviewIcon } from './draft-review.ts'
@@ -164,6 +165,8 @@ function Inventory({ input, probe }: { input: Scope, probe: () => Promise<void> 
 
 export default definePluginApp(app => {
   app.experimental_icons.register({ name: reviewIcon, component: book })
+  app.composer.customize({ id: 'reviews', scopes: ['thread'],
+    banners: [{ id: 'review-pills', chrome: 'bare', component: ReviewComposer }] })
   app.slots.experimental_tab({
     ...catalogTab,
     icon: reviewIcon,

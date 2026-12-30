@@ -1,4 +1,5 @@
 import { experimental_VoiceInputTextarea as VoiceInput } from '@get-bb/plugin-sdk/app'
+import { useEmphasis } from './review-preview.ts'
 import { Popup } from './review-popup.ts'
 import { action, field, focus, iconButton } from './controls.ts'
 import type { SubmissionMemory } from './submission.ts'
@@ -92,8 +93,9 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
   const recovering = index >= local.length + (review?.pending?.length ?? 0)
   const inChat = index >= local.length && !recovering
   const locked = index >= local.length && review?.submitting
+  const emphasis = useEmphasis()
   const marks = useMemo(() => {
-    const active = editing ?? current
+    const active = editing ?? notes.find(n => n.id === emphasis) ?? current
     const marked = editing && !draft?.chat && editing.id !== current?.id ? [...notes, editing] : notes
     return reviewMarks(marked.flatMap(note => {
       if (note.outdated) return []
@@ -101,7 +103,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
       if (!ranges.every(({ start, end }) => start >= 0 && start < end && end <= map.text.length)) return []
       return ranges.map(range => ({ ...range, selected: note.id === active.id }))
     }))
-  }, [notes, current, editing, draft?.chat, map])
+  }, [notes, current, editing, draft?.chat, map, emphasis])
   const earlier = !!(editing ?? current)?.outdated
   const canStart = review && !editing && !stale && selection?.quote.trim()
 
@@ -215,6 +217,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
 }
 
 interface EditorProps {
+  remove?: () => void
   Voice?: typeof VoiceInput
   draft: NonNullable<ReviewMemory['draft']>
   insert: Review['insert']
@@ -224,7 +227,7 @@ interface EditorProps {
   finish: () => void
 }
 
-export function Editor({ draft, insert, blocked, change, keep, finish, Voice = VoiceInput }: EditorProps) {
+export function Editor({ remove, draft, insert, blocked, change, keep, finish, Voice = VoiceInput }: EditorProps) {
   const [recording, setRecording] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -276,8 +279,10 @@ export function Editor({ draft, insert, blocked, change, keep, finish, Voice = V
     !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
     insert && h('span', { className: 'text-muted-foreground' }, labels.inline),
     failed && h('span', { role: 'alert' }, draft.chat ? labels.conflict : labels.failed),
-    h('div', { className: 'flex flex-wrap gap-1' }, h('button', {
+    h('div', { className: 'flex flex-wrap justify-end gap-1' },
+    remove && h('button', { type: 'button', disabled: busy || recording, className: action + ' me-auto', onClick: remove }, labels.remove),
+    h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel),
+    h('button', {
       type: 'button', className: primary, disabled: busy || recording || (!!insert && blocked), onClick: confirm,
-    }, insert && book(), draft.chat ? labels.update : !insert ? labels.keep : draft.note.outdated ? labels.insertOutdated : labels.insert),
-    h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel)))
+    }, insert && book(), draft.chat ? labels.update : !insert ? labels.keep : draft.note.outdated ? labels.insertOutdated : labels.insert)))
 }

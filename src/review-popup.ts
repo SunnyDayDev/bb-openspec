@@ -8,6 +8,10 @@ export function Popup({ anchor, above, children }: { anchor: Anchor, above?: boo
   useLayoutEffect(() => {
     const box = ref.current!
     const win = box.ownerDocument.defaultView!
+    if (typeof box.showPopover === 'function' && box.isConnected && !box.matches(':popover-open')) {
+      box.popover = 'manual'
+      box.showPopover()
+    }
     const viewport = win.visualViewport
     function place() {
       const w = viewport?.width ?? win.innerWidth
@@ -38,7 +42,7 @@ export function Popup({ anchor, above, children }: { anchor: Anchor, above?: boo
     }
   }, [anchor, above])
   return h('div', {
-    ref, 'data-review-popup': '', style: { position: 'fixed', zIndex: 1000, maxWidth: 'calc(100vw - 16px)' },
+    ref, 'data-review-popup': '', style: { margin: 0, inset: 'auto', position: 'fixed', zIndex: 1000, maxWidth: 'calc(100vw - 16px)' },
     className: 'flex flex-wrap items-center gap-1 overflow-auto rounded-lg border border-border bg-popover p-1 text-xs text-popover-foreground shadow-lg',
   }, children)
 }
