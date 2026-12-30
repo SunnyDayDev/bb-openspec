@@ -2,29 +2,50 @@
 
 Review active OpenSpec changes and canonical specifications in your BB thread’s worktree. Select a passage and add it to the current chat draft with its source location and an optional comment. The plugin never edits workspace files or sends messages.
 
-## Install 0.2.0
+## Install
 
 Use a running BB with its CLI. Check `bb --version` and `bb plugin list` first. The minimum versions are BB 0.52.1 and its plugin SDK 0.6.343, the pair tested here. The interface is in English. You don't need the OpenSpec CLI.
 
-Choose one source. Plugins run with full trust, so check the resolved source before confirming. BB builds both sources. Allow npm registry access for dependencies and BB's first-use build toolchain (esbuild and Tailwind), even with a local archive.
-
-**Git tag** · With Git available, install the pinned tag after publication.
+With Git available, run this once to track the latest commit on the default branch (`main`). It can include changes ahead of the latest release. Plugins run with full trust. Check the owner and repository before confirming.
 
 ```sh
-bb plugin install git:https://github.com/SunnyDayDev/bb-openspec.git@v0.2.0
+bb plugin install https://github.com/SunnyDayDev/bb-openspec
 ```
 
-**Local path** · Download `bb-plugin-openspec-0.2.0.tar.gz` and `SHA256SUMS` from the same [GitHub release](https://github.com/SunnyDayDev/bb-openspec/releases) into a new permanent directory. Run the following commands in that directory with Node.js 24 and npm.
+For **stable releases only**, use this alternative on first install. The quoted `*` tracks compatible release tags across versions, including major upgrades.
+
+```sh
+bb plugin install 'git:https://github.com/SunnyDayDev/bb-openspec@*'
+```
+
+Check that `openspec` is running with `bb plugin list`. BB builds from source. Allow npm registry access for dependencies and BB's first-use build toolchain (esbuild and Tailwind), even with a [local archive](#local-archive).
+
+## Update
+
+For either Git install above, save any tab-only notes before updating. Check the available changes, then update OpenSpec in place.
+
+```sh
+bb plugin outdated
+bb plugin update openspec
+```
+
+Review the proposed revision before confirming. Use `bb plugin source openspec` to see the saved source and active commit. The short URL resolves to `@HEAD`. The stable option shows `range: *` and a tag.
+
+**Already pinned to a tag?** If the requested source ends in an exact tag such as `@v0.1.0`, BB 0.52.1 reports `pinned`. Neither reinstalling over it nor `update --range` can switch it to tracking. You can stay on that version. To switch, first save local notes and record your preferences and session attachments. A one-time `bb plugin remove openspec` **deletes plugin settings and stored data**. Then choose one [install command](#install) above. Subsequent updates use `bb plugin update openspec`.
+
+## Local archive
+
+For a local installation, download the plugin tarball (`bb-plugin-openspec-<version>.tar.gz`) and `SHA256SUMS` from the same [GitHub release](https://github.com/SunnyDayDev/bb-openspec/releases) into a new empty permanent directory. Run the following commands in that directory with Node.js 24 and npm.
 
 ```sh
 shasum -a 256 -c SHA256SUMS &&
-  tar -xzf bb-plugin-openspec-0.2.0.tar.gz &&
-  cd bb-plugin-openspec-0.2.0 &&
+  tar -xzf bb-plugin-openspec-*.tar.gz &&
+  cd bb-plugin-openspec-*/ &&
   npm ci --omit=dev --ignore-scripts &&
   bb plugin install "$PWD"
 ```
 
-On Linux you can substitute `sha256sum -c SHA256SUMS`. Keep the extracted directory in place. Check that `openspec` is running with `bb plugin list`. If the build fails, check registry access and runtime dependencies. Use `bb plugin doctor .` in the source directory to check the manifest and imports.
+On Linux you can substitute `sha256sum -c SHA256SUMS`. Keep the extracted directory in place. Local installs do not track Git updates. To upgrade, repeat these steps in a new directory. BB switches the local path and keeps your settings. If the build fails, check registry access and runtime dependencies. Use `bb plugin doctor .` in the source directory to check the manifest and imports.
 
 ## Find a document
 
