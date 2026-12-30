@@ -12,7 +12,7 @@ function location({ path, start, end }: Pick<Annotation, 'path' | 'start' | 'end
   return quoted(path) + ' ' + start.line + ':' + start.column + '–' + end.line + ':' + end.column
 }
 
-export function inline(note: Annotation) {
+export function inline(note: Omit<Annotation, 'threadId' | 'environmentId'>) {
   const parts = [location(note)]
   if (note.outdated) parts.unshift(fields.outdated)
   if (note.movedTo) parts.push(fields.movedTo + ': ' + quoted(note.movedTo))

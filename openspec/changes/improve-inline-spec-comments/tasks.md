@@ -4,11 +4,11 @@ Work one scenario at a time. Observe the expected failing test, implement the sm
 
 ## 1. Prove the BB handoff
 
-- [ ] 1.1 Exercise a synthetic OpenSpec pill in isolated BB Desktop and Web. Record native label, clipboard round trip, mixed paste, undo, reload and payload boundaries in the development guide. Verify pasted occurrences can receive distinct identities.
-- [ ] 1.2 Add a versioned snapshot codec. Verify exact round trips in draft tests for Unicode, whitespace, delimiters, ranges, sections, folded selections and changed locations.
-- [ ] 1.3 Reject invalid paths, spans, states, blank quotes, unknown versions and oversized snapshots. Verify safe errors with boundary fixtures and no content in diagnostics.
-- [ ] 1.4 Resolve complete snapshots into clearly delimited agent context. Verify server tests for exact optional comments, omission of empty fields, empty search, generic legacy resolution, invalid input and zero private lookups.
-- [ ] 1.5 Document the portable data and exposure boundary in the architecture guide. Check the example against a decoded fixture and inspect synthetic host logs for leaked payloads.
+- [x] 1.1 Exercise a synthetic OpenSpec pill in isolated BB Desktop and Web. Record native label, clipboard round trip, mixed paste, undo, reload and payload boundaries in the development guide. Verify pasted occurrences can receive distinct identities.
+- [x] 1.2 Add a versioned snapshot codec. Verify exact round trips in draft tests for Unicode, whitespace, delimiters, ranges, sections, folded selections and changed locations.
+- [x] 1.3 Reject invalid paths, spans, states, blank quotes, unknown versions and oversized snapshots. Verify safe errors with boundary fixtures and no content in diagnostics.
+- [x] 1.4 Resolve complete snapshots into clearly delimited agent context. Verify server tests for exact optional comments, omission of empty fields, empty search, generic legacy resolution, invalid input and zero private lookups.
+- [x] 1.5 Document the portable data and exposure boundary in the architecture guide. Check the example against a decoded fixture and inspect synthetic host logs for leaked payloads.
 
 ## 2. Prepare comments beside the selection
 

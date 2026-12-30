@@ -94,3 +94,9 @@ For a mixed PR, a specs-only update can reuse successful code checks from the pr
 ## GitHub policy
 
 The public repository protects `main`. Keep the branch up to date and verify **PR checks** on the final head SHA. **Push checks** alone are insufficient. Self-review is sufficient. Use GitHub Squash and Merge with the verified head SHA and explicit authorization. Never push directly to `main`.
+
+## Portable review checks
+
+On BB 0.52.1, a separate macOS Desktop profile and Chromium 141 against a local Linux BB Web instance used synthetic thread drafts. Dispatching rich clipboard events with a book mention between "Before" and "after" retained both neighbors and the short label. Copy exposed HTML with mention metadata and plain text. Two imports with distinct IDs remained separate. Undo removed the second paste. A 65,544-character wire ID survived reload on both clients. This is a tested sample, not the BB maximum. The plugin budgets 65,536 ASCII characters including the provider prefix per portable item. Aggregate draft limits still apply.
+
+Repeat with isolated profiles. Inspect the recovered ID lengths and label, never log the clipboard HTML. Synthetic clipboard events exercise the editor without replacing the macOS clipboard. Use the same tests with real system paste on the isolated Web client when checking native insertion and undo.

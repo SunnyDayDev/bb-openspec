@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import * as snapshots from '../src/snapshot.ts'
 import { parseMarker, reviewProvider } from '../src/review-marker.ts'
 import { draftReviews, marker, rewrite } from '../src/draft-review.ts'
 import { inline, readLine } from '../src/review-line.ts'
@@ -108,4 +109,30 @@ test('folded selections keep normalized spans across CRLF and reject unrelated h
   assert.equal(restored.quote, folded.quote)
   const shifted = { ...pill, id: pill.id.replace('3-6.13-16', '0-3.10-13') }
   assert.deepEqual(draftReviews({ ...draft, mentions: [shifted] }, scope), [])
+})
+
+test('portable snapshot retains review context without private workspace keys', () => {
+  const { threadId, environmentId, ...source } = note
+  const review = { ...source, section: 'Sync', quote: '𝛂\nX', comment: '  Test · "\t\n✨ ',
+    visible: [{ start: 4, end: 6 }, { start: 7, end: 8 }] }
+  assert.deepEqual(snapshots.decodeSnapshot(snapshots.encodeSnapshot({ ...note, ...review })), review)
+})
+
+test('portable snapshot preserves current and outdated locations', () => {
+  const { threadId, environmentId, ...source } = note
+  const path = 'openspec/specs/new/spec.md'
+  for (const review of [{ ...source, outdated: true as const, movedTo: path },
+      { ...source, current: { path, start: note.start, end: note.end } }]) {
+    assert.deepEqual(snapshots.decodeSnapshot(snapshots.encodeSnapshot(review)), review)
+  }
+})
+
+test('reject unsafe portable snapshots without revealing content', () => {
+  const id = snapshots.encodeSnapshot(note)
+  assert.equal(snapshots.decodeSnapshot('v5.' + id.slice(3)), undefined)
+  for (const change of [{ quote: ' ' }, { path: '../secret' }, { comment: 'x'.repeat(50000) },
+    { visible: [{ start: 4, end: 7 }, { start: 5, end: 8 }] }, { end: note.start },
+    { current: { path: note.path, start: note.start, end: note.end }, outdated: true as const }]) {
+    assert.throws(() => snapshots.encodeSnapshot({ ...note, ...change }), /^Error: Invalid OpenSpec review marker\.$/)
+  }
 })

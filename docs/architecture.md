@@ -148,3 +148,13 @@ With review attachment enabled, an explicit review action after insertion verifi
 When a passage is missing, changed or ambiguous, the viewer drops the highlight and flags its original context as outdated. Confirm Add outdated quote to Chat to append that context. A missing file still permits this action after a second verified missing result. There is no session attachment for a missing file. An unavailable workspace hides the feedback and cannot confirm the action. Complete matching draft entries are refreshed while the verified viewer is open. Check the visible context before sending from another surface.
 
 [Submission handling](../src/submission.ts) keeps observed in-flight reviews in open tab memory per composer key. The SDK signals local acceptance including queued sends. The native draft remains the source of truth for restored entries. If BB removes a review during an observed submission without confirmation, check chat and the queue before choosing Restore to draft. The plugin cannot observe a submission that happens entirely offscreen or distinguish failure from a missed confirmation during navigation. Recovery never sends automatically and ends when the document tab closes or BB reloads.
+
+### Portable review snapshots
+
+Each v4 mention ID contains a URL-safe base64 snapshot of the review, including the comment when present, source coordinates, opaque scope and revision. It is user content. Copying rich text transfers the entire context, including details hidden by the short label. Encoding is reversible. Never log the ID. The resolver validates the bounded snapshot as untrusted input and formats only its supplied fields. It performs no private lookup or workspace read. For example, a quote alone can resolve to the following agent context.
+
+```text
+OpenSpec review: "openspec/specs/a/spec.md" 1:1–1:5 · Section: "Sync" · Quote: "word"
+```
+
+See the [development guide](development.md#portable-review-checks) for the limit and test procedure.

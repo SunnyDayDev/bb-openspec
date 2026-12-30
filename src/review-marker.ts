@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Annotation } from './annotation.ts'
-import type { Offsets } from './review-line.ts'
+import { decodeSnapshot } from './snapshot.ts'
+import { inline, type Offsets } from './review-line.ts'
 import { messages } from './messages.ts'
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
@@ -63,6 +64,8 @@ export const reviewProvider = {
   label: labels.provider,
   search: () => [],
   resolve(itemId: string) {
+    const snapshot = decodeSnapshot(itemId)
+    if (snapshot) return { context: labels.provider + ':' + inline(snapshot) }
     if (!parseMarker(itemId)) throw Error(labels.invalidMarker)
     return { context: labels.markerContext }
   },

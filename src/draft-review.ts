@@ -1,6 +1,6 @@
 import type { ComposerDraftSnapshot, ComposerMention } from '@get-bb/plugin-sdk/app'
 import { z } from 'zod'
-import { classify } from './catalog.ts'
+import { payload, validRange } from './snapshot.ts'
 import { reviewPath, type Annotation, type ReviewScope } from './annotation.ts'
 import { inline, readLine } from './review-line.ts'
 import { markerId, parseMarker, reviewProvider } from './review-marker.ts'
@@ -24,37 +24,12 @@ function legacyLine({ path, start, end, section, quote, comment, visible, curren
   return ' ' + JSON.stringify({ path, start, end, section: section ?? undefined, quote, comment, visible, current, outdated, movedTo })
 }
 
-const point = z.strictObject({ line: z.int().positive(), column: z.int().positive(), offset: z.int().nonnegative() })
-const path = z.string().refine(value => !!classify(value))
-const payload = z.strictObject({
-  movedTo: path.optional(),
-  outdated: z.literal(true).optional(),
-  current: z.strictObject({ path, start: point, end: point }).optional(),
-  path, start: point, end: point, quote: z.string().refine(value => !!value.trim()),
-  section: z.string().optional(), comment: z.string().optional(),
-  visible: z.array(z.strictObject({ start: z.int().nonnegative(), end: z.int().positive() })).optional(),
-})
-
 function readLegacy(text: string) {
   try {
     return payload.safeParse(JSON.parse(text)).data
   } catch {
     return undefined
   }
-}
-
-function validRange({ start, end, visible }: Pick<Annotation, 'start' | 'end' | 'visible'>) {
-  const length = end.offset - start.offset
-  const lines = end.line - start.line
-  if (length <= 0 || lines < 0 || start.offset < start.column + start.line - 2) return false
-  if (visible) {
-    if (visible.length < 2) return false
-    // Each CRLF accounts for exactly one extra code unit in the original source.
-    const before = start.offset - visible[0].start
-    const within = end.offset - visible.at(-1)!.end - before
-    if (before < 0 || before >= start.line || within < 0 || within > lines) return false
-  }
-  return lines === 0 ? length === end.column - start.column : length >= lines + end.column - 1
 }
 
 // BB serializes plugin pills as @label. Reject ranges claiming other draft text.
