@@ -57,6 +57,8 @@ Open a thread with a ready primary workspace. Its **OpenSpec** tab appears when 
 
 The catalog lists `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and `changes/*/specs/**/spec.md` under `openspec/`, excluding `changes/archive/`. It reads active checklists for progress. The viewer reads UTF-8 Markdown on demand. HTML stays inert and images and external links load no resources.
 
+BB matches `spec.md`, `proposal.md`, `design.md` and `tasks.md` by filename before considering Markdown extensions. Choose a default per name under **Settings → Files → File openers** or use **Open with** for one file. When BB selects OpenSpec for an unrelated file such as `docs/tasks.md`, the built-in preview handles it even if another plugin handles Markdown. Files such as `README.md` keep their usual opener.
+
 ## Review a passage
 
 1. Select text to show **Copy** and **Add to chat** beside the passage. Copy puts just the rendered text on the clipboard. Choose Add to chat or press Alt+Enter to open the editor. Add a comment by typing or with BB dictation when available, or leave it empty. Desktop Enter confirms, Shift+Enter inserts a line and Escape cancels. On touch keyboards use the confirmation button. If chat is unavailable, **Keep locally** retains a note only until you close the document or reload BB.

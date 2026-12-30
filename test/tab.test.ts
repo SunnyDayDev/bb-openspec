@@ -1896,3 +1896,34 @@ test('file opener withholds unverified documents without a fallback read', async
     slot.lifecycle.unmount()
   }
 })
+
+function filePanel(path = preview.path) {
+  const tab = {
+    key: 'preview', title: 'spec.md', status: null, closable: true,
+    detail: {
+      kind: 'plugin', pluginId: 'openspec',
+      tab: { id: 'file-opener:review', context: { kind: 'thread' }, availability: 'action' },
+      params: { path, source: fileSource },
+    },
+  } as const
+  return { open: true, selectedKey: tab.key as string, tabs: [tab] }
+}
+
+test('file opener hands canonical files and deltas to their catalog tabs before closing', async () => {
+  for (const path of [preview.path, 'openspec/changes/cart/specs/a/spec.md']) {
+    const slot = renderSlot(await fileOpener(), { ...preview, path }, {
+      pluginId: 'openspec', experimental_panelTabs: filePanel(path),
+      experimental_panel: { openTab: () => true, closeTab: () => true },
+      experimental_rpcContract: queries, rpc: { resolveFile: () => initial.scopeId },
+    })
+    await waitFor(() => assert.equal(slot.inspection.experimental_panelCalls.length, 2))
+    const [open, close] = slot.inspection.experimental_panelCalls
+    assert.equal(open.method, 'openTab')
+    const params = { scopeId: initial.scopeId, path }
+    assert.deepEqual(open.options.params, params)
+    assert.equal(open.options.key, JSON.stringify(params))
+    assert.match(open.options.title!, path === preview.path ? /Specifications/ : /cart/)
+    assert.deepEqual(close, { method: 'closeTab', key: 'preview' })
+    slot.lifecycle.unmount()
+  }
+})

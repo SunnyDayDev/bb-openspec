@@ -4,9 +4,9 @@ Work through each scenario with a failing test, the smallest passing change and 
 
 ## 1. Select the right files
 
-- [ ] 1.1 Register the four filenames in the app. Assert the exact filename set and empty extension list in the SDK app harness. Verify in BB that a selected opener receives a file tab with an identifiable key and that an explicit built-in choice wins.
+- [x] 1.1 Register the four filenames in the app. Assert the exact filename set and empty extension list in the SDK app harness. Verify in BB that a selected opener receives a file tab with an identifiable key and that an explicit built-in choice wins.
 - [x] 1.2 Delegate unrelated paths and unsupported sources to the bound preview. In panel tests assert a single preview and no plugin reads for archives, nested projects, case variants, host files, thread storage and incomplete context.
-- [ ] 1.3 Document the per-name settings and Markdown opener precedence in README.md. Check the example with an unrelated `docs/tasks.md` and an unaffected `README.md`.
+- [x] 1.3 Document the per-name settings and Markdown opener precedence in README.md. Check the example with an unrelated `docs/tasks.md` and an unaffected `README.md`.
 
 ## 2. Verify a workspace document
 
@@ -17,7 +17,7 @@ Work through each scenario with a failing test, the smallest passing change and 
 
 ## 3. Reuse the review tab
 
-- [ ] 3.1 Hand off verified specification links through the existing document action. In tab tests check distinct canonical and delta keys, matching catalog titles and closure of only the initiating preview after acceptance.
+- [x] 3.1 Hand off verified specification links through the existing document action. In tab tests check distinct canonical and delta keys, matching catalog titles and closure of only the initiating preview after acceptance.
 - [ ] 3.2 Verify each active artifact opens even in an incomplete change. Assert normal Tasks progress and unchanged session membership and touches.
 - [ ] 3.3 Test returning through the catalog, a file link and an internal link. Verify one tab retains position and local feedback, with isolated state after a worktree switch and fresh state after close.
 - [ ] 3.4 Cancel superseded opens. Delay a lookup in panel tests and verify switching context, selecting another file or closing the preview cannot cause a late focus or close.
