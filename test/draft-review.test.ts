@@ -59,11 +59,12 @@ function entry(input: Parameters<typeof marker>[0], from = 0) {
 }
 
 test('incomplete or reversed ranges and invalid offsets cannot claim draft text', () => {
-  const { text, pill } = entry(note)
+  // The range token can also occur inside a valid UUID.
+  const { text, pill } = entry({ ...note, id: '00000004-8000-4000-8000-000000000000' })
   for (const body of [text.slice(0, -2), text.replace('2:5', '2:1'), text.replace('2:5', '1:8')]) {
     assert.equal(draftReviews({ text: body, mentions: [pill], attachments: [] }, scope).length, 0)
   }
-  const invalid = { ...pill, id: pill.id.replace('4-8', '8-4') }
+  const invalid = { ...pill, id: pill.id.replace('.4-8.', '.8-4.') }
   assert.equal(draftReviews({ text, mentions: [invalid], attachments: [] }, scope).length, 0)
 })
 
