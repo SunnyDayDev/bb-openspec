@@ -12,12 +12,12 @@ Work one scenario at a time. Observe the expected failing test, implement the sm
 
 ## 2. Prepare comments beside the selection
 
-- [ ] 2.1 Place Copy and Add to chat beside valid selections. Verify dismissal on clearing or revision change, Alt+Enter, exact clipboard text and recovery from clipboard failure in viewer tests.
-- [ ] 2.2 Anchor and focus the editor while keeping the passage highlighted. Verify multiline positioning, scrolling, edge flipping, resize and loss of the anchor with controlled geometry and a narrow browser viewport.
-- [ ] 2.3 Keep comments optional for Add, Save and Keep locally. Test immediate Add, whitespace-only input as absent, literal nonblank input, local lifetime, retry and cancellation.
-- [ ] 2.4 Support desktop Enter, Shift+Enter, Escape and focus return. Verify modified shortcuts, composition and touch Return cannot accidentally confirm or cancel.
-- [ ] 2.5 Connect optional BB dictation and verify typed input, recording, transcript editing and unavailable voice controls in the editor harness.
-- [ ] 2.6 Update English messages and the README selection walkthrough. Check the optional field label, fallback messages and documented keyboard and local-only paths.
+- [x] 2.1 Place Copy and Add to chat beside valid selections. Verify dismissal on clearing or revision change, Alt+Enter, exact clipboard text and recovery from clipboard failure in viewer tests.
+- [x] 2.2 Anchor and focus the editor while keeping the passage highlighted. Verify multiline positioning, scrolling, edge flipping, resize and loss of the anchor with controlled geometry and a narrow browser viewport.
+- [x] 2.3 Keep comments optional for Add, Save and Keep locally. Test immediate Add, whitespace-only input as absent, literal nonblank input, local lifetime, retry and cancellation.
+- [x] 2.4 Support desktop Enter, Shift+Enter, Escape and focus return. Verify modified shortcuts, composition and touch Return cannot accidentally confirm or cancel.
+- [x] 2.5 Connect optional BB dictation and verify typed input, recording, transcript editing and unavailable voice controls in the editor harness.
+- [x] 2.6 Update English messages and the README selection walkthrough. Check the optional field label, fallback messages and documented keyboard and local-only paths.
 
 ## 3. Replace new review lines with atomic pills
 

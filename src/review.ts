@@ -1,3 +1,5 @@
+import { experimental_VoiceInputTextarea as VoiceInput } from '@get-bb/plugin-sdk/app'
+import { Popup } from './review-popup.ts'
 import { action, field, focus, iconButton } from './controls.ts'
 import type { SubmissionMemory } from './submission.ts'
 import { passages } from './reconcile.ts'
@@ -179,18 +181,25 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
     viewer.location(target.start, target.end)),
   earlier && h('span', { role: 'status' }, labels.earlier),
   !earlier && outdated > 0 && h('span', { role: 'status' }, labels.outdated(outdated)),
-  canStart && h('button', {
+  canStart && selection && h(Popup, { above: true, anchor: () => {
+    const selection = article.current?.ownerDocument.getSelection()
+    if (selection?.rangeCount) return selection.getRangeAt(0).getClientRects?.()[0]
+  } }, h('button', {
     type: 'button', className: action + ' bg-muted font-medium', 'aria-keyshortcuts': 'Alt+Enter', title: labels.shortcut,
     onMouseDown: event => event.preventDefault(), onClick: begin,
   }, book(), labels.add),
-  !editing && review && selection?.quote.trim() && h(CopyQuote, {
+  h(CopyQuote, {
     key: selection.start.offset + '-' + selection.end.offset, quote: selection.quote, copy: review.copy,
-  }),
+  })),
   conflict && h('span', { role: 'alert' }, labels.conflict),
-  draft && h(Editor, {
+  draft && h(Popup, { anchor: () => {
+    const marked = article.current?.querySelectorAll<HTMLElement>('[data-review="active"]')
+    const rects = marked?.[marked.length - 1]?.getClientRects()
+    return rects?.[rects.length - 1] ?? article.current?.getBoundingClientRect()
+  } }, h(Editor, {
     draft: { ...draft, note: editing! }, insert: draft.chat || review?.insert ? saveToChat : undefined, blocked: !!stale,
     change: text => setDraft({ ...draft, text }), keep, finish,
-  }),
+  })),
   !editing && current && h('div', { className: 'flex w-full flex-wrap items-center gap-1' },
     h('span', { role: 'status' }, labels.unsent(notes.length)),
     notes.length > 1 && iconButton(labels.previous, 'ChevronLeft', () => move(-1)),
@@ -206,6 +215,7 @@ export function useReview(article: RefObject<HTMLElement | null>, map: ReturnTyp
 }
 
 interface EditorProps {
+  Voice?: typeof VoiceInput
   draft: NonNullable<ReviewMemory['draft']>
   insert: Review['insert']
   blocked: boolean
@@ -214,12 +224,13 @@ interface EditorProps {
   finish: () => void
 }
 
-function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
+export function Editor({ draft, insert, blocked, change, keep, finish, Voice = VoiceInput }: EditorProps) {
+  const [recording, setRecording] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
 
   async function confirm() {
-    if (busy) return
+    if (busy || recording) return
     const note = withComment(draft.note, draft.text)
     if (insert) {
       if (blocked) return
@@ -239,7 +250,7 @@ function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
   }
 
   return h('div', {
-    className: 'flex w-full min-w-0 flex-col gap-1',
+    className: 'flex min-w-0 flex-col gap-2 p-1', style: { width: 'min(28rem, calc(100vw - 28px))' },
     onKeyDown: event => {
       if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
@@ -249,16 +260,24 @@ function Editor({ draft, insert, blocked, change, keep, finish }: EditorProps) {
     },
   },
     h('blockquote', { className: 'truncate border-s-2 border-border ps-2', title: draft.note.quote }, draft.note.quote),
-    h('textarea', {
-      rows: 2, readOnly: busy, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
-      className: field + ' resize-y py-1 text-sm', value: draft.text,
-      onInput: (event: React.FormEvent<HTMLTextAreaElement>) => change(event.currentTarget.value),
+    h(Voice, {
+      onVoiceInputActiveChange: setRecording, onValueChange: change,
+      rows: 3, readOnly: busy, autoFocus: true, 'aria-label': labels.comment, placeholder: labels.comment,
+      className: field + ' block w-full resize-y py-2 ps-2 pe-9 text-sm', value: draft.text,
+      onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+        if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing ||
+            event.shiftKey || event.ctrlKey || event.altKey || event.metaKey ||
+            window.matchMedia?.('(pointer: coarse)').matches) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) void confirm()
+      },
     }),
     !insert && h('span', { className: 'text-muted-foreground' }, labels.local),
     insert && h('span', { className: 'text-muted-foreground' }, labels.inline),
     failed && h('span', { role: 'alert' }, draft.chat ? labels.conflict : labels.failed),
     h('div', { className: 'flex flex-wrap gap-1' }, h('button', {
-      type: 'button', className: primary, disabled: busy || (!!insert && blocked), onClick: confirm,
+      type: 'button', className: primary, disabled: busy || recording || (!!insert && blocked), onClick: confirm,
     }, insert && book(), draft.chat ? labels.update : !insert ? labels.keep : draft.note.outdated ? labels.insertOutdated : labels.insert),
     h('button', { type: 'button', className: action, disabled: busy, onClick: finish }, labels.cancel)))
 }

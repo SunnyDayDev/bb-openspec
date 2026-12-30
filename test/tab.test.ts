@@ -1225,7 +1225,7 @@ test('prepare a task quote by keyboard and keep it locally without a comment', a
   t.after(() => slot.lifecycle.unmount())
   const article = await slot.findByRole('article')
   selectPassage(article.querySelector('strong span')!.firstChild!)
-  const add = slot.getByRole('button', { name: 'Add to Chat…' })
+  const add = slot.getByRole('button', { name: 'Add to chat' })
   assert.ok(add.querySelector('svg'))
   assert.ok(!fireEvent.keyDown(article, { key: 'Enter', altKey: true }))
   const field = slot.getByRole('textbox', { name: 'Comment (optional)' })
@@ -1262,7 +1262,7 @@ test('local annotations follow only a verified open document in the same thread 
       }
       if (write) {
         selectPassage(article.querySelector('span')!.firstChild!)
-        fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+        fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
         fireEvent.input(slot.getByRole('textbox'), { target: { value: write } })
         fireEvent.click(slot.getByRole('button', { name: 'Keep locally' }))
       }
@@ -1299,10 +1299,10 @@ test('append an icon and visible review to the native draft without replacing co
     })
     try {
       selectPassage((await slot.findByText(snapshot.source)).firstChild!)
-      fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+      fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
       slot.getByText(/whole line/)
       if (comment) fireEvent.input(slot.getByRole('textbox'), { target: { value: comment } })
-      await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add to Chat' })) })
+      await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add' })) })
       const { draft, submits } = slot.inspection.composer
       assert.deepEqual(submits, [])
       const input = { threadId: 't1', environmentId: 'e1', ...chatTab.params }
@@ -1352,12 +1352,12 @@ test('confirmation rechecks the verified revision and abandons a superseded comp
   t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
   selectPassage((await slot.findByText(snapshot.source)).firstChild!)
   const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
-  click('Add to Chat…')
+  click('Add to chat')
   fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Keep me' } })
-  await act(async () => { click('Add to Chat') })
+  await act(async () => { click('Add') })
   assert.equal(slot.inspection.composer.text, '')
   slot.getByText('Could not add to chat. Try again.')
-  click('Add to Chat')
+  click('Add')
   await slot.behavior.setComposerScope({ ...chatScope, threadId: 'other' })
   await slot.behavior.setComposerScope(chatScope)
   await act(async () => resolve(snapshot))
@@ -1375,9 +1375,9 @@ async function reviewDraft(comment = 'Draft note') {
   })
   try {
     selectPassage((await slot.findByText(snapshot.source)).firstChild!)
-    fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+    fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
     if (comment) fireEvent.input(slot.getByRole('textbox'), { target: { value: comment } })
-    await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add to Chat' })) })
+    await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add' })) })
     return slot.inspection.composer.draft
   } finally {
     slot.lifecycle.unmount()
@@ -1483,9 +1483,9 @@ test('attach only after review insertion and recover separately from session fai
   t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
   const article = await slot.findByRole('article')
   const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
-  for (const confirm of ['Cancel', 'Add to Chat']) {
+  for (const confirm of ['Cancel', 'Add']) {
     selectPassage(article.querySelector('span')!.firstChild!)
-    click('Add to Chat…')
+    click('Add to chat')
     assert.deepEqual(updates, [])
     await act(async () => { click(confirm) })
   }
@@ -1510,11 +1510,11 @@ test('moving a local note to a recovered composer leaves just the draft review',
   t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
   selectPassage((await slot.findByText(snapshot.source)).firstChild!)
   const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
-  click('Add to Chat…')
+  click('Add to chat')
   click('Keep locally')
   await slot.behavior.setComposerScope(chatScope)
   click('Edit')
-  await act(async () => { click('Add to Chat') })
+  await act(async () => { click('Add') })
   assert.equal(slot.inspection.composer.draft.mentions.length, 1)
   assert.ok(!slot.queryByText('Unsent · 2'))
   click('Delete')
@@ -1530,8 +1530,8 @@ test('a submitting composer retains the quote for retry without changing draft o
   })
   t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
   selectPassage((await slot.findByText(snapshot.source)).firstChild!)
-  fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
-  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add to Chat' })) })
+  fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add' })) })
   slot.getByText('Could not add to chat. Try again.')
   assert.equal(slot.inspection.composer.text, 'Original')
   assert.deepEqual(slot.inspection.rpcCalls.map(call => call.method), ['document'])
@@ -1601,13 +1601,13 @@ test('open a verified rename with local and draft feedback but ignore copies and
   const slot = renderSlot(tab, chatTab, { pluginId: 'openspec', ...options })
   async function add(button: string, text: string) {
     selectPassage((await slot.findByRole('article')).querySelector('span')!.firstChild!)
-    fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+    fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
     fireEvent.input(slot.getByRole('textbox'), { target: { value: text } })
     await act(async () => { fireEvent.click(slot.getByRole('button', { name: button })) })
   }
   await add('Keep locally', 'Local')
   await slot.behavior.setComposerScope(chatScope)
-  await add('Add to Chat', 'Chat')
+  await add('Add', 'Chat')
   const draft = slot.inspection.composer.draft
   slot.lifecycle.unmount()
   const path = 'openspec/specs/moved/spec.md'
@@ -1674,7 +1674,7 @@ test('deleted documents keep the editor and allow verified outdated handoff afte
   t.after(() => { slot.lifecycle.unmount(); return tab.onClose!(chatTab) })
   selectPassage((await slot.findByText(snapshot.source)).firstChild!)
   const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
-  click('Add to Chat…')
+  click('Add to chat')
   fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Save me' } })
   result = 'missing'
   await slot.behavior.experimental_invalidateRpc(queries.document.tags({ ...chatTab.params, threadId: 't1', environmentId: 'e1' }))
@@ -1723,7 +1723,7 @@ test('a renamed file with a changed quote permits handoff of the outdated origin
     experimental_rpcContract: queries, rpc: { document: () => ({ ...snapshot, fileId }) },
   })
   selectPassage((await slot.findByText(snapshot.source)).firstChild!)
-  fireEvent.click(slot.getByRole('button', { name: 'Add to Chat…' }))
+  fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
   fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Original input' } })
   slot.lifecycle.unmount()
   const target = { ...props, params: { ...chatTab.params, path: 'openspec/specs/new/spec.md' } }

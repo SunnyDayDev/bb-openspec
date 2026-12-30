@@ -38,7 +38,7 @@ The catalog lists `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and
 
 ## Review a passage
 
-1. Select text. **Copy** copies the rendered passage. **Add to Chat…** or Alt+Enter opens the comment editor. Escape cancels. If chat is unavailable, **Keep locally** retains a note only until you close the document or reload BB.
+1. Select text to show **Copy** and **Add to chat** beside the passage. Copy puts just the rendered text on the clipboard. Choose Add to chat or press Alt+Enter to open the editor. Add a comment by typing or with BB dictation when available, or leave it empty. Desktop Enter confirms, Shift+Enter inserts a line and Escape cancels. On touch keyboards use the confirmation button. If chat is unavailable, **Keep locally** retains a note only until you close the document or reload BB.
 2. Confirm **Add to Chat** to append one review after the existing draft. Inspect the book marker and the visible line with the relative path, original range, section if available, full quote and any comment. Lines and UTF-16 columns start at one and the end is exclusive.
 3. Use the annotation arrows, **Edit** or **Delete** to manage unsent feedback. In the composer, **delete the whole line**. Removing only the marker leaves sendable text. Check the draft for sensitive content before sending through BB.
 

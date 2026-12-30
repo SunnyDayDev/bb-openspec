@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { after, afterEach } from 'node:test'
 import { annotate, withComment } from '../src/annotation.ts'
 import { JSDOM } from 'jsdom'
-import { createElement as h } from 'react'
+import { createElement as h, useState } from 'react'
 import { Markdown } from '../src/markdown.ts'
 import type { Annotation } from '../src/annotation.ts'
 
@@ -50,7 +50,7 @@ function show(source: string, insert?: (note: Annotation) => Promise<boolean>) {
   function prepare(start: Node, left = 0, end = start, right = end.textContent!.length) {
     document.getSelection()!.setBaseAndExtent(start, left, end, right)
     fireEvent(document, new window.Event('selectionchange'))
-    click('Add to Chat…')
+    click('Add to chat')
   }
   function type(value: string) {
     fireEvent.input(view.getByRole('textbox'), { target: { value } })
@@ -68,12 +68,12 @@ test('failed insertion retains the exact input and stable annotation for retry',
   view.prepare(view.article.querySelector('p span')!.firstChild!)
   view.type('  check\nthis')
   for (let i = 0; i < 2; i++) {
-    await act(async () => view.click('Add to Chat'))
+    await act(async () => view.click('Add'))
     view.getByText('Could not add to chat. Try again.')
     assert.ok(!view.container.textContent?.includes('private'))
     assert.equal((view.getByRole('textbox') as HTMLTextAreaElement).value, '  check\nthis')
   }
-  await act(async () => view.click('Add to Chat'))
+  await act(async () => view.click('Add'))
   assert.ok(!view.queryByRole('textbox'))
   assert.equal(attempts.length, 3)
   for (const note of attempts) assert.deepEqual(note, {
@@ -158,16 +158,16 @@ test('stale and blank selections cannot start a review, and a changed quote need
     fireEvent(document, new window.Event('selectionchange'))
   }
   select(0)
-  assert.ok(!view.queryByRole('button', { name: 'Add to Chat…' }))
+  assert.ok(!view.queryByRole('button', { name: 'Add to chat' }))
   view.rerender(doc('v1'))
   select(1)
-  assert.ok(!view.queryByRole('button', { name: 'Add to Chat…' }))
+  assert.ok(!view.queryByRole('button', { name: 'Add to chat' }))
   select(0)
-  fireEvent.click(view.getByRole('button', { name: 'Add to Chat…' }))
+  fireEvent.click(view.getByRole('button', { name: 'Add to chat' }))
   fireEvent.input(view.getByRole('textbox'), { target: { value: 'keep' } })
   view.rerender(doc('v2'))
   assert.equal((view.getByRole('textbox') as HTMLTextAreaElement).value, 'keep')
-  assert.ok(!view.queryByRole('button', { name: 'Add to Chat' }))
+  assert.ok(!view.queryByRole('button', { name: 'Add' }))
   assert.ok(!view.getByRole('button', { name: 'Add outdated quote to Chat' }).hasAttribute('disabled'))
   assert.equal(calls, 0)
   assert.ok(!view.getByRole('article').querySelector('[data-review]'))
@@ -183,12 +183,12 @@ test('shift a unique formatted quote and retain the original coordinates in an o
   const last = view.getByText('world').firstChild!
   document.getSelection()!.setBaseAndExtent(first, 0, last, 5)
   fireEvent(document, new window.Event('selectionchange'))
-  fireEvent.click(view.getByRole('button', { name: 'Add to Chat…' }))
+  fireEvent.click(view.getByRole('button', { name: 'Add to chat' }))
   view.rerender(doc('next', '# Topic\r\n😀 Hello **world**'))
   const marked = view.getByRole('article').querySelectorAll('[data-review]')
   assert.equal(Array.from(marked, node => node.textContent).join(''), 'Hello world')
   view.getByText(/Line 2, column 4/)
-  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Add to Chat' })) })
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Add' })) })
   assert.equal(sent[0].start.line, 1)
   assert.deepEqual(sent[0].current, {
     path: scope.path, start: { offset: 12, line: 2, column: 4 }, end: { offset: 25, line: 2, column: 17 },
@@ -232,7 +232,7 @@ test('cancelled or failed submission keeps highlights and offers recovery until 
   composer.isSubmitting = false
   view.rerender(h(Viewer))
   fireEvent.click(view.getByRole('button', { name: 'Restore to draft…' }))
-  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Add to Chat' })) })
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Add' })) })
   assert.equal(added[0].id, note.id)
   assert.ok(!marked())
 })
@@ -338,7 +338,7 @@ test('warn about a second originally repeated quote even when the first note sti
     const node = view.getByRole('article').querySelectorAll('p')[index].querySelector('span')!.firstChild!
     document.getSelection()!.setBaseAndExtent(node, 0, node, node.textContent!.length)
     fireEvent(document, new window.Event('selectionchange'))
-    click('Add to Chat…')
+    click('Add to chat')
     click('Keep locally')
   }
   click('Previous annotation')
@@ -359,14 +359,14 @@ test('keyboard preparation keeps the checked book and exact Unicode review throu
   view.article.focus()
   document.getSelection()!.setBaseAndExtent(start, 0, start, quote.length)
   fireEvent(document, new window.Event('selectionchange'))
-  const prepare = view.getByRole('button', { name: 'Add to Chat…' })
+  const prepare = view.getByRole('button', { name: 'Add to chat' })
   const path = prepare.querySelector('svg path')?.getAttribute('d')
   assert.ok(path)
   assert.ok(!fireEvent.keyDown(view.article, { key: 'Enter', altKey: true }))
   const field = view.getByRole('textbox')
   assert.ok(document.activeElement === field)
   view.type(comment)
-  const confirm = view.getByRole('button', { name: 'Add to Chat' })
+  const confirm = view.getByRole('button', { name: 'Add' })
   assert.equal(confirm.querySelector('svg path')?.getAttribute('d'), path)
   assert.ok(confirm.parentElement?.classList.contains('flex-wrap'))
   for (const element of [field, confirm, view.getByRole('button', { name: 'Cancel' })]) {
@@ -376,4 +376,92 @@ test('keyboard preparation keeps the checked book and exact Unicode review throu
   assert.equal(notes[0].quote, quote)
   assert.equal(notes[0].comment, comment)
   assert.ok(document.activeElement === view.article)
+})
+
+test('selection menu floats beside the passage and disappears on clear', () => {
+  const view = show('Selection')
+  const text = view.article.querySelector('span')!.firstChild!
+  document.getSelection()!.setBaseAndExtent(text, 0, text, 4)
+  fireEvent(document, new window.Event('selectionchange'))
+  const add = view.getByRole('button', { name: 'Add to chat' })
+  const menu = add.closest('[data-review-popup]') as HTMLElement
+  assert.equal(menu.style.position, 'fixed')
+  assert.ok(menu.contains(view.getByRole('button', { name: 'Copy' })))
+  document.getSelection()!.removeAllRanges()
+  fireEvent(document, new window.Event('selectionchange'))
+  assert.ok(!menu.isConnected)
+})
+
+test('editor follows final line, flips at edges and keeps input after losing anchor', t => {
+  const { innerHeight, innerWidth } = window
+  Object.assign(window, { innerHeight: 768, innerWidth: 1024 })
+  t.after(() => { Object.assign(window, { innerHeight, innerWidth }) })
+  const view = show('one\ntwo')
+  view.prepare(view.article.querySelector('span')!.firstChild!, 0, view.article.querySelector('span:last-child')!.firstChild!)
+  const field = view.getByRole('textbox') as HTMLTextAreaElement
+  const box = field.closest<HTMLElement>('[data-review-popup]')!
+  assert.ok(box)
+  Object.defineProperties(box, { offsetWidth: { value: 300 }, offsetHeight: { value: 120 } })
+  let top = 700
+  const last = Array.from(view.article.querySelectorAll<HTMLElement>('[data-review]')).at(-1)!
+  last.getClientRects = () => [{ left: 960, top, bottom: top + 20 }] as unknown as DOMRectList
+  fireEvent.scroll(view.article)
+  assert.equal(box.style.top, '574px')
+  assert.equal(box.style.left, '716px')
+  top = 40
+  fireEvent.resize(window)
+  assert.equal(box.style.top, '66px')
+  view.type('Keep this')
+  last.getClientRects = () => [] as unknown as DOMRectList
+  fireEvent.scroll(view.article)
+  assert.equal(field.value, 'Keep this')
+})
+
+test('Add accepts a quote immediately and omits whitespace-only comments', async () => {
+  const notes: Annotation[] = []
+  const view = show('Optional', async note => { notes.push(note); return true })
+  for (const text of ['', ' \t ']) {
+    view.prepare(view.article.querySelector('span')!.firstChild!)
+    if (text) view.type(text)
+    await act(async () => view.click('Add'))
+  }
+  assert.deepEqual(notes.map(n => [n.quote, n.comment]), [['Optional', undefined], ['Optional', undefined]])
+})
+
+test('desktop Enter confirms once and preserves touch, composition and modified keys', async () => {
+  const view = show('Keyboard')
+  view.prepare(view.article.querySelector('span')!.firstChild!)
+  const field = view.getByRole('textbox')
+  for (const flags of [{ isComposing: true }, { shiftKey: true }, { ctrlKey: true }]) {
+    assert.ok(fireEvent.keyDown(field, { key: 'Enter', ...flags }))
+  }
+  Object.defineProperty(window, 'matchMedia', { value: () => ({ matches: true }), configurable: true })
+  try {
+    assert.ok(fireEvent.keyDown(field, { key: 'Enter' }))
+  } finally { Reflect.deleteProperty(window, 'matchMedia') }
+  assert.equal(fireEvent.keyDown(field, { key: 'Enter' }), false)
+  view.getByText('Unsent · 1')
+})
+
+test('dictation holds confirmation until the editable transcript arrives', async () => {
+  const { Editor } = await import('../src/review.ts')
+  const note = annotate(scope, passage)!
+  let saved: Annotation | undefined
+  function Harness() {
+    const [text, change] = useState('')
+    return h(Editor, { draft: { note, text }, change, keep: item => { saved = item },
+      finish() {}, blocked: false, insert: undefined,
+      Voice: (props: import('@get-bb/plugin-sdk/app').ExperimentalVoiceInputTextareaProps) => h('button', { onClick() {
+        props.onVoiceInputActiveChange?.(!props.value)
+        props.onValueChange(props.value ? 'Edited transcript' : 'Recording')
+      } }, 'Mic'),
+    })
+  }
+  const view = render(h(Harness))
+  const mic = () => fireEvent.click(view.getByText('Mic'))
+  mic()
+  assert.ok(view.getByText('Keep locally').hasAttribute('disabled'))
+  mic()
+  fireEvent.click(view.getByText('Keep locally'))
+  assert.equal(saved?.comment, 'Edited transcript')
 })
