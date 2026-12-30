@@ -1899,7 +1899,7 @@ test('file opener withholds unverified documents without a fallback read', async
 
 function filePanel(path = preview.path) {
   const tab = {
-    key: 'preview', title: 'spec.md', status: null, closable: true,
+    key: 'preview' as string, title: 'spec.md', status: null, closable: true,
     detail: {
       kind: 'plugin', pluginId: 'openspec',
       tab: { id: 'file-opener:review', context: { kind: 'thread' }, availability: 'action' },
@@ -1941,6 +1941,26 @@ test('file opener routes individual change artifacts without mutating the sessio
     assert.equal(open.method, 'openTab')
     assert.deepEqual(open.options.params, { scopeId: initial.scopeId, path })
     assert.deepEqual(slot.inspection.rpcCalls.map(call => call.method), ['resolveFile'])
+    slot.lifecycle.unmount()
+  }
+})
+
+test('file opener discards late results after preview replacement or closure', async () => {
+  for (const action of ['replace', 'hide', 'close']) {
+    const panel = filePanel()
+    let complete!: (value: string) => void
+    const pending = new Promise<string>(resolve => { complete = resolve })
+    const slot = renderSlot(await fileOpener(), preview, {
+      pluginId: 'openspec', experimental_panelTabs: panel,
+      experimental_rpcContract: queries, rpc: { resolveFile: () => pending },
+    })
+    if (action === 'replace') {
+      panel.selectedKey = 'new'
+      panel.tabs = [{ ...panel.tabs[0], key: 'new' }]
+    } else if (action === 'hide') panel.open = false
+    else slot.lifecycle.unmount()
+    await act(async () => complete(initial.scopeId))
+    assert.deepEqual(slot.inspection.experimental_panelCalls, [])
     slot.lifecycle.unmount()
   }
 })

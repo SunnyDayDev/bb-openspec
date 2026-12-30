@@ -1,7 +1,7 @@
-import { createElement as h, useEffect, useMemo, useRef } from 'react'
+import { createElement as h, useEffect, useMemo, useRef, useState } from 'react'
 import { openDocument } from './document-tab.ts'
 import {
-  experimental_useRpcQuery, experimental_useAppPanel, experimental_usePluginId,
+  experimental_useTabVisible, experimental_useRpcQuery, experimental_useAppPanel, experimental_usePluginId,
   type PluginFileOpenerProps, type ExperimentalPanelTabs,
 } from '@get-bb/plugin-sdk/app'
 import { classify, validRelativePath } from './catalog.ts'
@@ -16,11 +16,13 @@ function status(message: string) {
 }
 
 export function FileOpener(props: PluginFileOpenerProps) {
+  const visible = experimental_useTabVisible()
   const { path, source, Original } = props
   if (source.kind !== 'workspace' || !source.threadId || !source.environmentId) return h(Original)
   if (!validRelativePath(path)) return status(labels.unavailable)
   if (!classify(path)) return h(Original)
-  return h(Candidate, props)
+  if (!visible) return null
+  return h(Candidate, { ...props, key: JSON.stringify([path, source]) })
 }
 
 function previewKey(panel: ExperimentalPanelTabs, pluginId: string, props: PluginFileOpenerProps) {
@@ -41,6 +43,7 @@ function Candidate(props: PluginFileOpenerProps) {
   const { path, source } = props
   const panel = experimental_useAppPanel()
   const pluginId = experimental_usePluginId()
+  const [initiator] = useState(() => previewKey(panel.getTabs(), pluginId, props))
   const handled = useRef(false)
   const { threadId, environmentId, projectId, experimental_hostId: hostId } = source
   const input = useMemo(() => ({
@@ -52,10 +55,10 @@ function Candidate(props: PluginFileOpenerProps) {
   useEffect(() => {
     if (!ready || error || !data || data === 'unavailable' || handled.current) return
     const key = previewKey(panel.getTabs(), pluginId, props)
-    if (!key) return
+    if (!key || key !== initiator) return
     handled.current = true
     if (openDocument(panel, { ...input, scopeId: data })) panel.closeTab(key)
-  }, [ready, error, data, panel, pluginId, props, input])
+  }, [ready, error, data, panel, pluginId, props, input, initiator])
   if (error || (ready && data === 'unavailable')) return status(labels.unavailable)
   return status(labels.loading)
 }
