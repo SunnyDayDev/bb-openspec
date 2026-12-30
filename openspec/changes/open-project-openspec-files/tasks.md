@@ -31,8 +31,8 @@ Work through each scenario with a failing test, the smallest passing change and 
 
 ## 5. Verify the integrated change
 
-- [ ] 5.1 In BB, open a linked specification and each artifact from the picker, revisit from the catalog and confirm one review tab, working Add to Chat and preserved line navigation. Check explicit opener overrides, unrelated files, diffs and revision previews.
-- [ ] 5.2 Reconcile every delta scenario with test or live evidence. Run `npm run spec:check`, `npm run ci:check` and `git diff --check` and resolve any failures.
+- [x] 5.1 In BB, open a linked specification and each artifact from the picker, revisit from the catalog and confirm one review tab, working Add to Chat and preserved line navigation. Check explicit opener overrides, unrelated files, diffs and revision previews.
+- [x] 5.2 Reconcile every delta scenario with test or live evidence. Run `npm run spec:check`, `npm run ci:check` and `git diff --check` and resolve any failures.
 
 ## Workflow follow-up
 
