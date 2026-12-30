@@ -1853,3 +1853,26 @@ test('file opener registers only the four document names', async () => {
   assert.deepEqual(fileOpeners[0].extensions, [])
   assert.deepEqual(fileOpeners[0].filenames, ['spec.md', 'proposal.md', 'design.md', 'tasks.md'])
 })
+
+const fileSource = { kind: 'workspace', threadId: 't1', environmentId: 'e1', projectId: 'p' } as const
+const preview = { path: 'openspec/specs/a/spec.md', source: fileSource, Original: () => createElement('div', null, 'Original') }
+
+async function fileOpener() {
+  const { fileOpeners } = await loadPluginApp(() => import('../src/app.ts'))
+  return fileOpeners[0]
+}
+
+test('file opener leaves unrelated paths and foreign sources to BB', async () => {
+  const opener = await fileOpener()
+  for (const props of [
+    ...['docs/tasks.md', 'openspec/changes/archive/foo/tasks.md', 'nested/openspec/specs/a/spec.md',
+      'openspec/specs/a/SPEC.md'].map(path => ({ ...preview, path })),
+    ...[{ kind: 'host' as const }, { kind: 'thread-storage' as const }, { threadId: null }, { environmentId: null }]
+      .map(source => ({ ...preview, source: { ...fileSource, ...source } })),
+  ]) {
+    const slot = renderSlot(opener, props)
+    slot.getByText('Original')
+    assert.deepEqual(slot.inspection.rpcCalls, [])
+    slot.lifecycle.unmount()
+  }
+})
