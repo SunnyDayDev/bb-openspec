@@ -21,11 +21,11 @@ Work one scenario at a time. Observe the expected failing test, implement the sm
 
 ## 3. Replace new review lines with atomic pills
 
-- [ ] 3.1 Append one book pill after fresh scope and revision checks. Verify the sharing notice, preserved selection, draft text, mentions, attachments, session attachment and no automatic send in tab tests.
-- [ ] 3.2 Implement targeted replacement and deletion. Check UTF-16 shifts and prove concurrent changes, duplicate IDs, submission or composer switches cannot overwrite any entry.
-- [ ] 3.3 Restore mixed v1–v4 drafts. Test quote-only entries, incomplete legacy pairs, marker-only deletion, automatic relocation and conversion of only the explicitly saved pair.
-- [ ] 3.4 Preserve source projection, unique moves and outdated handoff. Test repeated passages, folded gaps, file deletion, unsafe scope and failed reconciliation without partial draft changes.
-- [ ] 3.5 Update draft and privacy guidance in the README. Check the documented new and legacy deletion results against the mixed draft fixtures.
+- [x] 3.1 Append one book pill after fresh scope and revision checks. Verify the sharing notice, preserved selection, draft text, mentions, attachments, session attachment and no automatic send in tab tests.
+- [x] 3.2 Implement targeted replacement and deletion. Check UTF-16 shifts and prove concurrent changes, duplicate IDs, submission or composer switches cannot overwrite any entry.
+- [x] 3.3 Restore mixed v1–v4 drafts. Test quote-only entries, incomplete legacy pairs, marker-only deletion, automatic relocation and conversion of only the explicitly saved pair.
+- [x] 3.4 Preserve source projection, unique moves and outdated handoff. Test repeated passages, folded gaps, file deletion, unsafe scope and failed reconciliation without partial draft changes.
+- [x] 3.5 Update draft and privacy guidance in the README. Check the documented new and legacy deletion results against the mixed draft fixtures.
 
 ## 4. Copy and edit from the composer
 

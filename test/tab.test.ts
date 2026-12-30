@@ -1286,7 +1286,7 @@ test('local annotations follow only a verified open document in the same thread 
 const chatScope = { kind: 'thread', threadId: 't1', environmentId: 'e1', projectId: 'project' } as const
 const chatTab = { ...props, params: { ...params, path: 'openspec/specs/chat/spec.md' } }
 
-test('append an icon and visible review to the native draft without replacing content or submitting', async () => {
+test('append one compact review pill to the native draft without replacing content or submitting', async () => {
   const tab = await documentTab()
   const before = {
     text: '😀 @team   ', mentions: [{ kind: 'project' as const, label: 'team', from: 3, to: 8, projectId: 'team' }],
@@ -1300,7 +1300,7 @@ test('append an icon and visible review to the native draft without replacing co
     try {
       selectPassage((await slot.findByText(snapshot.source)).firstChild!)
       fireEvent.click(slot.getByRole('button', { name: 'Add to chat' }))
-      slot.getByText(/whole line/)
+      slot.getByText(/Copying this pill/)
       if (comment) fireEvent.input(slot.getByRole('textbox'), { target: { value: comment } })
       await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Add' })) })
       const { draft, submits } = slot.inspection.composer
@@ -1317,10 +1317,9 @@ test('append an icon and visible review to the native draft without replacing co
       assert.ok(marker?.kind === 'plugin' && marker.pluginId === 'openspec' && marker.provider === 'review')
       assert.equal(marker.icon, 'openspec-review')
       assert.equal(marker.label, 'OpenSpec · Hello 😀')
-      assert.equal(draft.text.slice(0, marker.from), before.text + '\n')
-      assert.equal(draft.text.slice(marker.to),
-        ' "openspec/specs/chat/spec.md" 2:1–2:9 · Section: "Topic" · Quote: "Hello 😀"' +
-        (comment ? ' · Comment: ' + JSON.stringify(comment) : '') + '\n')
+      assert.equal(draft.text.slice(0, marker.from), before.text)
+      assert.equal(draft.text.slice(marker.to), '')
+      assert.match(marker.id, /^v4\./)
       const [entry] = draftReviews(draft, { ...chatScope, ...chatTab.params })
       assert.deepEqual(entry.start, { line: 2, column: 1, offset: 9 })
       assert.deepEqual(entry.end, { line: 2, column: 9, offset: 17 })
@@ -1403,7 +1402,7 @@ test('restore only matching chat highlights and follow native draft removal', as
         await slot.behavior.setComposerText(draft.text.slice(draft.mentions[0].to))
         assert.ok(!marked())
         assert.ok(!slot.queryByText('Draft note'))
-        assert.match(slot.inspection.composer.text, /Draft note/)
+        assert.equal(slot.inspection.composer.text, '')
       }
     } finally {
       slot.lifecycle.unmount()
@@ -1428,10 +1427,11 @@ test('edit and delete one repeated draft review and rebase later native mentions
   const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
   click('Edit')
   fireEvent.input(slot.getByRole('textbox'), { target: { value: 'One 🐝' } })
-  await act(async () => { click('Update draft') })
+  await act(async () => { click('Save') })
   const { composer } = slot.inspection
-  assert.equal(composer.text, first.text.replace('One', 'One 🐝') + second.text)
-  assert.deepEqual(composer.draft.mentions[1], { ...rest[0], from: rest[0].from + 3, to: rest[0].to + 3 })
+  assert.equal(composer.text, first.text + second.text)
+  assert.equal(draftReviews(composer.draft, { ...chatScope, ...chatTab.params })[0].comment, 'One 🐝')
+  assert.deepEqual(composer.draft.mentions[1], rest[0])
   click('Delete')
   assert.deepEqual(composer.draft, { ...second, attachments })
   slot.getByText('Two')
@@ -1456,10 +1456,10 @@ test('refuse ambiguous or externally modified draft reviews without overwriting 
       await slot.findByRole('article')
       const click = (name: string) => fireEvent.click(slot.getByRole('button', { name }))
       click('Edit')
-      if (!duplicate) await slot.behavior.setComposerText(draft.text.replace('Old', 'New'))
+      if (!duplicate) await slot.behavior.setComposerText(draft.text.replace('Hello', 'Other'))
       const before = slot.inspection.composer.draft
       fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Overwrite' } })
-      await act(async () => { click('Update draft') })
+      await act(async () => { click('Save') })
       assert.deepEqual(slot.inspection.composer.draft, before)
       slot.getByText('Could not change this review. Check the current draft.')
       slot.getByDisplayValue('Overwrite')
@@ -1564,7 +1564,7 @@ test('removing a draft entry during editing clears the mark and cannot recreate 
   fireEvent.click(slot.getByRole('button', { name: 'Edit' }))
   await slot.behavior.setComposerText('')
   assert.ok(!article.querySelector('[data-review]'))
-  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Update draft' })) })
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Save' })) })
   slot.getByText('Could not change this review. Check the current draft.')
   assert.equal(slot.inspection.composer.text, '')
 })
@@ -1588,7 +1588,7 @@ test('shift draft highlights and include current coordinates alongside the origi
   assert.equal(body().current!.end.offset, 17)
   fireEvent.click(slot.getByRole('button', { name: 'Edit' }))
   fireEvent.input(slot.getByRole('textbox'), { target: { value: 'Updated' } })
-  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Update draft' })) })
+  await act(async () => { fireEvent.click(slot.getByRole('button', { name: 'Save' })) })
   assert.equal(body().comment, 'Updated')
   assert.equal(body().current!.start.line, 3)
 })
@@ -1648,8 +1648,7 @@ test('warn about changed or repeated quotes and mark the original draft context 
     try {
       const article = await slot.findByRole('article')
       assert.ok(!article.querySelector('[data-review]'))
-      assert.equal(slot.inspection.composer.text.slice(draft.mentions[0].to),
-        ' Outdated · "openspec/specs/chat/spec.md" 1:1–1:9 · Quote: "Hello 😀" · Comment: "Draft note"\n')
+      assert.equal(slot.inspection.composer.text, '@OpenSpec · Outdated · Hello 😀')
       const [body] = draftReviews(slot.inspection.composer.draft, { ...chatScope, ...chatTab.params })
       assert.equal(body.outdated, true)
       assert.equal(body.current, undefined)

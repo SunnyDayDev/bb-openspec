@@ -90,7 +90,9 @@ test('edit legacy v1 and v2 reviews alongside a second occurrence and delete eit
     assert.equal(rewrite(draft, other).text, original)
     assert.equal(rewrite(draft, first).text, second.text)
     const updated = { ...draft, ...rewrite(draft, first, { ...first, comment: 'New 🐝' }) }
-    assert.equal(updated.text, '@OpenSpec · word "openspec/specs/a/spec.md" 2:1–2:5 · Quote: "word" · Comment: "New 🐝"\n' + second.text)
+    assert.equal(updated.text, '@OpenSpec · word\n' + second.text)
+    assert.equal(updated.mentions[0].kind === 'plugin' && updated.mentions[0].id.startsWith('v4.'), true)
+    assert.equal(updated.mentions[1].from, '@OpenSpec · word\n'.length)
     assert.deepEqual(draftReviews(updated, scope), [{ ...first, comment: 'New 🐝' }, other])
     const duplicate = { ...second.pill, id: marker(note).id }
     assert.throws(() => rewrite({ ...draft, mentions: [old, duplicate] }, first))
@@ -135,4 +137,16 @@ test('reject unsafe portable snapshots without revealing content', () => {
     { current: { path: note.path, start: note.start, end: note.end }, outdated: true as const }]) {
     assert.throws(() => snapshots.encodeSnapshot({ ...note, ...change }), /^Error: Invalid OpenSpec review marker\.$/)
   }
+})
+
+test('legacy relocation retains a visible line until explicit Save', () => {
+  const { text, pill } = entry(note)
+  const draft = { text, mentions: [pill], attachments: [] }
+  const old = { ...note, outdated: true as const }
+  const relocated = { ...draft, ...rewrite(draft, note, old, 'relocate') }
+  assert.match(relocated.text, /Outdated.*Quote: "word"/)
+  assert.equal(draftReviews(relocated, scope)[0].outdated, true)
+  const compact = { ...draft, ...rewrite(relocated, old, { ...old, comment: 'Check' }) }
+  assert.equal(compact.text, '@OpenSpec · Outdated · word\n')
+  assert.equal(draftReviews(compact, scope)[0].comment, 'Check')
 })

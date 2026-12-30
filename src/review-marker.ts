@@ -17,7 +17,7 @@ function range({ start, end }: Pick<Annotation, 'start' | 'end'>) {
   return encode({ start: start.offset, end: end.offset })
 }
 
-export function markerId(note: Annotation) {
+export function markerId(note: Omit<Annotation, 'threadId' | 'environmentId'>) {
   return ['v3', note.id, note.scopeId, note.revision, note.fileId ?? '-', note.unique ? '1' : '0',
     range(note), note.current ? range(note.current) : '-', ...(note.visible ?? []).map(encode)].join('.')
 }

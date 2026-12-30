@@ -3,8 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { queries } from './activation.ts'
 import { useComposer, useRpc } from '@get-bb/plugin-sdk/app'
 import { reviewPath, type Annotation, type ReviewScope } from './annotation.ts'
-import { inline } from './review-line.ts'
-import { draftReviews, marker, matchesReview, rewrite } from './draft-review.ts'
+import { draftReviews, portableMarker, matchesReview, rewrite } from './draft-review.ts'
 
 export function useChat(input: ReviewScope, memory: SubmissionMemory, revision?: string, fileId?: string) {
   const composer = useComposer()
@@ -51,7 +50,7 @@ export function useChat(input: ReviewScope, memory: SubmissionMemory, revision?:
       if (!ready()) return false
       composer.replace(current => {
         let draft = current
-        for (const { original, next } of changes) draft = { ...draft, ...rewrite(draft, original, next) }
+        for (const { original, next } of changes) draft = { ...draft, ...rewrite(draft, original, next, 'relocate') }
         return draft
       })
       return true
@@ -69,9 +68,9 @@ export function useChat(input: ReviewScope, memory: SubmissionMemory, revision?:
       if (revision === 'missing') {
         if (fresh !== 'missing' || !note.outdated) return false
       } else if (typeof fresh !== 'object' || fresh.revision !== revision || fresh.fileId !== fileId) return false
-      const pill = marker(note)
+      const pill = portableMarker(note)
       if (composer.draft.mentions.some(m => matchesReview(m, note.id))) return false
-      composer.insert([composer.text && !composer.text.endsWith('\n') ? '\n' : '', pill, inline(note), '\n'], { at: 'end' })
+      composer.insert([composer.text && !/\s$/.test(composer.text) ? ' ' : '', pill], { at: 'end' })
       if (revision !== 'missing') void attach()
       return true
     },

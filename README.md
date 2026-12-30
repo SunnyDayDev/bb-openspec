@@ -39,8 +39,8 @@ The catalog lists `specs/**/spec.md`, `changes/*/{proposal,design,tasks}.md` and
 ## Review a passage
 
 1. Select text to show **Copy** and **Add to chat** beside the passage. Copy puts just the rendered text on the clipboard. Choose Add to chat or press Alt+Enter to open the editor. Add a comment by typing or with BB dictation when available, or leave it empty. Desktop Enter confirms, Shift+Enter inserts a line and Escape cancels. On touch keyboards use the confirmation button. If chat is unavailable, **Keep locally** retains a note only until you close the document or reload BB.
-2. Confirm **Add to Chat** to append one review after the existing draft. Inspect the book marker and the visible line with the relative path, original range, section if available, full quote and any comment. Lines and UTF-16 columns start at one and the end is exclusive.
-3. Use the annotation arrows, **Edit** or **Delete** to manage unsent feedback. In the composer, **delete the whole line**. Removing only the marker leaves sendable text. Check the draft for sensitive content before sending through BB.
+2. Confirm **Add** to append a single book pill to your draft. Each pill carries the full rendered quote, optional comment, relative path, original range and section if available. You can collect several quotes and type one question after them. Lines and UTF-16 columns start at one and the end is exclusive.
+3. Use the annotation arrows, **Edit** or **Delete** to manage unsent feedback. Deleting a new pill removes the review. For older drafts, delete the whole review line. Removing a legacy marker alone leaves sendable text. Saving an edit upgrades just that entry. Check the draft for sensitive content before sending through BB.
 
 While the verified viewer is open, a unique unchanged quote can follow edits. Check **Current** for its new location. Missing, changed or ambiguous passages can become **Outdated**. Use **Add outdated quote to Chat** only if you mean to share the original. If submission is unconfirmed, check chat and the queue before using **Restore to draft…**. Queued messages count as accepted. The viewer can miss confirmations while offscreen.
 
@@ -50,7 +50,7 @@ In **All specs**, press plus to attach one canonical spec or a whole change, inc
 
 In **Settings → OpenSpec**, the [global defaults](skills/settings.md) are **Current session**, **Newest first** and automatic attachment on both agent edits and reviews. Switch either off independently. Tracking starts when BB detects OpenSpec. Existing attachments survive restarts. Earlier edits, shell edits and changes during tracking gaps or from unsupported providers can be missed. Attach missing items manually.
 
-BB stores session paths, identity and replay data, view, sort and collapsed groups per thread and workspace across restarts. Saved choices override global defaults. Search stays in the panel. The plugin keeps no separate review history. BB manages drafts and sent messages. A copied marker ID cannot retrieve private review text.
+BB stores session paths, identity and replay data, view, sort and collapsed groups per thread and workspace across restarts. Saved choices override global defaults. Search stays in the panel. The plugin keeps no separate review history. BB manages drafts and sent messages. Treat the pill and its encoded identifier as sensitive. They contain the review itself. Earlier marker IDs still resolve only to an explanation.
 
 ## Recover or remove
 
