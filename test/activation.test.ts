@@ -1123,3 +1123,18 @@ test('release watches across repeated thread and tab switches and unload', async
   await settle()
   assert.equal(calls.length, 6)
 })
+
+test('file opener verifies a single canonical file without loading the inventory', async t => {
+  const { harness, environment, calls, bb } = setup(t, undefined, true)
+  const root = await mkdtemp(join(tmpdir(), 'open-file-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  Object.assign(environment, { path: root })
+  const path = 'openspec/specs/a/spec.md'
+  await mkdir(join(root, 'openspec/specs/a'), { recursive: true })
+  await writeFile(join(root, path), 'Hello')
+  const save = t.mock.method(bb.storage.kv, 'set')
+  const result = await harness.behavior.callRpc('resolveFile', { ...scope, path })
+  assert.match(String(result), /^[a-f0-9]{64}$/)
+  assert.deepEqual(calls, [{ method: 'catalog', hostId: 'remote', input: { root, paths: [path] } }])
+  assert.equal(save.mock.callCount(), 0)
+})

@@ -41,6 +41,10 @@ export const membership = z.strictObject({
 })
 
 export const queries = {
+  resolveFile: {
+    input: input.extend({ path: documentPath }),
+    output: z.union([unavailable, scopeId]),
+  },
   document: {
     input: input.extend(documentParams.shape), output: documentResult,
     tags: (scope: DocumentInput) => [readTag('document', scope)],

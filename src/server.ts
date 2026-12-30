@@ -69,6 +69,13 @@ export default function plugin(bb: BbPluginApi): void {
         return result.status
       })
     },
+    resolveFile(input, { experimental_signal: signal }) {
+      return scoped(input, signal, async (root, hostId) => {
+        const result = await host.call('catalog', { root, paths: [input.path] }, { hostId, signal })
+        if (result === 'unavailable' || !result.documents.some(file => file.path === input.path)) return 'unavailable'
+        return navigationKey(input, root, hostId)
+      })
+    },
     document(input, { experimental_signal }) {
       const signal = monitors.document(input, experimental_signal)
       return scoped(input, signal, async (root, hostId) => {
